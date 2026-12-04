@@ -25,9 +25,9 @@ if str(WORKSPACE_ROOT) not in sys.path:
     sys.path.insert(0, str(WORKSPACE_ROOT))
 
 try:
-    from pydantic import TypeAdapter, ValidationError
+    from pydantic import TypeAdapter, ValidationError  # noqa: E402
 
-    from schemas.generated_contracts import (
+    from schemas.generated_contracts import (  # noqa: E402
         ConfigChange,
         ConfigProposal,
         LeanExecuteRequest,
@@ -160,9 +160,8 @@ class TestPythonContractsAutonomous(unittest.TestCase):
             _, source, classes = _load_contracts_ast()
             self.assertIn("PolyglotBaseModel", classes)
             self.assertIn("extra='forbid'", source)
-            openapi = json.loads(
-                (WORKSPACE_ROOT / "schemas" / "openapi.json").read_text(encoding="utf-8")
-            )
+            openapi_path = WORKSPACE_ROOT / "schemas" / "openapi.json"
+            openapi = json.loads(openapi_path.read_text(encoding="utf-8"))
             schemas = openapi["components"]["schemas"]
             self.assertFalse(schemas["LeanExecuteRequest"]["additionalProperties"])
             return
@@ -222,9 +221,8 @@ class TestPythonContractsAutonomous(unittest.TestCase):
             query_fields = _extract_class_fields(classes["ProofReuseQuery"])
             self.assertIn("goal", query_fields)
             self.assertIn("leanToolchain", query_fields)
-            contracts_json = json.loads(
-                (WORKSPACE_ROOT / "schemas" / "contracts.json").read_text(encoding="utf-8")
-            )
+            contracts_path = WORKSPACE_ROOT / "schemas" / "contracts.json"
+            contracts_json = json.loads(contracts_path.read_text(encoding="utf-8"))
             self.assertIn("ConfigProposal", contracts_json)
             cert = evaluate_claim("sin(x) <= 1", "interval")
             self.assertTrue(cert["verified"])
@@ -265,12 +263,16 @@ def run_contract_verification() -> int:
     mode = "pydantic-v2-runtime" if PYDANTIC_AVAILABLE else "stdlib-ast-parity"
     print(f"\n--- Running Autonomous Python Contract Parity Suite ({mode}) ---")
     suite = unittest.TestSuite()
-    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestPythonSyntaxAndAST))
-    suite.addTests(unittest.defaultTestLoader.loadTestsFromTestCase(TestPythonContractsAutonomous))
+    loader = unittest.defaultTestLoader
+    suite.addTests(loader.loadTestsFromTestCase(TestPythonSyntaxAndAST))
+    suite.addTests(loader.loadTestsFromTestCase(TestPythonContractsAutonomous))
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)
     if result.wasSuccessful():
-        print(f"✓ All Python boundary contracts verified successfully ({mode}, 100% pass).\n")
+        print(
+            "✓ All Python boundary contracts verified successfully "
+            f"({mode}, 100% pass).\n"
+        )
         return 0
     print(
         f"✗ Python contract verification failed with "

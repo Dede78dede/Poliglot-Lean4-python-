@@ -181,4 +181,3 @@ def test_leancert_wrapper_cli_main(
     payload = json.loads(capsys.readouterr().out)
     assert payload["verified"] is True
     assert payload["method"] == "interval"
-

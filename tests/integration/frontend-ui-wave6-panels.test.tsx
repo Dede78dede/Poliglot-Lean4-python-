@@ -608,7 +608,10 @@ describe('Frontend Wave 6 Panels, Modals, Drawers & Contexts Closure', () => {
     if (inspectSchemaBtns[0]) fireEvent.click(inspectSchemaBtns[0]);
 
     // ProjectDiscoveryModal expand + import + pyodide build modal
-    const inspectDeps = screen.getAllByRole('button', { name: /Ispeziona dipendenze/i });
+    const inspectDeps = await waitFor(
+      () => screen.getAllByRole('button', { name: /Ispeziona dipendenze/i }),
+      { timeout: 3000 },
+    );
     if (inspectDeps[0]) fireEvent.click(inspectDeps[0]);
     const pyBuildBtns = screen.queryAllByRole('button', { name: /Richiedi pyodide-build/i });
     if (pyBuildBtns[0]) fireEvent.click(pyBuildBtns[0]);
