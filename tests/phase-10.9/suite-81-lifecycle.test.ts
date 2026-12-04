@@ -1,7 +1,15 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { gracefulShutdownManager } from '../../src/services/lifecycle/graceful-shutdown';
-import { createLogger, StructuredLogger } from '../../src/services/logging/logger';
+import {
+  GracefulShutdownManager,
+  gracefulShutdownManager,
+} from '../../src/services/lifecycle/graceful-shutdown';
+import {
+  createLogger,
+  redactSensitiveData,
+  runWithTraceContext,
+  StructuredLogger,
+} from '../../src/services/logging/logger';
 
 export async function runSuite81(): Promise<void> {
   console.log('\n--- Test Suite 81: Nomenclature, Shutdown & Structured Logging ---');
@@ -14,9 +22,11 @@ export async function runSuite81(): Promise<void> {
   assert.ok(nomDoc.includes('validateProofSearchQuery'));
   console.log('  ✓ 81.1 Canonical nomenclature standards verified across types, errors, and methods');
 
-  // 81.2: SIGTERM triggers graceful shutdown handler with in-flight task execution
+  // 81.2: Isolated GracefulShutdownManager executes checkpoints on SIGTERM without mutating global singleton
+  assert.ok(gracefulShutdownManager.getRegisteredTasks().length >= 3);
+  const isolatedShutdown = new GracefulShutdownManager();
   let leanflowCheckpointRun = false;
-  gracefulShutdownManager.registerTask({
+  isolatedShutdown.registerTask({
     id: 'test-checkpoint',
     name: 'Test Task',
     timeoutMs: 1000,
@@ -24,28 +34,41 @@ export async function runSuite81(): Promise<void> {
       leanflowCheckpointRun = true;
     },
   });
-  await gracefulShutdownManager.handleSignal('SIGTERM');
+  await isolatedShutdown.handleSignal('SIGTERM');
+  await isolatedShutdown.handleSignal('SIGINT'); // Idempotent once shutting down
   assert.equal(leanflowCheckpointRun, true);
-  assert.equal(gracefulShutdownManager.isInShutdown(), true);
+  assert.equal(isolatedShutdown.isInShutdown(), true);
   console.log('  ✓ 81.2 SIGTERM triggers graceful shutdown sequence and executes checkpoint handlers');
 
-  // 81.3: StructuredLogger injects correlationId, service name, and timestamp
+  // 81.3: StructuredLogger injects correlationId, traceId, spanId, and redacts sensitive fields
   const logger = createLogger('test-service');
   const corrId = StructuredLogger.generateCorrelationId();
-  const entry = logger.info('Operation started', corrId, { goalCount: 3 }, 12);
+  const traceId = StructuredLogger.generateTraceId();
+  const spanId = StructuredLogger.generateSpanId();
+  const entry = runWithTraceContext({ traceId, spanId }, () =>
+    logger.info('Operation started', corrId, {
+      goalCount: 3,
+      durationMs: 12,
+      apiKey: 'secret-value',
+    })
+  );
   assert.equal(entry.service, 'test-service');
   assert.equal(entry.correlationId, corrId);
+  assert.equal(entry.traceId, traceId);
+  assert.equal(entry.spanId, spanId);
   assert.equal(entry.level, 'info');
   assert.equal(entry.message, 'Operation started');
-  assert.equal(entry.durationMs, 12);
-  assert.equal((entry.details as any)?.goalCount, 3);
-  console.log('  ✓ 81.3 StructuredLogger produces uniform JSON facade with correlation ID injection');
+  assert.equal(entry.details?.goalCount, 3);
+  assert.equal(entry.details?.durationMs, 12);
+  assert.equal(entry.details?.apiKey, '[REDACTED]');
+  assert.equal((redactSensitiveData({ token: 'abc' }) as Record<string, unknown>).token, '[REDACTED]');
+  console.log('  ✓ 81.3 StructuredLogger produces uniform JSON facade with trace context & redaction');
 
-  // 81.4: Logger stores entries in circular ring buffer without unbounded growth
-  for (let i = 0; i < 50; i++) {
+  // 81.4: Logger stores entries in bounded ring buffer (<= 100 entries)
+  for (let i = 0; i < 120; i++) {
     logger.debug(`Trace message ${i}`, corrId);
   }
   const recent = logger.getRecentLogs();
-  assert.ok(recent.length > 0 && recent.length <= 500);
-  console.log('  ✓ 81.4 Structured logging maintains memory-bounded circular log history');
+  assert.ok(recent.length > 0 && recent.length <= 100, `Expected <= 100 ring entries, got ${recent.length}`);
+  console.log('  ✓ 81.4 Structured logging maintains memory-bounded circular log history (<= 100)');
 }

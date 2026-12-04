@@ -1,3 +1,10 @@
+/**
+ * Collaborative Blueprint Workspace Routes (`/api/v1/workspaces`)
+ *
+ * Provides workspace lifecycle CRUD, blueprint DAG extraction, node lease
+ * claim/release, Lean 4 kernel seal verification, and ledger logging.
+ */
+
 import { Router, Request, Response } from 'express';
 import type { WorkspaceStore } from '../services/collaboration/workspace-store';
 import { extractBlueprintDAG, type SourceFilePayload } from '../services/collaboration/blueprint-extractor';

@@ -34,13 +34,57 @@ export interface VerificationEvaluation {
  * `#eval 1+1`, or `def foo : Nat := 42` are valid Lean expressions
  * but do NOT constitute proof verification.
  */
-export function containsProofObligation(code: string): boolean {
-  // Matches theorem, lemma, example as standalone keywords (not inside comments/strings ideally)
-  // Stripping line comments (-- ...) and block comments (/- ... -/)
-  const sanitized = code
-    .replace(/--.*$/gm, '')
-    .replace(/\/-[\s\S]*?-\//g, '');
+function stripLeanComments(code: string): string {
+  let out = '';
+  let i = 0;
+  let blockDepth = 0;
+  let inString = false;
+  while (i < code.length) {
+    const ch = code[i];
+    const next = code[i + 1];
+    if (blockDepth > 0) {
+      if (ch === '/' && next === '-') {
+        blockDepth++;
+        i += 2;
+      } else if (ch === '-' && next === '/') {
+        blockDepth--;
+        i += 2;
+        if (blockDepth === 0) out += ' ';
+      } else {
+        i++;
+      }
+      continue;
+    }
+    if (inString) {
+      out += ch;
+      if (ch === '\\' && i + 1 < code.length) {
+        out += code[i + 1];
+        i += 2;
+        continue;
+      }
+      if (ch === '"') inString = false;
+      i++;
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+      out += ch;
+      i++;
+    } else if (ch === '/' && next === '-') {
+      blockDepth = 1;
+      i += 2;
+    } else if (ch === '-' && next === '-') {
+      while (i < code.length && code[i] !== '\n') i++;
+    } else {
+      out += ch;
+      i++;
+    }
+  }
+  return out;
+}
 
+export function containsProofObligation(code: string): boolean {
+  const sanitized = stripLeanComments(code);
   return /\b(theorem|lemma|example)\b/.test(sanitized);
 }
 

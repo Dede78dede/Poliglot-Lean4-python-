@@ -1,3 +1,10 @@
+/**
+ * Collaborative Blueprint Workspace Client (`src/services/collaboration/blueprint-workspace-client.ts`)
+ *
+ * Provides typed HTTP API methods and WebSocket real-time event listeners
+ * for multi-user blueprint workspaces, node claims, verification, and ledger updates.
+ */
+
 import type {
   ArchonWorkspace,
   BlueprintNode,

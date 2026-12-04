@@ -1,3 +1,10 @@
+/**
+ * Blueprint DAG Extractor (`src/services/collaboration/blueprint-extractor.ts`)
+ *
+ * Parses Lean 4 and Python source files into declaration nodes, dependency edges,
+ * topological layers, and deterministic content hashes for collaborative workspaces.
+ */
+
 import type {
   BlueprintNode,
   BlueprintEdge,

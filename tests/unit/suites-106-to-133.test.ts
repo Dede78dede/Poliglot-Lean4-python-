@@ -13,6 +13,7 @@ import { runSuite115 } from '../phase-11.1/suite-115-client.test';
 import { runSuite116 } from '../phase-11.1/suite-116-mcp-tools.test';
 import { runSuite117 } from '../phase-11.1/suite-117-chat-probe.test';
 import { runSuite118 } from '../phase-11.1/suite-118-skills.test';
+import { runSuite119 } from '../phase-11.1/suite-119-registries.test';
 import { runSuite120 } from '../phase-11.1/suite-120-docs.test';
 import { runSuite121 } from '../phase-11.1/suite-121-mobile.test';
 import { runSuite122 } from '../phase-11.1/suite-122-context-engine.test';
@@ -54,6 +55,7 @@ describe('Feature Suites (106-133) in Vitest', () => {
     [116, runSuite116],
     [117, runSuite117],
     [118, runSuite118],
+    [119, runSuite119],
     [120, runSuite120],
     [121, runSuite121],
     [122, runSuite122],

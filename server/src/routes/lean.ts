@@ -1,3 +1,10 @@
+/**
+ * Lean 4 Execution & Consensus Verification Routes (`/api/v1/lean`)
+ *
+ * Validates snippet execution and hybrid consensus requests via Zod schemas,
+ * strictly enforcing server-side evidence execution (Invariant 2).
+ */
+
 import { Router, type Request, type Response } from 'express';
 import crypto from 'node:crypto';
 import { z } from 'zod';

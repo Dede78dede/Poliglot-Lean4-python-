@@ -73,6 +73,39 @@ All HTTP endpoints and internal bridges surface errors compliant with [RFC 9457:
 | `YJS_SYNC_FAILED` | 500 | `container` | Yes | `https://polyglot.dev/errors/yjs-sync-failed` | CRDT synchronization between client and Hocuspocus server failed. |
 | `HOCUSPOCUS_AUTH_FAILED` | 401 | `policy` | No | `https://polyglot.dev/errors/hocuspocus-auth-failed` | WebSocket authentication for real-time collaboration failed or token was rejected. |
 | `CRDT_CONFLICT_UNRESOLVED` | 409 | `policy` | No | `https://polyglot.dev/errors/crdt-conflict-unresolved` | A semantic verification conflict occurred between collaborating peers that requires manual resolution. |
+| `COMPONENT_RENDER_FAILED` | 500 | `container` | Yes | `https://polyglot.dev/errors/component-render-failed` | A React component encountered an unhandled exception during rendering. |
+| `LAZY_CHUNK_LOAD_FAILED` | 503 | `container` | Yes | `https://polyglot.dev/errors/lazy-chunk-load-failed` | Dynamic import for lazy-loaded component chunk failed to download or parse. |
+| `A11Y_VIOLATION_DETECTED` | 422 | `policy` | No | `https://polyglot.dev/errors/a11y-violation-detected` | Component tree failed WCAG 2.2 AA accessibility contract or automated axe-core audit. |
+| `PROOF_CACHE_UNAVAILABLE` | 503 | `container` | Yes | `https://polyglot.dev/errors/proof-cache-unavailable` | The Tier 5 cold storage proof reuse retrieval cache is currently unavailable. |
+| `PROPOSAL_LOOP_BUDGET_EXCEEDED` | 429 | `policy` | No | `https://polyglot.dev/errors/proposal-loop-budget-exceeded` | The AX-PROVER proposal loop has exceeded its bounded iteration, time, or cost budget. |
+| `PROPOSAL_LOOP_PROVIDER_UNAVAILABLE` | 503 | `container` | Yes | `https://polyglot.dev/errors/proposal-loop-provider-unavailable` | The LLM provider assigned to the ProposalLoop proposer node is offline or unreachable. |
+| `RETRIEVAL_MEMORY_FAILED` | 500 | `container` | Yes | `https://polyglot.dev/errors/retrieval-memory-failed` | Failed to query or persist lesson records in the proposal retrieval memory. |
+| `TRANSLATION_FIDELITY_FAILED` | 422 | `policy` | No | `https://polyglot.dev/errors/translation-fidelity-failed` | The Python<->Lean translation failed definitional equality (; rfl), assurance policy, or differential testing. |
+| `TRANSLATION_FIDELITY_UNAVAILABLE` | 503 | `container` | Yes | `https://polyglot.dev/errors/translation-fidelity-unavailable` | Underlying translation fidelity runtime engines (PastaLean/Lungo/Pyodide) are currently unreachable. |
+| `TREETHINK_UNAVAILABLE` | 503 | `container` | Yes | `https://polyglot.dev/errors/treethink-unavailable` | The TreeThink search engine or its underlying vLLM / Kimina backend is unavailable. |
+| `RESULT_ENVELOPE_INVALID` | 422 | `bridge` | No | `https://polyglot.dev/errors/result-envelope-invalid` | The payload does not conform to the ResultEnvelope contract. |
+| `CONTRACT_PARITY_MISMATCH` | 500 | `bridge` | No | `https://polyglot.dev/errors/contract-parity-mismatch` | Contract parity check failed: divergence detected between Zod schema and Pydantic model. |
+| `NOTEBOOK_KERNEL_RESTARTED` | 200 | `container` | No | `https://polyglot.dev/errors/notebook-kernel-restarted` | The Python notebook kernel was restarted. In-memory variables were cleared. |
+| `NOTEBOOK_CELL_TIMEOUT` | 408 | `container` | Yes | `https://polyglot.dev/errors/notebook-cell-timeout` | Notebook cell execution exceeded timeout limit. |
+| `CONFIG_PROPOSAL_CONFLICT` | 409 | `policy` | No | `https://polyglot.dev/errors/config-proposal-conflict` | Config proposal cannot be applied due to conflicting or superseded flags. |
+| `STRUCTURAL_DIFF_UNAVAILABLE` | 503 | `bridge` | Yes | `https://polyglot.dev/errors/structural-diff-unavailable` | AST structural diff engine is unavailable or failed to parse AST. |
+| `SEARCH_INDEX_FAILED` | 500 | `bridge` | Yes | `https://polyglot.dev/errors/search-index-failed` | Cross-artifact search indexing operation encountered an error. |
+| `INVALID_JSON_INPUT` | 400 | `input` | No | `https://polyglot.dev/errors/invalid-json-input` | Malformed JSON payload received. |
+| `UNAUTHORIZED_ACCESS` | 401 | `policy` | No | `https://polyglot.dev/errors/unauthorized-access` | Authentication credentials missing or invalid. |
+| `FORBIDDEN_OPERATION` | 403 | `policy` | No | `https://polyglot.dev/errors/forbidden-operation` | Access to this operation is restricted. |
+| `RESOURCE_NOT_FOUND` | 404 | `input` | No | `https://polyglot.dev/errors/resource-not-found` | The requested resource was not located. |
+| `METHOD_NOT_ALLOWED` | 405 | `policy` | No | `https://polyglot.dev/errors/method-not-allowed` | HTTP method not permitted for this route. |
+| `REQUEST_TIMEOUT` | 408 | `container` | Yes | `https://polyglot.dev/errors/request-timeout` | Request exceeded maximum processing time limit. |
+| `PAYLOAD_TOO_LARGE` | 413 | `input` | No | `https://polyglot.dev/errors/payload-too-large` | Request payload exceeded maximum body buffer size. |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | `input` | No | `https://polyglot.dev/errors/unsupported-media-type` | Content-Type header format is not supported. |
+| `UNPROCESSABLE_ENTITY` | 422 | `input` | No | `https://polyglot.dev/errors/unprocessable-entity` | Semantic validation failed on request parameters. |
+| `RATE_LIMIT_EXCEEDED` | 429 | `budget` | Yes | `https://polyglot.dev/errors/rate-limit-exceeded` | Too many requests; client rate quota exceeded. |
+| `INTERNAL_SERVER_ERROR` | 500 | `container` | Yes | `https://polyglot.dev/errors/internal-server-error` | Unexpected internal error occurred. |
+| `NOT_IMPLEMENTED` | 501 | `bridge` | No | `https://polyglot.dev/errors/not-implemented` | Requested functionality has not been implemented in this environment. |
+| `BAD_GATEWAY` | 502 | `container` | Yes | `https://polyglot.dev/errors/bad-gateway` | Upstream gateway or proxy returned an invalid response. |
+| `FEATURE_DISABLED` | 503 | `policy` | No | `https://polyglot.dev/errors/feature-disabled` | This feature or tool is currently disabled by configuration policy. |
+| `SERVICE_UNAVAILABLE` | 503 | `container` | Yes | `https://polyglot.dev/errors/service-unavailable` | Service temporarily unable to handle the request. |
+| `GATEWAY_TIMEOUT` | 504 | `container` | Yes | `https://polyglot.dev/errors/gateway-timeout` | Upstream microservice timed out. |
 
-*Last verified: 2026-10-29*
+*Last verified: 2026-12-03*
 

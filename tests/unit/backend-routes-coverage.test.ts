@@ -505,4 +505,215 @@ describe('Backend Routes Full Coverage Suite (Supertest)', () => {
 
     expect(() => processRepositoryZipBytes(fflate.zipSync({}), 'empty')).toThrow(/Empty ZIP/);
   });
+
+  it('covers /api/v1/discovery, /api/v1/auth, /api/v1/auth/github, /api/v1/workspace, /api/v1/telemetry, and CORS/readyz/OTEL', async () => {
+    const authAdmin = { Authorization: `Bearer ${adminToken}` };
+    const authCollab = { Authorization: `Bearer ${collaboratorToken}` };
+
+    // CORS preflight & OTEL middleware
+    featureFlagRegistry.set('ENABLE_OTEL_NODE', true);
+    const corsOk = await request(app).options('/api/health').set('Origin', 'http://localhost:3000');
+    expect(corsOk.status).toBe(204);
+    const corsForbidden = await request(app).options('/api/health').set('Origin', 'https://evil.example.com');
+    expect(corsForbidden.status).toBe(403);
+    const healthTrace = await request(app)
+      .get('/api/health')
+      .set('traceparent', '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01');
+    expect(healthTrace.status).toBe(200);
+    expect((await request(app).get('/healthz')).status).toBe(200);
+    expect([200, 503]).toContain((await request(app).get('/readyz')).status);
+
+    // Telemetry router (/spans & /trace/:traceId)
+    featureFlagRegistry.set('ENABLE_OTEL_NODE', false);
+    expect((await request(app).get('/api/v1/telemetry/trace/missing-trace').set(authCollab)).status).toBe(503);
+    expect((await request(app).post('/api/v1/telemetry/spans').set(authCollab).send({})).status).toBe(503);
+    featureFlagRegistry.set('ENABLE_OTEL_NODE', true);
+    expect((await request(app).get('/api/v1/telemetry/trace/missing-trace').set(authCollab)).status).toBe(404);
+    expect((await request(app).post('/api/v1/telemetry/spans').set(authCollab).send({})).status).toBe(400);
+    const traceId = `trace-cov-${Date.now()}`;
+    const spanRes = await request(app)
+      .post('/api/v1/telemetry/spans')
+      .set(authCollab)
+      .send({
+        span: {
+          traceId,
+          spanId: 'span-1',
+          name: 'cov-span',
+          status: { code: 'OK' },
+          attributes: { apiKey: 'secret-val', action: 'test' },
+        },
+      });
+    expect(spanRes.status).toBe(201);
+    expect((await request(app).get(`/api/v1/telemetry/trace/${traceId}`).set(authCollab)).status).toBe(200);
+    expect((await request(app).get('/api/v1/proof/metrics').set(authCollab)).status).toBe(200);
+
+    // Discovery search + import + package + inspect
+    const origFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        const u = String(input);
+        if (u.includes('api.github.com/search/repositories')) {
+          return new Response(
+            JSON.stringify({
+              items: [{ id: 101, name: 'lean-demo', description: 'Demo', stargazers_count: 5, html_url: 'https://github.com/org/lean-demo', owner: { login: 'org' } }],
+            }),
+            { status: 200 },
+          );
+        }
+        if (u.includes('/zipball/')) {
+          const z = fflate.zipSync({ 'org-repo-1/Main.lean': fflate.strToU8('theorem t : True := trivial\n') });
+          return new Response(z, { status: 200 });
+        }
+        if (u.includes('github.com/login/device/code')) {
+          return new Response(JSON.stringify({ device_code: 'dc-1', user_code: 'ABCD', verification_uri: 'https://github.com/login/device' }), { status: 200 });
+        }
+        if (u.includes('github.com/login/oauth/access_token')) {
+          return new Response(JSON.stringify({ access_token: 'gho_demo', token_type: 'bearer' }), { status: 200 });
+        }
+        return new Response('{}', { status: 200 });
+      }) as typeof fetch;
+
+      const dSearch = await request(app).get('/api/v1/discovery/search?q=algebra&ecosystem=all').set(authCollab).set('x-github-token', 'ghp_test');
+      expect(dSearch.status).toBe(200);
+      expect(dSearch.body.total).toBeGreaterThan(0);
+
+      expect((await request(app).get('/api/v1/discovery/package/no-such-pkg').set(authCollab)).status).toBe(404);
+      const firstPkgId = dSearch.body.packages?.[0]?.id;
+      if (firstPkgId && !String(firstPkgId).startsWith('gh-')) {
+        expect((await request(app).get(`/api/v1/discovery/package/${firstPkgId}`).set(authCollab)).status).toBe(200);
+      }
+
+      expect((await request(app).post('/api/v1/discovery/inspect').set(authCollab).send({})).status).toBe(400);
+      expect((await request(app).post('/api/v1/discovery/inspect').set(authCollab).send({ ecosystem: 'lean4', files: [{ path: 'Main.lean', content: 'theorem t : True := trivial' }] })).status).toBe(200);
+      expect((await request(app).post('/api/v1/discovery/inspect').set(authCollab).send({ ecosystem: 'python', files: [{ path: 'a.py', content: 'print(1)' }] })).status).toBe(200);
+
+      expect((await request(app).post('/api/v1/discovery/import').set(authCollab).send({ repositoryUrl: 'http://evil.com/a/b' })).status).toBe(400);
+      expect((await request(app).post('/api/v1/discovery/import').set(authCollab).send({ repositoryUrl: 'not a url' })).status).toBe(400);
+      expect((await request(app).post('/api/v1/discovery/import').set(authCollab).send({ owner: '../bad', repo: 'x' })).status).toBe(400);
+      const impOk = await request(app).post('/api/v1/discovery/import').set(authCollab).send({ repositoryUrl: 'https://github.com/org/repo.git', token: 'ghp_1' });
+      expect(impOk.status).toBe(200);
+      expect(impOk.body.project.type).toBe('lean4');
+
+      // Rate-limited / oversized discovery import branches
+      globalThis.fetch = (async () => new Response('rate limit', { status: 429, headers: { 'x-ratelimit-reset': String(Math.floor(Date.now() / 1000) + 30) } })) as typeof fetch;
+      expect((await request(app).post('/api/v1/discovery/import').set(authCollab).send({ owner: 'o', repo: 'r' })).status).toBe(429);
+      expect((await request(app).get('/api/v1/discovery/search?q=ratelimit&ecosystem=python').set(authCollab)).status).toBe(429);
+
+      globalThis.fetch = (async () => new Response('too big', { status: 200, headers: { 'content-length': String(600 * 1024 * 1024) } })) as typeof fetch;
+      expect((await request(app).post('/api/v1/discovery/import').set(authCollab).send({ owner: 'o', repo: 'r' })).status).toBe(413);
+
+      // GitHub Device Flow
+      expect((await request(app).post('/api/v1/auth/github/device/code').set(authCollab).send({ clientId: 'bad id with spaces' })).status).toBe(400);
+      expect((await request(app).post('/api/v1/auth/github/device/code').set(authCollab).send({})).status).toBe(400);
+      globalThis.fetch = (async (u: RequestInfo | URL) => {
+        if (String(u).includes('device/code')) {
+          return new Response(JSON.stringify({ device_code: 'd1', user_code: 'U1', verification_uri: 'https://github.com/login/device' }), { status: 200 });
+        }
+        return new Response(JSON.stringify({ access_token: 'tok' }), { status: 200 });
+      }) as typeof fetch;
+      expect((await request(app).post('/api/v1/auth/github/device/code').set(authCollab).send({ clientId: 'Ov23liValidClient' })).status).toBe(200);
+      expect((await request(app).post('/api/v1/auth/github/device/token').set(authCollab).send({})).status).toBe(400);
+      expect((await request(app).post('/api/v1/auth/github/device/token').set(authCollab).send({ clientId: 'Ov23liValidClient', deviceCode: 'd1' })).status).toBe(200);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    // Auth full lifecycle (/me, /users, /switch-role, /tokens, /logout)
+    expect((await request(app).post('/api/v1/auth/bootstrap').send({ username: 'x', password: '123' })).status).toBe(400);
+    expect((await request(app).post('/api/v1/auth/bootstrap').send({ username: 'secondadmin', password: 'StrongPassword123!' })).status).toBe(409);
+    expect((await request(app).post('/api/v1/auth/login').send({ username: 'nope', password: 'wrong' })).status).toBe(401);
+    expect((await request(app).get('/api/v1/auth/me').set(authAdmin)).status).toBe(200);
+    expect((await request(app).get('/api/v1/auth/users').set(authAdmin)).status).toBe(200);
+
+    const newUsr = await request(app)
+      .post('/api/v1/auth/users')
+      .set(authAdmin)
+      .send({ username: `collab_${Date.now()}`, password: 'CollabPassword123!', role: APP_ROLES.COLLABORATOR });
+    expect(newUsr.status).toBe(201);
+    const createdUserId = newUsr.body.user.id as string;
+    const collabLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ username: newUsr.body.user.username, password: 'CollabPassword123!' });
+    expect(collabLogin.status).toBe(200);
+    const sessionHdr = { Authorization: `Bearer ${collabLogin.body.token}` };
+
+    expect((await request(app).post('/api/v1/auth/switch-role').set(sessionHdr).send({ role: APP_ROLES.ADMIN })).status).toBe(403);
+    expect((await request(app).post('/api/v1/auth/switch-role').set(sessionHdr).send({ role: APP_ROLES.VIEWER })).status).toBe(200);
+    expect((await request(app).post('/api/v1/auth/tokens').set(sessionHdr).send({ name: 'self-tok', role: APP_ROLES.ADMIN })).status).toBe(403);
+    expect((await request(app).post('/api/v1/auth/tokens').set(sessionHdr).send({ name: 'viewer-tok' })).status).toBe(201);
+    expect((await request(app).get('/api/v1/auth/tokens').set(sessionHdr)).status).toBe(200);
+    expect((await request(app).post('/api/v1/auth/logout').set(sessionHdr)).status).toBe(200);
+
+    expect((await request(app).patch(`/api/v1/auth/users/${createdUserId}/role`).set(authAdmin).send({ role: APP_ROLES.VERIFIER })).status).toBe(200);
+    expect((await request(app).delete(`/api/v1/auth/users/${createdUserId}`).set(authAdmin)).status).toBe(200);
+    expect((await request(app).delete('/api/v1/auth/users/nonexistent').set(authAdmin)).status).toBe(404);
+
+    const tokRes = await request(app).post('/api/v1/auth/tokens').set(authAdmin).send({ name: 'rot-tok', role: APP_ROLES.VIEWER });
+    expect(tokRes.status).toBe(201);
+    expect((await request(app).post(`/api/v1/auth/tokens/${tokRes.body.id}/rotate`).set(authAdmin)).status).toBe(200);
+    expect((await request(app).post(`/api/v1/auth/tokens/${tokRes.body.id}/revoke`).set(authAdmin)).status).toBe(200);
+    expect((await request(app).post('/api/v1/auth/tokens/missing/revoke').set(authAdmin)).status).toBe(404);
+
+    // Workspace Archive (/export, /inspect, /restore)
+    featureFlagRegistry.set('ENABLE_WORKSPACE_ARCHIVE', false);
+    expect((await request(app).post('/api/v1/workspace/export').set({ Authorization: `Bearer ${verifierToken}` }).send({ workspaceId: 'w1' })).status).toBe(404);
+    expect((await request(app).post('/api/v1/workspace/inspect').set(authAdmin).send({ archiveBase64: 'AA==' })).status).toBe(404);
+    expect((await request(app).post('/api/v1/workspace/restore').set(authAdmin).send({ archiveBase64: 'AA==' })).status).toBe(404);
+
+    featureFlagRegistry.set('ENABLE_WORKSPACE_ARCHIVE', true);
+    expect((await request(app).post('/api/v1/workspace/export').set(authAdmin).send({})).status).toBe(400);
+    const expOk = await request(app).post('/api/v1/workspace/export').set(authAdmin).send({ workspaceId: 'ws-arch-cov', includeCollaboration: true });
+    expect(expOk.status).toBe(200);
+    const archPath = expOk.body.archivePath as string;
+    try {
+      expect((await request(app).post('/api/v1/workspace/inspect').set(authAdmin).send({ archivePath: archPath })).status).toBe(200);
+      expect((await request(app).post('/api/v1/workspace/inspect').set(authAdmin).send({ archivePath: '/etc/passwd' })).status).toBe(403);
+      expect((await request(app).post('/api/v1/workspace/inspect').set(authAdmin).send({ archivePath: '/tmp/polyglot-archives/missing.polyglot' })).status).toBe(404);
+      expect((await request(app).post('/api/v1/workspace/inspect').set(authAdmin).send({ archiveBase64: Buffer.from('not-zip').toString('base64') })).status).toBe(400);
+      expect((await request(app).post('/api/v1/workspace/restore').set(authAdmin).send({ archivePath: archPath, dryRun: true, targetWorkspaceId: 'ws-restored-cov' })).status).toBe(200);
+    } finally {
+      if (archPath && fs.existsSync(archPath)) fs.unlinkSync(archPath);
+      featureFlagRegistry.set('ENABLE_WORKSPACE_ARCHIVE', false);
+    }
+
+    // Proof automation positive branches & LSpec CI template enabled branch
+    const prevDuper = process.env.ENABLE_DUPER;
+    process.env.ENABLE_DUPER = 'true';
+    try {
+      expect((await request(app).post('/api/v1/proof/disprove').set(authCollab).send({ statement: '1 = 2', consentGiven: true })).status).toBe(200);
+      expect((await request(app).post('/api/v1/proof/extract-states').set(authCollab).send({ code: 'theorem t : True := by\nrfl', consentGiven: true })).status).toBe(200);
+      expect((await request(app).post('/api/v1/proof/simplify').set(authCollab).send({ code: 'skip\nrfl', consentGiven: true })).status).toBe(200);
+
+      featureFlagRegistry.set('ENABLE_LSPEC_CI_TEMPLATE', false);
+      expect((await request(app).post('/api/v1/projects/demo-proj/lspec-ci-template').set(authCollab).send({})).status).toBe(503);
+      featureFlagRegistry.set('ENABLE_LSPEC_CI_TEMPLATE', true);
+      expect((await request(app).post('/api/v1/projects/bad.id!/lspec-ci-template').set(authCollab).send({})).status).toBe(400);
+      const projectsRoot = path.resolve(process.cwd(), 'projects');
+      const hadProjectsDir = fs.existsSync(projectsRoot);
+      const demoLspecDir = path.join(projectsRoot, 'demo-lspec-proj');
+      if (!hadProjectsDir) fs.mkdirSync(projectsRoot, { recursive: true });
+      fs.mkdirSync(demoLspecDir, { recursive: true });
+      try {
+        const lspecMissingRes = await request(app)
+          .post('/api/v1/projects/demo-lspec-proj/lspec-ci-template')
+          .set(authCollab)
+          .send({ projectName: 'Demo' });
+        expect(lspecMissingRes.status).toBe(500);
+
+        const lspecOkRes = await request(app)
+          .post('/api/v1/projects/demo-lspec-proj/lspec-ci-template')
+          .set(authCollab)
+          .send({ projectName: 'Demo', leanVersion: 'v4.35.0-rc4' });
+        expect(lspecOkRes.status).toBe(200);
+        expect(lspecOkRes.body.fileName).toBe('.github/workflows/lspec.yml');
+      } finally {
+        if (fs.existsSync(demoLspecDir)) fs.rmSync(demoLspecDir, { recursive: true, force: true });
+        if (!hadProjectsDir && fs.existsSync(projectsRoot)) fs.rmSync(projectsRoot, { recursive: true, force: true });
+      }
+    } finally {
+      if (prevDuper === undefined) delete process.env.ENABLE_DUPER;
+      else process.env.ENABLE_DUPER = prevDuper;
+    }
+  });
 });
+

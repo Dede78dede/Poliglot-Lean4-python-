@@ -92,9 +92,8 @@ const KiminaCheckItemSchema = z.object({
     .optional(),
 });
 
-// Upstream batch or single responses
+// Upstream batch or single responses (batch must precede all-optional single schema)
 const KiminaCheckResponseSchema = z.union([
-  KiminaCheckItemSchema,
   z.object({
     results: z.array(
       z.object({
@@ -132,6 +131,7 @@ const KiminaCheckResponseSchema = z.union([
       }),
     ),
   }),
+  KiminaCheckItemSchema,
 ]);
 
 export function parseObservedAxioms(

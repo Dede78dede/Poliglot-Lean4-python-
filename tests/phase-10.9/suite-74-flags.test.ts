@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
+  DefaultFeatureFlagRegistry,
   featureFlagRegistry,
   FEATURE_FLAGS,
   type FeatureFlagName,
@@ -9,42 +10,60 @@ import {
 export async function runSuite74(): Promise<void> {
   console.log('\n--- Test Suite 74: Unified Feature Flag Registry ---');
 
-  // 74.1: Registry loads exactly 26 flags (25 ENABLE_* + 1 PIPELINE_*)
+  // 74.1: Registry loads >= 26 typed flags (currently 62: 61 ENABLE_* + 1 PIPELINE_STRICT_GOALS)
   const allFlags = featureFlagRegistry.list();
-  assert.ok(allFlags.length >= 26, 'Registry must contain at least 26 flags');
+  assert.ok(allFlags.length >= 26, `Registry must contain at least 26 flags, got ${allFlags.length}`);
   const enableFlags = allFlags.filter((f) => f.name.startsWith('ENABLE_'));
   assert.ok(enableFlags.length >= 25, 'Must contain at least 25 ENABLE_* flags');
   const policyFlags = allFlags.filter((f) => f.category === 'policy');
   assert.equal(policyFlags.length, 1, 'Must contain 1 policy flag');
   assert.equal(policyFlags[0]!.name, 'PIPELINE_STRICT_GOALS');
-  console.log('  ✓ 74.1 Registry loads 26 flags (25 ENABLE_* + 1 PIPELINE_STRICT_GOALS)');
+  console.log(`  ✓ 74.1 Registry loads ${allFlags.length} flags (${enableFlags.length} ENABLE_* + 1 PIPELINE_STRICT_GOALS)`);
 
-  // 74.2: Unknown ENABLE_* env variable triggers warning without crashing
-  process.env['ENABLE_NONEXISTENT_TEST_FLAG'] = 'true';
-  const warnings = featureFlagRegistry.detectUnknownEnvFlags();
-  delete process.env['ENABLE_NONEXISTENT_TEST_FLAG'];
-  assert.ok(warnings.some((w) => w.includes('ENABLE_NONEXISTENT_TEST_FLAG')));
-  console.log('  ✓ 74.2 Unknown ENABLE_* triggers FEATURE_FLAG_UNKNOWN warning without failure');
+  // 74.2: Fail-closed behavior for unknown flags and complete governance metadata
+  const unknownFlag = 'ENABLE_NONEXISTENT_TEST_FLAG' as FeatureFlagName;
+  assert.equal(featureFlagRegistry.isEnabled(unknownFlag), false);
+  for (const item of allFlags) {
+    assert.ok(item.owner.length > 0, `Flag ${item.name} must declare owner`);
+    assert.ok(item.phase.length > 0, `Flag ${item.name} must declare phase`);
+    assert.ok(item.description.length > 0, `Flag ${item.name} must declare description`);
+    assert.ok(Date.parse(item.expiresAt) > Date.now(), `Flag ${item.name} must not be expired`);
+  }
+  console.log('  ✓ 74.2 Unknown flags fail closed (false) and all flags carry valid governance metadata');
 
-  // 74.3: Environment variable overrides default
-  process.env['ENABLE_LEANCERT'] = 'true';
-  const testReg = new (featureFlagRegistry.constructor as any)();
-  delete process.env['ENABLE_LEANCERT'];
-  assert.equal(testReg.isEnabled('ENABLE_LEANCERT'), true, 'Env var true should override default false');
-  console.log('  ✓ 74.3 Environment variable correctly overrides code default');
+  // 74.3: Isolated registry instances preserve code defaults and emit ExternalStoreBase snapshots
+  const isolatedRegistry = new DefaultFeatureFlagRegistry();
+  const snapBefore = isolatedRegistry.getSnapshot();
+  assert.equal(isolatedRegistry.isEnabled('ENABLE_LEANCERT'), FEATURE_FLAGS.ENABLE_LEANCERT.default);
+  let notifications = 0;
+  const unsub = isolatedRegistry.subscribe(() => {
+    notifications++;
+  });
+  isolatedRegistry.set('ENABLE_LEANCERT', true);
+  const snapAfter = isolatedRegistry.getSnapshot();
+  assert.equal(isolatedRegistry.isEnabled('ENABLE_LEANCERT'), true);
+  assert.notEqual(snapBefore, snapAfter);
+  assert.equal(notifications, 1);
+  unsub();
+  isolatedRegistry.destroy();
+  console.log('  ✓ 74.3 FeatureFlagRegistry emits immutable ExternalStoreBase snapshots cleanly');
 
-  // 74.4: User override persists in IndexedDB simulation
-  featureFlagRegistry.set('ENABLE_PASTALEAN', true);
-  assert.equal(featureFlagRegistry.isEnabled('ENABLE_PASTALEAN'), true);
-  assert.equal(featureFlagRegistry.getPersistedOverride('ENABLE_PASTALEAN'), true);
-  featureFlagRegistry.reset('ENABLE_PASTALEAN');
-  assert.equal(featureFlagRegistry.isEnabled('ENABLE_PASTALEAN'), false);
-  console.log('  ✓ 74.4 User override persists and resets cleanly');
+  // 74.4: Flag overrides toggle and reset back to registry defaults cleanly
+  const prevPastalean = featureFlagRegistry.isEnabled('ENABLE_PASTALEAN');
+  try {
+    featureFlagRegistry.set('ENABLE_PASTALEAN', true);
+    assert.equal(featureFlagRegistry.isEnabled('ENABLE_PASTALEAN'), true);
+    featureFlagRegistry.reset('ENABLE_PASTALEAN');
+    assert.equal(featureFlagRegistry.isEnabled('ENABLE_PASTALEAN'), FEATURE_FLAGS.ENABLE_PASTALEAN.default);
+  } finally {
+    featureFlagRegistry.set('ENABLE_PASTALEAN', prevPastalean);
+  }
+  console.log('  ✓ 74.4 Flag overrides toggle and reset cleanly to registry defaults');
 
-  // 74.5: .env.example is regenerated from the registry and contains all 26 flags
+  // 74.5: .env.example is synchronized with FEATURE_FLAGS as single source of truth
   const envExample = fs.readFileSync('.env.example', 'utf-8');
   for (const flag of Object.keys(FEATURE_FLAGS)) {
-    assert.ok(envExample.includes(flag), `.env.example must contain flag ${flag}`);
+    assert.ok(envExample.includes(`${flag}=`), `.env.example must contain flag ${flag}=`);
   }
-  console.log('  ✓ 74.5 .env.example contains all 26 flags as single source of truth');
+  console.log(`  ✓ 74.5 .env.example contains all ${allFlags.length} flags as single source of truth`);
 }

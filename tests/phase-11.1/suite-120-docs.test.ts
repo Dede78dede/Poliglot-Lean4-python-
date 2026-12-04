@@ -41,6 +41,6 @@ export async function runSuite120(): Promise<void> {
   assert.ok(limitContent.includes('388.09 KB'));
   assert.ok(limitContent.includes('3 active workspaces'));
   assert.ok(limitContent.includes('v4.34.0-rc1'));
-  assert.ok(limitContent.includes('Last verified: 2026-10-29'));
+  assert.ok(/Last verified:\s*\d{4}-\d{2}-\d{2}/.test(limitContent));
   console.log('  ✓ 120.3 docs/limitations.md covers bundle warning, toolchain conflict, and workspace cap');
 }

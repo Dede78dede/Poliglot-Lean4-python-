@@ -51,13 +51,13 @@ export abstract class ExternalStoreBase<TState> {
     };
   };
 
-  protected notify(): void {
+  protected notify(fromRemoteSync = false): void {
     this.cachedSnapshot = this.computeSnapshot();
     for (const listener of this.listeners) {
       listener();
     }
 
-    if (this.broadcastChannel && this.options.multiTabSync) {
+    if (!fromRemoteSync && this.broadcastChannel && this.options.multiTabSync) {
       try {
         this.broadcastChannel.postMessage({
           type: 'STORE_SYNC',
@@ -70,7 +70,7 @@ export abstract class ExternalStoreBase<TState> {
   }
 
   protected handleRemoteSync(_state: unknown): void {
-    this.notify();
+    this.notify(true);
   }
 
   public destroy(): void {

@@ -1,3 +1,10 @@
+/**
+ * Proof Automation & Speculative Verification Routes (`/api/v1/proof`)
+ *
+ * Coordinates automated proof tactics, Axle repair workflows, blueprint sync,
+ * and feature-gated speculative LeanBeam probes under strict epistemic bounds.
+ */
+
 import { Router, Request, Response } from 'express';
 import { ProofCoordinator } from '../services/proof/proof-coordinator';
 import { AxleAdvancedService } from '../services/proof/axle-advanced';

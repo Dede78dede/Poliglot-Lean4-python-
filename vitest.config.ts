@@ -9,6 +9,9 @@ export default defineConfig({
     clearMocks: true,
     mockReset: true,
     dangerouslyIgnoreUnhandledErrors: false,
+    fileParallelism: false,
+    maxWorkers: 1,
+    pool: 'forks',
     include: [
       'tests/unit/**/*.test.{ts,tsx}',
       'tests/integration/**/*.test.{ts,tsx}',

@@ -1,3 +1,10 @@
+/**
+ * MCP Streamable-HTTP Endpoint Router (`/mcp`)
+ *
+ * Bridges incoming Express HTTP requests to the stateless MCP 2026-07-28
+ * streamable HTTP transport handler with tool registration preloaded.
+ */
+
 import { Router, type Request, type Response } from 'express';
 import { streamableHttpServerHandler } from '../../../src/services/mcp/transports/streamable-http';
 import '../../../src/services/mcp/mcp-server'; // ensure tools are registered

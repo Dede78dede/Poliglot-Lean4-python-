@@ -185,7 +185,7 @@ export class ChatStore extends ExternalStoreBase<ChatStoreState> {
       length: text.length,
     });
 
-    const assistantMsgId = `msg-asst-${Date.now().toString(36)}`;
+    const assistantMsgId = `msg-asst-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     const assistantMsg: ChatMessage = {
       id: assistantMsgId,
       role: 'assistant',

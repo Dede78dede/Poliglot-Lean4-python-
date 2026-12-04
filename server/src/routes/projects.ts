@@ -1,3 +1,10 @@
+/**
+ * Lean Project & VFS Session Routes (`/api/v1/projects`)
+ *
+ * Manages isolated Lean 4 session files, Lake builds, SSE build logs,
+ * pinned session persistence, and LSpec CI workflow template generation.
+ */
+
 import { Router, type Request, type Response } from 'express';
 import fs from 'fs/promises';
 import path from 'path';

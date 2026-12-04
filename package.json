@@ -25,7 +25,8 @@
     "test:verify": "tsx scripts/verify-all.ts",
     "test:extended": "tsx scripts/verify-extended.ts",
     "test:vitest": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test:coverage": "tsx scripts/run-coverage-sharded.ts",
+    "test:coverage:raw": "vitest run --coverage",
     "test:mcp": "tsx tests/phase-14/suite-156-mcp-compliance.test.ts",
     "check:no-skips": "tsx scripts/check-no-skips.ts",
     "lint:py": "ruff check .",
@@ -49,7 +50,7 @@
     "@monaco-editor/react": "4.7.0",
     "@szhsin/react-menu": "4.5.2",
     "@tailwindcss/vite": "4.3.3",
-    "@vitejs/plugin-react": "6.1.1",
+    "@vitejs/plugin-react": "6.3.1",
     "clsx": "2.1.1",
     "cmdk": "1.1.1",
     "dotenv": "17.2.3",
@@ -66,14 +67,15 @@
     "tailwind-merge": "3.5.0",
     "tinykeys": "4.0.1",
     "vite": "8.3.8",
-    "ws": "8.22.0",
+    "ws": "8.23.1",
     "y-monaco": "0.1.6",
     "y-protocols": "1.0.7",
     "yjs": "13.6.33",
     "zod": "4.6.6"
   },
   "overrides": {
-    "body-parser": "1.20.9"
+    "body-parser": "1.20.9",
+    "dompurify": "3.5.1"
   },
   "devDependencies": {
     "@testing-library/react": "^16.3.3",

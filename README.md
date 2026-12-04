@@ -147,9 +147,10 @@ RUN apt-get update && apt-get install -y \
 ## 7. Verification and Test Suites
 
 Polyglot Code Studio executes two dynamic verification runners (counting live executed suites and assertions with zero hardcoded pass totals):
-- **Primary Verification Suite (`npm test`, Suites 134–172)**: 39 active suites / 230 dynamically observed sub-test checks covering React architecture, contracts, error registries, bundle budgets, and core verification pipelines.
-- **Extended Verification Suite (`npm run test:extended`, Suites 173–200)**: 28 active suites / 135 dynamically observed sub-test checks covering single-certifier epistemic authority, negative seal containment, rate limiting, recursive redaction, and Phase 15 Waves W1–W4.
-Cumulative active software baseline: **67/67 active suites (`Suites 134–200`, 365 observed sub-test checks, 100% pass rate)**.
+- **Primary Verification Suite (`npm test`, Suites 134–172)**: 39 active suites / 232 dynamically observed sub-test checks covering React architecture, contracts, error registries, bundle budgets, and core verification pipelines.
+- **Extended Verification Suite (`npm run test:extended`, Suites 173–200)**: 28 active suites / 136 dynamically observed sub-test checks covering single-certifier epistemic authority, negative seal containment, rate limiting, recursive redaction, and Phase 15 Waves W1–W4.
+- **Vitest Sharded V8 Coverage (`npm run test:coverage`)**: 45 test files across 17 bounded-heap shards covering 363 source files (**Statements `96.24%`**, **Branches `90.11%`**, **Functions `93.33%`**, **Lines `97.17%`**).
+Cumulative active software baseline: **67/67 active suites (`Suites 134–200`, 368 observed sub-test checks, 100% pass rate)**.
 
 ---
 
@@ -223,7 +224,7 @@ Cumulative active software baseline: **67/67 active suites (`Suites 134–200`, 
   - Hermetic project repository compilation via isolated Lake runner (`POST /api/v1/projects/lean/build`).
 - **Transitive Axiom Policy (`polyglot.axioms.standard.v1`)**: Enforces allowlist strictly restricted to `propext`, `Classical.choice`, and `Quot.sound`. Any custom axioms or `sorryAx` references forbid certification.
 - **Hybrid Consensus Adjudicator**: Evaluates comparability (source digest, context digest, toolchain digest) and arbitrates between sub-engine evidence. Yields `confirmed_valid` (`SEAL_KERNEL_VERIFIED_TIER5`), `confirmed_invalid`, or `unconfirmed`.
-- **Active Software Suites**: Suites 134–172 (39 suites, 230 observed checks) and Suites 173–200 (28 suites, 135 observed checks) pass 100%.
+- **Active Software Suites**: Suites 134–172 (39 suites, 232 observed checks) and Suites 173–200 (28 suites, 136 observed checks) pass 100%.
 
 ---
 
@@ -234,7 +235,7 @@ Cumulative active software baseline: **67/67 active suites (`Suites 134–200`, 
 - **ProofOutcome Discriminated Union**: Complete Zod ↔ Pydantic v2 contract parity across all 6 variants (`certified`, `numeric-certificate`, `transport`, `preflight`, `unavailable`, `metadata`).
 - **Feature Flag Governance**: 62/62 registered flags assigned squad owners, fail-closed behaviors, default-off experiments, and live-clock `--strict` validation (`npm run check-flag-expiry:strict`).
 - **Supply Chain Security**: All 26 production dependencies pinned to exact versions; `npm ci --ignore-scripts` and `npm run scan:secrets` verified in CI.
-- **Bundle Discipline (ADR-017)**: Main entry `38.42 KB gzip` ($\le 180\text{ KB}$), Total client JS `234.37 KB gzip` ($\le 290\text{ KB}$), O2 initial load `169.61 KB gzip` ($\le 220\text{ KB}$).
+- **Bundle Discipline (`reports/bundle-post-15.json`)**: Main entry `58.66 KB gzip` ($\le 180\text{ KB}$), Initial load `208.76 KB gzip` ($\le 220\text{ KB}$), Max single chunk `58.66 KB gzip` ($\le 100\text{ KB}$), Total lazy-split client JS `447.69 KB gzip`.
 
 
 

@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { defineConfig } from 'vite';
 
-export default defineConfig(() => {
+export default defineConfig(({ command }) => {
   return {
     plugins: [
       react({
@@ -14,6 +14,7 @@ export default defineConfig(() => {
       tailwindcss(),
     ],
     resolve: {
+      dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
       alias: {
         '@': path.resolve(import.meta.dirname, './src'),
         'monaco-editor/esm/vs/editor/editor.api.js': path.resolve(
@@ -26,8 +27,31 @@ export default defineConfig(() => {
         ),
       },
     },
+    optimizeDeps: {
+      include: [
+        'react',
+        'react-dom',
+        'react-dom/client',
+        'react/jsx-runtime',
+        'react/jsx-dev-runtime',
+        'lucide-react',
+        'react-aria-components',
+        '@monaco-editor/react',
+        '@szhsin/react-menu',
+        'cmdk',
+        'motion/react',
+        'react-window',
+        'tinykeys',
+        'fflate',
+        'minisearch',
+        'yjs',
+        'y-monaco',
+        'zod',
+        '@google/genai',
+      ],
+    },
     define: {
-      'process.env.NODE_ENV': JSON.stringify('production'),
+      ...(command === 'build' ? { 'process.env.NODE_ENV': JSON.stringify('production') } : {}),
       global: 'globalThis',
     },
     build: {

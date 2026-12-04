@@ -1,3 +1,10 @@
+/**
+ * Health & Readiness Probe Routes (`/healthz`, `/readyz`, `/api/health`)
+ *
+ * Exposes liveness and readiness status checks including Kimina upstream
+ * reachability without leaking credentials or internal stack traces.
+ */
+
 import type { Request, Response } from 'express';
 import type { KiminaClientProxy } from '../services/kimina-client-proxy';
 import { healthService } from '../../../src/services/health/health-service';

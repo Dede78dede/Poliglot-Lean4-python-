@@ -1,11 +1,24 @@
 node_modules/
 build/
 dist/
+server.js
 coverage/
+.coverage
+.coverage-shards/
+.hypothesis/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+*.py[cod]
 .DS_Store
 *.log
+*.pem
+*.key
 .env*
 !.env.example
+.aistudio/
+bun.lock
 
 # Phase 14.9.9.2+ Isolated Tools, Collaboration State & Sensitive Artifacts
 reports/context/
@@ -14,6 +27,7 @@ reports/*.tmp
 .ogrep/
 .collab/
 .collab-workspace/
+projects_store/*
 data/tokens.json
 data/users.json
 data/settings.json
