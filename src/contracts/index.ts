@@ -7,7 +7,7 @@
 import { z } from 'zod';
 
 export * from '../types/contracts';
-export { type CertificationTier, type ProofOutcome } from '../types/proof-outcome';
+export { type CertificationTier, type ProofOutcome } from '../../shared/types/proof-outcome';
 
 export const CertificationTierSchema = z.enum([
   'KERNEL_VERIFIED_TIER5',

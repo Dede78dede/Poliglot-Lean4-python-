@@ -93,7 +93,7 @@ export function AuthModal({ isOpen, onClose }: AuthModalProps): React.JSX.Elemen
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    let ok = false;
+    let ok: boolean;
     if (loginMode === 'token') {
       ok = await auth.loginWithToken(rawTokenInput);
       setRawTokenInput('');

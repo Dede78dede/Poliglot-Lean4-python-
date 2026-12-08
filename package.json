@@ -20,7 +20,10 @@
     "start": "tsx server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "typecheck:server": "tsc -p tsconfig.server.json --noEmit",
+    "lint:es": "eslint src server shared server.ts scripts",
+    "lint": "npm run typecheck && npm run lint:es",
     "test": "tsx scripts/verify-all.ts",
     "test:verify": "tsx scripts/verify-all.ts",
     "test:extended": "tsx scripts/verify-extended.ts",
@@ -78,6 +81,7 @@
     "dompurify": "3.5.1"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@testing-library/react": "^16.3.3",
     "@types/express": "^4.17.21",
     "@types/node": "^22.14.0",
@@ -91,7 +95,11 @@
     "clawcontainer": "^1.1.0",
     "dependency-cruiser": "^18.7.2",
     "esbuild": "^0.28.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "fast-check": "^4.10.2",
+    "globals": "^17.15.0",
     "jsdom": "^31.0.1",
     "msw": "^3.0.4",
     "oxc-transform-react": "^0.152.0",
@@ -99,6 +107,8 @@
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
+    "typescript-6": "npm:typescript@6.0.3",
+    "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.0"
   }
 }

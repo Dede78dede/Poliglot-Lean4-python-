@@ -2,7 +2,6 @@ import type {
   AllowedPlatformTag,
   PackageClassification,
   WasmCompatibilityTier,
-  WheelArtifactInfo,
 } from '../../types/discovery';
 import { pyPiWheelQueryService } from './pypi-wheel-query';
 import { localSnapshotRegistry } from './pypi-snapshot-registry';

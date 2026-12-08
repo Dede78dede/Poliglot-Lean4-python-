@@ -10,7 +10,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { createRateLimitMiddleware } from '../../src/middleware/rate-limit';
+import { createRateLimitMiddleware } from '../../server/src/middleware/rate-limit';
 
 interface MockResponse {
   statusCode: number;

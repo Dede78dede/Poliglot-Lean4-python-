@@ -21,7 +21,7 @@ export async function runSuite74(): Promise<void> {
   console.log(`  ✓ 74.1 Registry loads ${allFlags.length} flags (${enableFlags.length} ENABLE_* + 1 PIPELINE_STRICT_GOALS)`);
 
   // 74.2: Fail-closed behavior for unknown flags and complete governance metadata
-  const unknownFlag = 'ENABLE_NONEXISTENT_TEST_FLAG' as FeatureFlagName;
+  const unknownFlag = 'ENABLE_NONEXISTENT_TEST_FLAG' as unknown as FeatureFlagName;
   assert.equal(featureFlagRegistry.isEnabled(unknownFlag), false);
   for (const item of allFlags) {
     assert.ok(item.owner.length > 0, `Flag ${item.name} must declare owner`);

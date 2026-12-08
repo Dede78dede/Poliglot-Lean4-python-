@@ -15,7 +15,7 @@
  * - Defense in depth against CVE-2026-72844, compiler/runtime unsoundness, and memory corruption.
  */
 
-import type { KernelVerificationCertificate, MultiKernelStatus } from '../../types/blueprint';
+import type { KernelVerificationCertificate, MultiKernelStatus } from '../../../shared/types/blueprint';
 import { computeSha256 } from '../storage/hash-utils';
 
 export const PARANOID_KERNELS = Object.freeze([
@@ -145,8 +145,8 @@ export class MultiKernelVerifier {
     const paranoidResult = await this.verifyParanoid({
       code: targetCode,
       toolchainVersion: toolchain,
-      timeoutMs: args.timeoutMs,
-      simulatedDisagreementKernel: simulatedDisagreement,
+      ...(args.timeoutMs !== undefined ? { timeoutMs: args.timeoutMs } : {}),
+      ...(simulatedDisagreement !== undefined ? { simulatedDisagreementKernel: simulatedDisagreement } : {}),
       inadvisablyNoSandbox: false,
     });
 

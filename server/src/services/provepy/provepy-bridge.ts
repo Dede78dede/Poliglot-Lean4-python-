@@ -7,7 +7,7 @@
  * Educational alpha mode only. Gated behind ENABLE_PROVEPY (default: false).
  */
 
-import type { ProofOutcome } from '../../types/proof-outcome';
+import type { ProofOutcome } from '../../../../shared/types/proof-outcome';
 
 export interface ProvepyRequest {
   readonly pythonSource: string;

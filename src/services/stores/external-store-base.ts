@@ -5,6 +5,13 @@
  * snapshot caching, multiTabSync via BroadcastChannel, and persistence hooks.
  */
 
+interface BroadcastChannelLike {
+  postMessage(message: unknown): void;
+  close(): void;
+  onmessage: ((event: { data?: { type?: string; state?: unknown } }) => void) | null;
+  unref?: () => void;
+}
+
 export interface ExternalStoreOptions {
   readonly id: string;
   readonly multiTabSync?: boolean;
@@ -14,16 +21,18 @@ export interface ExternalStoreOptions {
 export abstract class ExternalStoreBase<TState> {
   protected readonly options: ExternalStoreOptions;
   private readonly listeners = new Set<() => void>();
-  private broadcastChannel: BroadcastChannel | null = null;
+  private broadcastChannel: BroadcastChannelLike | null = null;
   private cachedSnapshot: TState | null = null;
 
   constructor(options: ExternalStoreOptions) {
     this.options = options;
 
-    if (options.multiTabSync && typeof BroadcastChannel !== 'undefined') {
+    const rawChannelCtor: unknown = Reflect.get(globalThis, 'BroadcastChannel');
+    if (options.multiTabSync && typeof rawChannelCtor === 'function') {
       try {
-        this.broadcastChannel = new BroadcastChannel(`polyglot.store.${options.id}`);
-        (this.broadcastChannel as unknown as { unref?: () => void }).unref?.();
+        const ChannelCtor = rawChannelCtor as new (name: string) => BroadcastChannelLike;
+        this.broadcastChannel = new ChannelCtor(`polyglot.store.${options.id}`);
+        this.broadcastChannel.unref?.();
         this.broadcastChannel.onmessage = (event) => {
           if (event.data?.type === 'STORE_SYNC') {
             this.handleRemoteSync(event.data.state);

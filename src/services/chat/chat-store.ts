@@ -13,10 +13,10 @@ import type {
   ChatSession,
   ChatStoreState,
   ToolCallRecord,
-  ProposedDiff,
   ChatAttachment,
 } from './chat-types';
 import { CANONICAL_SLASH_COMMANDS } from './chat-types';
+import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
 
 export const MAX_AUTONOMOUS_TOOL_CALLS = 50;
 export const MAX_AUTONOMOUS_FILE_EDITS = 10;
@@ -221,7 +221,7 @@ export class ChatStore extends ExternalStoreBase<ChatStoreState> {
     commandLine: string,
     session: ChatSession,
     msg: ChatMessage,
-    correlationId: string,
+    _correlationId: string,
     activeFileContext?: { path: string; content: string }
   ): Promise<void> {
     const parts = commandLine.split(/\s+/);
@@ -250,7 +250,7 @@ export class ChatStore extends ExternalStoreBase<ChatStoreState> {
       try {
         let probeResult: import('../mcp/lean-beam-client').LeanBeamProbeResult;
         if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
-          const resp = await fetch('/api/v1/proof/probe', {
+          const resp = await fetch(API_ENDPOINTS.proof.probe, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -414,7 +414,7 @@ export class ChatStore extends ExternalStoreBase<ChatStoreState> {
     text: string,
     session: ChatSession,
     msg: ChatMessage,
-    correlationId: string,
+    _correlationId: string,
     activeFileContext?: { path: string; content: string }
   ): Promise<void> {
     if (session.autonomousMode) {
@@ -433,7 +433,7 @@ export class ChatStore extends ExternalStoreBase<ChatStoreState> {
     }
 
     try {
-      const res = await fetch('/api/v1/chat/completions', {
+      const res = await fetch(API_ENDPOINTS.chat.completions, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -2,7 +2,7 @@
  * CLI Tool for Token Vault Management (Phase 13.9, Task 03)
  */
 
-import { tokenVault } from '../src/services/auth/token-vault';
+import { tokenVault } from '../server/src/services/auth/token-vault';
 
 function main(): void {
   const args = process.argv.slice(2);

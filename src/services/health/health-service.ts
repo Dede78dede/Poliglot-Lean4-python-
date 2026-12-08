@@ -9,7 +9,8 @@
  * - 'not_ready': at least one critical container is down.
  */
 
-import { featureFlagRegistry } from '../flags/feature-flag-registry';
+import { featureFlagRegistry, type FeatureFlagName } from '../flags/feature-flag-registry';
+import { TOOLCHAIN_VERSIONS } from '../../../shared/config/toolchain-policy';
 
 export interface ContainerHealth {
   readonly id: string;
@@ -41,19 +42,21 @@ export const CRITICAL_CONTAINERS: readonly string[] = [
   'pantograph',
 ];
 
-export const CONTAINER_REGISTRY: readonly {
-  id: string;
-  port: number;
-  toolchains: readonly string[];
-  critical: boolean;
-  featureFlag?: string;
-}[] = [
-  { id: 'femev-runner', port: 8080, toolchains: ['v4.32.2', 'v4.34.1', 'v4.35.0'], critical: true },
-  { id: 'kimina', port: 8081, toolchains: ['v4.28.0', 'v4.31.0', 'v4.35.0-rc4'], critical: true },
-  { id: 'pantograph', port: 8082, toolchains: ['v4.33.1'], critical: true },
+export interface ContainerDescriptor {
+  readonly id: string;
+  readonly port: number;
+  readonly toolchains: readonly string[];
+  readonly critical: boolean;
+  readonly featureFlag?: FeatureFlagName;
+}
+
+export const CONTAINER_REGISTRY: readonly ContainerDescriptor[] = [
+  { id: 'femev-runner', port: 8080, toolchains: ['v4.32.2', 'v4.34.1', TOOLCHAIN_VERSIONS.femevDefault], critical: true },
+  { id: 'kimina', port: 8081, toolchains: ['v4.28.0', 'v4.31.0', TOOLCHAIN_VERSIONS.kiminaDefault], critical: true },
+  { id: 'pantograph', port: 8082, toolchains: [TOOLCHAIN_VERSIONS.pantograph], critical: true },
   { id: 'pastalean-runner', port: 8083, toolchains: ['v4.31.0-rc2'], critical: false, featureFlag: 'ENABLE_PASTALEAN' },
-  { id: 'leanflow-runner', port: 8084, toolchains: ['v4.33.0', 'v4.35.0-rc2', 'v4.35.0'], critical: false, featureFlag: 'ENABLE_LEANFLOW' },
-  { id: 'leancert-runner', port: 8085, toolchains: ['v4.32.0'], critical: false, featureFlag: 'ENABLE_LEANCERT' },
+  { id: 'leanflow-runner', port: 8084, toolchains: ['v4.33.0', 'v4.35.0-rc2', TOOLCHAIN_VERSIONS.leanflowDefault], critical: false, featureFlag: 'ENABLE_LEANFLOW' },
+  { id: 'leancert-runner', port: 8085, toolchains: [TOOLCHAIN_VERSIONS.leancert], critical: false, featureFlag: 'ENABLE_LEANCERT' },
   { id: 'heron-runner', port: 8086, toolchains: ['v4.31.0'], critical: false, featureFlag: 'ENABLE_HERON' },
   { id: 'pyodide-builder', port: 8087, toolchains: [], critical: false, featureFlag: 'ENABLE_PYODIDE_BUILD' },
   { id: 'mcp-server', port: 8088, toolchains: [], critical: false, featureFlag: 'ENABLE_MCP_SERVER' },
@@ -90,7 +93,7 @@ export class DefaultHealthService implements IHealthService {
     }
 
     // Default simulation based on container criticality and feature flags
-    const isFlagActive = desc.featureFlag ? featureFlagRegistry.isEnabled(desc.featureFlag as any) : true;
+    const isFlagActive = desc.featureFlag ? featureFlagRegistry.isEnabled(desc.featureFlag) : true;
     const status = desc.critical ? 'healthy' : isFlagActive ? 'healthy' : 'disabled';
     const latencyMs = status === 'healthy' ? 4 : null;
 

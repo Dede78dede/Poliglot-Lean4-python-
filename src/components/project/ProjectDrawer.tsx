@@ -1,11 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Folder,
   X,
   Plus,
   Download,
   Trash2,
-  FolderOpen,
   Calendar,
   Layers,
   Sparkles,
@@ -34,6 +33,7 @@ export function ProjectDrawer({
   const [newProjectName, setNewProjectName] = useState('');
   const [newProjectType, setNewProjectType] = useState<ProjectType>('lean4');
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   const refreshList = async () => {
     const list = await projectRepository.listProjects();
@@ -41,10 +41,21 @@ export function ProjectDrawer({
   };
 
   useEffect(() => {
-    if (isOpen) {
-      void refreshList();
-    }
+    if (!isOpen) return;
+    let active = true;
+    void projectRepository.listProjects().then((list) => {
+      if (active) setProjects(list);
+    });
+    return () => {
+      active = false;
+    };
   }, [isOpen]);
+
+  useEffect(() => {
+    if (isCreating) {
+      nameInputRef.current?.focus();
+    }
+  }, [isCreating]);
 
   if (!isOpen) return null;
 
@@ -157,10 +168,11 @@ export function ProjectDrawer({
             <form onSubmit={handleCreate} className="p-4 rounded-lg bg-[#111827] border border-neutral-700 space-y-3">
               <div className="text-xs font-semibold text-white">New Project Details</div>
               <div className="space-y-1">
-                <label className="text-[11px] text-slate-400">Project Name</label>
+                <label htmlFor="project-drawer-name" className="text-[11px] text-slate-400">Project Name</label>
                 <input
+                  id="project-drawer-name"
+                  ref={nameInputRef}
                   type="text"
-                  autoFocus
                   placeholder="My Formal Verification Library"
                   value={newProjectName}
                   onChange={(e) => setNewProjectName(e.target.value)}
@@ -169,7 +181,7 @@ export function ProjectDrawer({
               </div>
 
               <div className="space-y-1">
-                <label className="text-[11px] text-slate-400">Project Type</label>
+                <div className="text-[11px] text-slate-400">Project Type</div>
                 <div className="flex items-center gap-2 text-xs">
                   {(['lean4', 'python', 'mixed'] as const).map((t) => (
                     <button

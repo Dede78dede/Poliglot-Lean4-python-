@@ -115,12 +115,82 @@ export type WhenASTNode =
   | WhenBinaryNode
   | WhenGroupNode;
 
+export interface CommandPayloadMap {
+  readonly 'file.newProject': readonly [];
+  readonly 'file.openProject': readonly [projectId?: string];
+  readonly 'file.save': readonly [];
+  readonly 'file.saveAs': readonly [];
+  readonly 'file.exportZip': readonly [];
+  readonly 'file.importZip': readonly [];
+  readonly 'file.importGithub': readonly [];
+  readonly 'file.closeWorkspace': readonly [];
+  readonly 'file.recentProjects': readonly [];
+  readonly 'editor.undo': readonly [];
+  readonly 'editor.redo': readonly [];
+  readonly 'editor.find': readonly [query?: string];
+  readonly 'editor.replace': readonly [];
+  readonly 'editor.format': readonly [];
+  readonly 'editor.formatSelection': readonly [];
+  readonly 'editor.quickFix': readonly [];
+  readonly 'editor.fixAllInFile': readonly [];
+  readonly 'editor.gotoLine': readonly [line?: number];
+  readonly 'editor.gotoDefinition': readonly [];
+  readonly 'editor.findReferences': readonly [];
+  readonly 'view.toggleExplorer': readonly [];
+  readonly 'view.toggleDrawer': readonly [];
+  readonly 'view.toggleInfoview': readonly [];
+  readonly 'view.toggleOutput': readonly [];
+  readonly 'view.toggleStatusBar': readonly [];
+  readonly 'view.zenMode': readonly [];
+  readonly 'view.resetLayout': readonly [];
+  readonly 'runtime.run': readonly [];
+  readonly 'runtime.check': readonly [];
+  readonly 'runtime.configurePyodide': readonly [];
+  readonly 'runtime.configureLean': readonly [];
+  readonly 'runtime.selectToolchain': readonly [toolchain?: string];
+  readonly 'proof.autoprove': readonly [];
+  readonly 'proof.search': readonly [];
+  readonly 'proof.duper': readonly [];
+  readonly 'proof.disprove': readonly [];
+  readonly 'proof.simplify': readonly [];
+  readonly 'proof.extractStates': readonly [];
+  readonly 'proof.syncBlueprint': readonly [];
+  readonly 'proof.openBlueprint': readonly [];
+  readonly 'proof.freezeNode': readonly [nodeId?: string];
+  readonly 'proof.unfreezeNode': readonly [nodeId?: string];
+  readonly 'proof.claimNode': readonly [nodeId?: string];
+  readonly 'proof.configurePantograph': readonly [];
+  readonly 'tools.commandPalette': readonly [];
+  readonly 'tools.discovery': readonly [];
+  readonly 'tools.memory': readonly [];
+  readonly 'tools.autocorrect': readonly [];
+  readonly 'tools.cloudSync': readonly [];
+  readonly 'tools.llmProviders': readonly [];
+  readonly 'tools.preferences': readonly [];
+  readonly 'tools.vault': readonly [];
+  readonly 'tools.gallery': readonly [];
+  readonly 'tools.mcpTools': readonly [];
+  readonly 'tools.femevWorkflow': readonly [];
+  readonly 'collab.invite': readonly [];
+  readonly 'collab.ledger': readonly [];
+  readonly 'collab.presence': readonly [];
+  readonly 'collab.shareWorkspace': readonly [];
+  readonly 'help.documentation': readonly [];
+  readonly 'help.shortcuts': readonly [];
+  readonly 'help.reportIssue': readonly [];
+  readonly 'help.about': readonly [];
+  readonly 'help.checkUpdates': readonly [];
+}
+
+export type KnownCommandId = keyof CommandPayloadMap;
+
 // Command & Keybinding Types
 export interface CommandRegistration {
   readonly id: string;
   readonly title: string;
   readonly category: CommandCategory;
-  readonly handler: (...args: readonly any[]) => any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  readonly handler: (...args: readonly any[]) => unknown;
   readonly description?: string;
   readonly when?: string;
   readonly icon?: string;

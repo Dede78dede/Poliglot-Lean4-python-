@@ -7,7 +7,7 @@ import path from 'node:path';
 import type { Express } from 'express';
 import { createApp } from '../../server/src/app';
 import { UserStore } from '../../server/src/services/auth/user-store';
-import { TokenVault } from '../../src/services/auth/token-vault';
+import { TokenVault } from '../../server/src/services/auth/token-vault';
 import { APP_ROLES } from '../../src/services/auth/roles';
 import { DEFAULT_SETTINGS } from '../../src/services/settings/settings-store';
 import { backendOtelEngine } from '../../src/services/telemetry/otel-backend';
@@ -632,6 +632,43 @@ describe('Backend Auth, RBAC & Full Router Integration (Supertest)', () => {
       // Keep static import clean check
       expect(crypto.randomUUID()).toBeTruthy();
       expect(backendOtelEngine.isEnabled()).toBe(false);
+    });
+
+    it('emits RFC 9457 application/problem+json with correlationId for malformed JSON and Zod validation failures', async () => {
+      const malformedRes = await request(app)
+        .post('/api/v1/lean/execute')
+        .set('Authorization', `Bearer ${verifierToken}`)
+        .set('Content-Type', 'application/json')
+        .set('X-Correlation-ID', 'corr-malformed-json')
+        .send('{"code": [unterminated');
+      expect(malformedRes.status).toBe(400);
+      expect(malformedRes.headers['content-type']).toContain('application/problem+json');
+      expect(malformedRes.headers['x-correlation-id']).toBe('corr-malformed-json');
+      expect(malformedRes.body).toMatchObject({
+        status: 400,
+        code: 'INVALID_JSON_INPUT',
+        correlationId: 'corr-malformed-json',
+      });
+
+      const zodRes = await request(app)
+        .post('/api/v1/lean/execute')
+        .set('Authorization', `Bearer ${verifierToken}`)
+        .set('X-Correlation-ID', 'corr-zod-400')
+        .send({ code: '' });
+      expect(zodRes.status).toBe(400);
+      expect(zodRes.headers['content-type']).toContain('application/problem+json');
+      expect(zodRes.headers['x-correlation-id']).toBe('corr-zod-400');
+      expect(zodRes.body).toMatchObject({
+        status: 400,
+        code: 'INVALID_JSON_INPUT',
+        correlationId: 'corr-zod-400',
+      });
+      expect(Array.isArray(zodRes.body.validationErrors)).toBe(true);
+      expect(zodRes.body.validationErrors.length).toBeGreaterThan(0);
+      expect(zodRes.body.validationErrors[0]).toMatchObject({
+        target: 'body',
+        path: 'code',
+      });
     });
   });
 });

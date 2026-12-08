@@ -1,7 +1,6 @@
 import type {
   LeanDependencyAnalysis,
   ToolchainCompatibilityReport,
-  ToolchainStatus,
 } from '../../types/discovery';
 
 export const STUDIO_LEAN_DEFAULT_VERSION = 'v4.8.0';
@@ -177,8 +176,6 @@ export function evaluateLeanCompatibility(
   const normCurrent = normalizeVersion(currentVersion);
 
   const isMatching = normRequired === normCurrent;
-  const status: ToolchainStatus = isMatching ? 'compatible' : 'mismatch';
-  const verifiedAllowed = isMatching;
 
   const notes: string[] = [];
   if (lakeAnalysis.mathlibDependency) {

@@ -6,6 +6,7 @@ import type {
 } from '../../types/interaction';
 import type { UsePyodideReturn } from '../../hooks/usePyodide';
 import { IndexedDBSessionDataStore } from './session-data-store';
+import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
 
 export class PipelineOrchestrator {
   private readonly pyodide: UsePyodideReturn;
@@ -162,7 +163,7 @@ export class PipelineOrchestrator {
       }
     }
 
-    const response = await fetch('/api/v1/interact/lean-step', {
+    const response = await fetch(API_ENDPOINTS.interact.leanStep, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

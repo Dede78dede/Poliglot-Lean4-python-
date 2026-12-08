@@ -1,7 +1,26 @@
 import type { Server as HttpServer } from 'http';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { WorkspaceStore } from './workspace-store';
-import type { CollaboratorPresence } from '../../types/blueprint';
+import type { AgentType, CollaboratorPresence } from '../../../../shared/types/blueprint';
+import { createLogger } from '../../../../src/services/logging/logger';
+import { getErrorMessage } from '../../../../shared/errors/error-utils';
+
+const logger = createLogger('blueprint-relay');
+
+const VALID_AGENT_TYPES: readonly AgentType[] = [
+  'human',
+  'claude',
+  'leanstral',
+  'axle',
+  'heuristic',
+  'pyfixer',
+];
+
+function parseAgentType(raw: unknown): AgentType {
+  return typeof raw === 'string' && (VALID_AGENT_TYPES as readonly string[]).includes(raw)
+    ? (raw as AgentType)
+    : 'human';
+}
 
 export interface RelayMessage {
   readonly type:
@@ -41,8 +60,8 @@ export class BlueprintRelay {
   }
 
   private setupListeners(): void {
-    this.wss.on('error', (err) => {
-      console.warn('[BlueprintRelay WebSocketServer error]', err);
+    this.wss.on('error', (err: unknown) => {
+      logger.warn('WebSocketServer error', undefined, { error: getErrorMessage(err) });
     });
 
     this.wss.on('connection', (ws: WebSocket) => {
@@ -57,8 +76,8 @@ export class BlueprintRelay {
           const raw = typeof data === 'string' ? data : data.toString('utf-8');
           const message = JSON.parse(raw) as RelayMessage;
           this.handleMessage(conn, message);
-        } catch (err) {
-          console.error('[BlueprintRelay] Malformed message', err);
+        } catch (err: unknown) {
+          logger.error('Malformed message', undefined, { error: getErrorMessage(err) });
           ws.send(JSON.stringify({ type: 'error', error: 'MALFORMED_MESSAGE' }));
         }
       });
@@ -67,8 +86,8 @@ export class BlueprintRelay {
         this.handleDisconnect(conn);
       });
 
-      ws.on('error', (err) => {
-        console.error('[BlueprintRelay] Client socket error', err);
+      ws.on('error', (err: unknown) => {
+        logger.error('Client socket error', undefined, { error: getErrorMessage(err) });
         this.handleDisconnect(conn);
       });
     });
@@ -179,7 +198,7 @@ export class BlueprintRelay {
 
       case 'claim_node': {
         const nodeId = String(payload.nodeId);
-        const agentType = (payload.agentType as any) || 'human';
+        const agentType = parseAgentType(payload.agentType);
         const notes = payload.notes ? String(payload.notes) : undefined;
 
         const result = this.store.claimNode(

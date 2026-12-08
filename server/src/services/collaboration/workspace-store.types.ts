@@ -6,9 +6,9 @@ import type {
   LedgerEntry,
   WorkspaceSummary,
   KernelVerificationCertificate,
-  RoadmapMilestone,
-} from '../../types/blueprint';
-import { computeContentHash } from './blueprint-extractor';
+} from '../../../../shared/types/blueprint';
+import { computeContentHash } from '../../../../shared/collaboration/blueprint-extractor';
+import { TOOLCHAIN_VERSIONS } from '../../../../shared/config/toolchain-policy';
 
 export const DEFAULT_CLAIM_TTL_MS = 1_800_000; // 30 minutes
 export const GENESIS_PREV_HASH = '0'.repeat(64);
@@ -72,7 +72,7 @@ export function buildDefaultWorkspace(): {
         contentHash: 'sha256-a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
         kernelTermsChecked: 5,
         durationMs: 45,
-        toolchain: 'v4.35.0-rc4',
+        toolchain: TOOLCHAIN_VERSIONS.kiminaDefault,
         zeroSorryVerified: true,
         strictGoalsTerm: true,
         signatureSeal: 'LEAN4_KERNEL_SEAL_COND_SET_01',
@@ -97,7 +97,7 @@ export function buildDefaultWorkspace(): {
         contentHash: 'sha256-b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1',
         kernelTermsChecked: 5,
         durationMs: 38,
-        toolchain: 'v4.35.0-rc4',
+        toolchain: TOOLCHAIN_VERSIONS.kiminaDefault,
         zeroSorryVerified: true,
         strictGoalsTerm: true,
         signatureSeal: 'LEAN4_KERNEL_SEAL_PROFINITE_02',
@@ -122,7 +122,7 @@ export function buildDefaultWorkspace(): {
         contentHash: 'sha256-c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2',
         kernelTermsChecked: 5,
         durationMs: 92,
-        toolchain: 'v4.35.0-rc4',
+        toolchain: TOOLCHAIN_VERSIONS.kiminaDefault,
         zeroSorryVerified: true,
         strictGoalsTerm: true,
         signatureSeal: 'LEAN4_KERNEL_SEAL_EXT_R_03',
@@ -170,7 +170,7 @@ export function buildDefaultWorkspace(): {
         contentHash: 'sha256-e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4',
         kernelTermsChecked: 5,
         durationMs: 142,
-        toolchain: 'v4.35.0-rc4',
+        toolchain: TOOLCHAIN_VERSIONS.kiminaDefault,
         zeroSorryVerified: true,
         strictGoalsTerm: true,
         signatureSeal: 'LEAN4_KERNEL_SEAL_LIQUID_VANISH_04',
@@ -252,7 +252,7 @@ export function buildDefaultWorkspace(): {
     name: 'Liquid Tensor Experiment & Condensed Mathematics',
     description: 'Collaborative formalization of Scholze-Clausen condensed mathematics and vanishing of Ext groups',
     rootPath: 'Liquid/',
-    toolchain: 'v4.35.0-rc4',
+    toolchain: TOOLCHAIN_VERSIONS.kiminaDefault,
     createdAt: now - 86400000,
     updatedAt: now,
     budget: {
@@ -294,7 +294,7 @@ export function buildNewWorkspace(params: {
     name: params.name,
     description: params.description,
     rootPath: 'Workspace/',
-    toolchain: params.toolchain || 'v4.35.0-rc4',
+    toolchain: params.toolchain || TOOLCHAIN_VERSIONS.kiminaDefault,
     createdAt: now,
     updatedAt: now,
     budget: {

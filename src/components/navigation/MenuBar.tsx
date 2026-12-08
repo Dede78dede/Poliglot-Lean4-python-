@@ -5,7 +5,7 @@ import { DEFAULT_MENUS } from '../../services/navigation/default-commands';
 import { commandRegistry } from '../../services/navigation/command-registry';
 import { contextKeyService } from '../../services/navigation/context-key-service';
 import { keybindingResolver } from '../../services/navigation/keybinding-resolver';
-import { evaluateWhenClause } from '../../services/navigation/when-clause';
+import { evaluateWhenClause } from '../../services/when/when-clause';
 import type { MenuItemDescriptor } from '../../types/navigation';
 import { Search } from 'lucide-react';
 

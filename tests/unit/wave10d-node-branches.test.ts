@@ -30,7 +30,7 @@ import {
   defaultLeanBeamClient,
   toLeanBeamProofOutcome,
 } from '../../src/services/mcp/lean-beam-client';
-import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-client';
+import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-mcp-client';
 import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
 import { BridgeError } from '../../src/services/errors/bridge-error';
 import { ChatStore, MAX_AUTONOMOUS_FILE_EDITS, MAX_AUTONOMOUS_TOOL_CALLS } from '../../src/services/chat/chat-store';
@@ -42,7 +42,7 @@ import {
   exportWorkspace as exportWsHelper,
   inspectArchive as inspectWsHelper,
   restoreWorkspace as restoreWsHelper,
-} from '../../src/services/workspace/workspace-archive-service';
+} from '../../server/src/services/workspace/workspace-archive-service';
 import { CURATED_PACKAGES } from '../../src/services/discovery/DiscoveryEngine';
 import * as pyodideOpfs from '../../src/workers/pyodide-opfs-cache';
 import {
@@ -73,11 +73,12 @@ import {
 import { KiminaClientProxy, parseObservedAxioms } from '../../server/src/services/kimina-client-proxy';
 import { PastaLeanBridge } from '../../server/src/services/pastalean/pastalean-bridge';
 import { LeanBlueprintClient } from '../../server/src/services/blueprint/leanblueprint-client';
-import { HocuspocusServer } from '../../src/services/collaboration/hocuspocus-server';
+import { HocuspocusServer } from '../../server/src/services/collaboration/hocuspocus-server';
 import { BlueprintRelay } from '../../server/src/services/collaboration/blueprint-relay';
 import { WorkspaceLedgerService } from '../../server/src/services/collaboration/workspace-ledger-service';
 import { WorkspaceStore } from '../../server/src/services/collaboration/workspace-store';
 import { FULL_MCP_SERVER_TOOLS, registerFullMcpServerTools } from '../../src/services/mcp/mcp-server';
+import * as blueprintExtractor from '../../shared/collaboration/blueprint-extractor';
 import { mcpServerRegistry } from '../../src/services/mcp/mcp-server-registry';
 import { VIRTUAL_TOOL_DEFINITIONS } from '../../src/services/mcp/virtual-tools';
 import { StreamableHttpServerHandler } from '../../src/services/mcp/transports/streamable-http';
@@ -102,8 +103,8 @@ import { LeanLspMcpClient } from '../../server/src/services/mcp/lean-lsp-mcp-cli
 import { blueprintStubGenerator } from '../../src/services/blueprint/blueprint-stub-generator';
 import { backendOtelEngine } from '../../src/services/telemetry/otel-backend';
 import { userStore } from '../../server/src/services/auth/user-store';
-import { tokenVault } from '../../src/services/auth/token-vault';
-import { authMiddleware } from '../../src/middleware/auth';
+import { tokenVault } from '../../server/src/services/auth/token-vault';
+import { authMiddleware } from '../../server/src/middleware/auth';
 import { WebSocket, type RawData } from 'ws';
 import * as Y from 'yjs';
 import * as syncProtocol from 'y-protocols/sync';
@@ -113,7 +114,7 @@ import { WS_CLOSE_CODES } from '../../src/types/verification-ui';
 import { createProjectsRouter } from '../../server/src/routes/projects';
 import { ToolchainNotInstalledError } from '../../server/src/services/lean-project-runner';
 import { sessionManager } from '../../server/src/services/session-manager';
-import { lspecCiTemplateGenerator } from '../../src/services/lean-tooling/lspec-ci-template-generator';
+import { lspecCiTemplateGenerator } from '../../server/src/services/lean-tooling/lspec-ci-template-generator';
 import { StructuredLogger } from '../../src/services/logging/logger';
 
 const tmpDirs: string[] = [];
@@ -2902,13 +2903,25 @@ describe('Wave 10D — Node/Backend/Services Branch Closure', () => {
       expect((await fetch(`${baseUrl}/api/v1/workspaces/w1/blueprint`)).status).toBe(500);
       expect((await fetch(`${baseUrl}/api/v1/workspaces/w1/ledger`)).status).toBe(500);
 
-      // extract catch arm (malformed file item causes TypeError in extractBlueprintDAG)
+      // invalid schema payload returns RFC 9457 400; extractor throw hits 500 catch arm
       expect(
         (
           await fetch(`${baseUrl}/api/v1/workspaces/w1/blueprint/extract`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ files: [{ path: 'Bad.lean', content: null }] }),
+          })
+        ).status,
+      ).toBe(400);
+      vi.spyOn(blueprintExtractor, 'extractBlueprintDAG').mockImplementationOnce(() => {
+        throw new Error('extract boom');
+      });
+      expect(
+        (
+          await fetch(`${baseUrl}/api/v1/workspaces/w1/blueprint/extract`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ files: [{ path: 'Main.lean', content: 'theorem t : True := trivial' }] }),
           })
         ).status,
       ).toBe(500);

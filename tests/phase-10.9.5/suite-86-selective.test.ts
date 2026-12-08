@@ -5,7 +5,7 @@ import {
   AutoformalizationRouter,
 } from '../../src/services/formalization/autoformalization-router';
 import { mathesisProvider } from '../../src/services/formalization/mathesis-provider';
-import { paperproofClient } from '../../src/services/femev/paperproof-client';
+import { paperproofClient } from '../../src/services/femev/paperproof-http-client';
 import { educationalService } from '../../src/services/education/educational-templates';
 import { BridgeError } from '../../src/services/errors/bridge-error';
 

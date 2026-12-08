@@ -30,7 +30,7 @@ import {
   exportAllBoundarySchemas,
   exportJsonSchema,
 } from '../../src/services/contracts/json-schema-exporter';
-import { HocuspocusServer } from '../../src/services/collaboration/hocuspocus-server';
+import { HocuspocusServer } from '../../server/src/services/collaboration/hocuspocus-server';
 import { startLiveYjsSession } from '../../src/services/collaboration/yjs-runtime';
 import { KeybindingResolver } from '../../src/services/navigation/keybinding-resolver';
 import { commandRegistry } from '../../src/services/navigation/command-registry';
@@ -40,7 +40,7 @@ import {
   exportWorkspace as exportWorkspaceFn,
   inspectArchive as inspectArchiveFn,
   restoreWorkspace as restoreWorkspaceFn,
-} from '../../src/services/workspace/workspace-archive-service';
+} from '../../server/src/services/workspace/workspace-archive-service';
 import {
   assignTopologicalLayers,
   computeContentHash,
@@ -48,7 +48,7 @@ import {
   extractBlueprintDAG,
   extractLeanDeclarations,
   extractPythonWitnesses,
-} from '../../src/services/collaboration/blueprint-extractor';
+} from '../../shared/collaboration/blueprint-extractor';
 import { GitHubProvider } from '../../src/services/storage/github-provider';
 import { LocalFileSystemProvider } from '../../src/services/storage/local-fs-provider';
 import { BlueprintWorkspaceClient } from '../../src/services/collaboration/blueprint-workspace-client';

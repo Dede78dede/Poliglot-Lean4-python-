@@ -3,11 +3,9 @@ import type {
   PackageClassification,
   PythonDependencyAnalysis,
   ToolchainCompatibilityReport,
-  ToolchainStatus,
   WasmCompatibilityTier,
 } from '../../types/discovery';
 import { packageTierClassifier } from './package-tier-classifier';
-import { localSnapshotRegistry } from './pypi-snapshot-registry';
 
 export const PYODIDE_PYTHON_VERSION = '3.14 (WASM)';
 
@@ -189,7 +187,6 @@ export function evaluatePythonCompatibility(
     .map((r) => r.name);
 
   const hasUnsupportedCExtensions = unsupported.length > 0;
-  const status: ToolchainStatus = hasUnsupportedCExtensions ? 'mismatch' : 'compatible';
 
   const notes: string[] = [];
   const supported = requirements.filter((r) => r.isWasmSupported).map((r) => r.name);
@@ -278,7 +275,6 @@ export async function evaluatePythonCompatibilityAsync(
     .map((r) => r.name);
 
   const hasUnsupportedCExtensions = unsupported.length > 0;
-  const status: ToolchainStatus = hasUnsupportedCExtensions ? 'mismatch' : 'compatible';
 
   const notes: string[] = [];
   const supported = resolvedRequirements.filter((r) => r.isWasmSupported).map((r) => r.name);

@@ -5,11 +5,11 @@ import path from 'node:path';
 import * as fflate from 'fflate';
 import { GitHubProvider } from '../../src/services/storage/github-provider';
 import { LocalFileSystemProvider } from '../../src/services/storage/local-fs-provider';
-import { TokenVault } from '../../src/services/storage/token-vault';
+import { TokenVault } from '../../src/services/storage/webcrypto-keystore';
 import { HttpCacheService } from '../../src/services/storage/http-cache';
 import { startLiveYjsSession } from '../../src/services/collaboration/yjs-runtime';
 import { BlueprintWorkspaceClient } from '../../src/services/collaboration/blueprint-workspace-client';
-import { extractBlueprintDAG } from '../../src/services/collaboration/blueprint-extractor';
+import { extractBlueprintDAG } from '../../shared/collaboration/blueprint-extractor';
 import { lp2Adapter } from '../../src/services/translation/lp2-adapter';
 import { ChatStore, MAX_AUTONOMOUS_FILE_EDITS, MAX_AUTONOMOUS_TOOL_CALLS } from '../../src/services/chat/chat-store';
 import { Tier5ColdStorage, computeCanonicalProjectHash } from '../../src/services/memory/tier5-cold-storage';
@@ -18,11 +18,11 @@ import {
   exportWorkspace as exportWsHelper,
   inspectArchive as inspectWsHelper,
   restoreWorkspace as restoreWsHelper,
-} from '../../src/services/workspace/workspace-archive-service';
+} from '../../server/src/services/workspace/workspace-archive-service';
 import { FULL_MCP_SERVER_TOOLS } from '../../src/services/mcp/mcp-server';
 import { DefaultLeanBeamClient, toLeanBeamProofOutcome } from '../../src/services/mcp/lean-beam-client';
 import { StreamableHttpServerHandler } from '../../src/services/mcp/transports/streamable-http';
-import { PaperproofClient } from '../../src/services/mcp/paperproof-client';
+import { PaperproofClient } from '../../src/services/mcp/paperproof-mcp-client';
 import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
 import { WS_CLOSE_CODES } from '../../src/types/verification-ui';
 import * as encoding from 'lib0/encoding';

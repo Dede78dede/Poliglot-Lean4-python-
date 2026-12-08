@@ -2,6 +2,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import {
   type LeanRunnerConfig,
+  type AvailableLeanToolchain,
   AVAILABLE_LEAN_TOOLCHAINS,
   DEFAULT_LEAN_TOOLCHAIN,
 } from '../config/lean-runner-config';
@@ -17,6 +18,10 @@ import {
   type VerificationRequestV1,
 } from './verification/hybrid-adjudicator';
 import { ENGINE_MODES } from '../../../src/types/verification-ui';
+import { createLogger } from '../../../src/services/logging/logger';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
+
+const logger = createLogger('lean-project-runner');
 
 function assertRealRunnerModeInProduction(mode: LeanRunnerConfig['mode']): void {
   if (process.env['NODE_ENV'] === 'production' && mode !== ENGINE_MODES.REAL) {
@@ -126,7 +131,7 @@ export class LeanProjectRunner {
 
     if (toolchainFile) {
       const requested = toolchainFile.content.trim().replace(/^leanprover\/lean4:/, '');
-      if (requested && !AVAILABLE_LEAN_TOOLCHAINS.includes(requested as any)) {
+      if (requested && !AVAILABLE_LEAN_TOOLCHAINS.includes(requested as AvailableLeanToolchain)) {
         throw new ToolchainNotInstalledError(requested, AVAILABLE_LEAN_TOOLCHAINS);
       }
       if (requested) {
@@ -199,7 +204,7 @@ export class LeanProjectRunner {
       extracted = true;
     } else {
       const match = output.match(/depends on axioms:\s*\[([^\]]*)\]/i);
-      if (match) {
+      if (match && match[1] !== undefined) {
         observedAxioms = match[1].split(',').map((s) => s.trim()).filter(Boolean);
         extracted = true;
       } else if (/does not depend on any axioms/i.test(output)) {
@@ -243,9 +248,9 @@ export class LeanProjectRunner {
         outcome: 'simulated',
         requestId: req.requestId,
         sourceDigest: req.sourceDigest,
-        contextDigest: req.contextDigest,
-        manifestDigest: req.environment.manifestDigest,
-        targetIds: req.targetIds,
+        ...(req.contextDigest !== undefined ? { contextDigest: req.contextDigest } : {}),
+        ...(req.environment.manifestDigest !== undefined ? { manifestDigest: req.environment.manifestDigest } : {}),
+        ...(req.targetIds !== undefined ? { targetIds: req.targetIds } : {}),
         toolchain: result.toolchain ?? req.environment.leanToolchain,
         durationMs: result.durationMs,
         exitCode: result.exitCode,
@@ -273,10 +278,10 @@ export class LeanProjectRunner {
       outcome,
       requestId: req.requestId,
       sourceDigest: req.sourceDigest,
-      contextDigest: req.contextDigest,
-      manifestDigest: req.environment.manifestDigest,
+      ...(req.contextDigest !== undefined ? { contextDigest: req.contextDigest } : {}),
+      ...(req.environment.manifestDigest !== undefined ? { manifestDigest: req.environment.manifestDigest } : {}),
       imageDigest: result.imageDigest ?? req.environment.lakeRunnerImageDigest ?? 'lake-runner-live',
-      targetIds: req.targetIds,
+      ...(req.targetIds !== undefined ? { targetIds: req.targetIds } : {}),
       toolchain: result.toolchain ?? req.environment.leanToolchain,
       durationMs: result.durationMs,
       exitCode: result.exitCode,
@@ -294,10 +299,10 @@ export class LeanProjectRunner {
     try {
       return await this.buildReal(sessionId, files, toolchain);
     } catch (err: unknown) {
-      console.warn(
-        `[LeanProjectRunner] Lake runner at "${this.config.runnerUrl}" unreachable. Falling back to syntax validator. Notice: Forbidden in production.`,
-        err instanceof Error ? err.message : err,
-      );
+      logger.warn('Lake runner unreachable; falling back to syntax validator (forbidden in production)', undefined, {
+        runnerUrl: this.config.runnerUrl,
+        error: getErrorMessage(err),
+      });
       return this.buildWithParser(files);
     }
   }
@@ -388,7 +393,7 @@ export class LeanProjectRunner {
         stderr,
         exitCode,
         simulated: false,
-        toolchainMismatch,
+        ...(toolchainMismatch !== undefined ? { toolchainMismatch } : {}),
       });
 
       return {
@@ -399,10 +404,10 @@ export class LeanProjectRunner {
         durationMs,
         verified: evalResult.verified,
         fallback: false,
-        memoryBytes: json.memoryBytes,
-        toolchain: json.toolchain,
-        imageDigest: json.imageDigest,
-        axioms: json.axioms,
+        ...(json.memoryBytes !== undefined ? { memoryBytes: json.memoryBytes } : {}),
+        ...(json.toolchain !== undefined ? { toolchain: json.toolchain } : {}),
+        ...(json.imageDigest !== undefined ? { imageDigest: json.imageDigest } : {}),
+        ...(json.axioms !== undefined ? { axioms: json.axioms } : {}),
       };
     } catch (err: unknown) {
       clearTimeout(timeout);

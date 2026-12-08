@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { HocuspocusServer } from '../../src/services/collaboration/hocuspocus-server';
+import { HocuspocusServer } from '../../server/src/services/collaboration/hocuspocus-server';
 
 export async function runSuite131(): Promise<void> {
   console.log('\n--- Test Suite 131: Yjs Snapshot Persistence & Compaction ---');

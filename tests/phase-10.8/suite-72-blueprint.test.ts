@@ -4,7 +4,7 @@ import { leanArchitectBridge } from '../../server/src/services/blueprint/leanarc
 import { versoBlueprintExportService } from '../../src/services/blueprint/verso-blueprint-export';
 import { versoBlueprintService } from '../../src/services/lean-tooling/verso';
 import { ATLAS_EDGE_DESCRIPTIONS, type AtlasEdgeKind } from '../../src/components/blueprint/LeanAtlasViewer';
-import type { BlueprintNode, BlueprintEdge } from '../../src/types/blueprint';
+import type { BlueprintNode, BlueprintEdge } from '../../shared/types/blueprint';
 
 export async function runSuite72(): Promise<void> {
   console.log('\n--- Test Suite 72: Phase D — Blueprint Visualization & Export ---');

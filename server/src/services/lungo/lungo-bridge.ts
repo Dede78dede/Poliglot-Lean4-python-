@@ -16,7 +16,8 @@
  */
 
 import * as fflate from 'fflate';
-import { computeSha256 } from '../../../../src/services/storage/hash-utils';
+import { sha256SyncHex } from '../../../../shared/utils/sha256-sync';
+import { TOOLCHAIN_VERSIONS } from '../../../../shared/config/toolchain-policy';
 
 export type LungoTargetLanguage = 'c' | 'go' | 'python' | 'swift' | 'typescript' | 'rust';
 
@@ -84,7 +85,7 @@ export interface LungoMultiTargetBundle {
 
 export class LungoBridge {
   public readonly cliVersion = '1.86.160';
-  public readonly requiredLeanToolchain = 'v4.34.1';
+  public readonly requiredLeanToolchain = TOOLCHAIN_VERSIONS.lungo;
 
   /**
    * Generates Bridge IR (crates/lungo-bir) from Lean 4.34.1 declarations.
@@ -105,7 +106,7 @@ export class LungoBridge {
           claimId: `claim-${tm[1]}`,
           theoremSignature: `theorem ${tm[1]} ${tm[2]!.trim()}`,
           axiomsUsed: Object.freeze([]),
-          certificateHash: await computeSha256(tm[0]),
+          certificateHash: sha256SyncHex(tm[0]),
           verifiedAt: new Date().toISOString(),
           status: 'unverified',
           proofCarried: 'UNVERIFIED_DRAFT',
@@ -130,7 +131,7 @@ export class LungoBridge {
     };
 
     const birJson = JSON.stringify(birStructure, null, 2);
-    const runtimeDigestSha256 = await computeSha256(`LUNGO_RUNTIME_V186160_${birJson}`);
+    const runtimeDigestSha256 = sha256SyncHex(`LUNGO_RUNTIME_V186160_${birJson}`);
 
     return {
       version: '1.86.160',
@@ -170,7 +171,7 @@ export class LungoBridge {
       path: `claims/checked_claims.json`,
       language: 'typescript',
       content: claimsJson,
-      sha256: await computeSha256(claimsJson),
+      sha256: sha256SyncHex(claimsJson),
     });
 
     return {
@@ -228,13 +229,13 @@ export class LungoBridge {
           path: `gen/c/include/${pkgName}.h`,
           language: 'c',
           content: header,
-          sha256: await computeSha256(header),
+          sha256: sha256SyncHex(header),
         });
         files.push({
           path: `gen/c/src/${pkgName}.c`,
           language: 'c',
           content: source,
-          sha256: await computeSha256(source),
+          sha256: sha256SyncHex(source),
         });
         break;
       }
@@ -254,7 +255,7 @@ export class LungoBridge {
           path: `gen/go/${pkgName}.go`,
           language: 'go',
           content: goCode,
-          sha256: await computeSha256(goCode),
+          sha256: sha256SyncHex(goCode),
         });
         break;
       }
@@ -275,7 +276,7 @@ export class LungoBridge {
           path: `gen/py/${pkgName}/__init__.py`,
           language: 'python',
           content: pyCode,
-          sha256: await computeSha256(pyCode),
+          sha256: sha256SyncHex(pyCode),
         });
         break;
       }
@@ -297,7 +298,7 @@ export class LungoBridge {
           path: `gen/swift/${modName}.swift`,
           language: 'swift',
           content: swiftCode,
-          sha256: await computeSha256(swiftCode),
+          sha256: sha256SyncHex(swiftCode),
         });
         break;
       }
@@ -319,7 +320,7 @@ export class LungoBridge {
           path: `gen/ts/${pkgName}.ts`,
           language: 'typescript',
           content: tsCode,
-          sha256: await computeSha256(tsCode),
+          sha256: sha256SyncHex(tsCode),
         });
         break;
       }
@@ -341,7 +342,7 @@ export class LungoBridge {
           path: `gen/rs/src/lib.rs`,
           language: 'rust',
           content: rustCode,
-          sha256: await computeSha256(rustCode),
+          sha256: sha256SyncHex(rustCode),
         });
         break;
       }

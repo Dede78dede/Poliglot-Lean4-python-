@@ -5,6 +5,21 @@ import { LEAN4_MONARCH_LANGUAGE } from '../utils/lean-monarch';
 import { PYTHON_SNIPPETS, LEAN4_SNIPPETS } from '../services/editor/snippet-registry';
 import { contextEngineService } from '../services/editor/context-engine-service';
 
+interface MonacoWordRange {
+  readonly startColumn: number;
+  readonly endColumn: number;
+}
+
+interface MonacoPositionLike {
+  readonly lineNumber: number;
+  readonly column: number;
+}
+
+interface MonacoTextModelLike {
+  getValue(): string;
+  getWordUntilPosition(position: MonacoPositionLike): MonacoWordRange;
+}
+
 export interface EditorPaneProps {
   readonly language: SupportedLanguage;
   readonly value: string;
@@ -30,13 +45,16 @@ export function EditorPane({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const editorInstanceRef = useRef<{ layout?: () => void } | null>(null);
   const onEditorMountedRef = useRef(onEditorMounted);
-  onEditorMountedRef.current = onEditorMounted;
   const onRunRequestedRef = useRef(onRunRequested);
-  onRunRequestedRef.current = onRunRequested;
   const onCursorChangeRef = useRef(onCursorChange);
-  onCursorChangeRef.current = onCursorChange;
   const onMonacoInitStateRef = useRef(onMonacoInitState);
-  onMonacoInitStateRef.current = onMonacoInitState;
+
+  useEffect(() => {
+    onEditorMountedRef.current = onEditorMounted;
+    onRunRequestedRef.current = onRunRequested;
+    onCursorChangeRef.current = onCursorChange;
+    onMonacoInitStateRef.current = onMonacoInitState;
+  });
 
   useEffect(() => {
     const el = containerRef.current;
@@ -106,7 +124,7 @@ export function EditorPane({
       if (!providersRegisteredRef.current) {
         // Python snippets completion item provider
         monaco.languages.registerCompletionItemProvider('python', {
-          provideCompletionItems: (model: any, position: any) => {
+          provideCompletionItems: (model: MonacoTextModelLike, position: MonacoPositionLike) => {
             const word = model.getWordUntilPosition(position);
             const range = {
               startLineNumber: position.lineNumber,
@@ -131,7 +149,7 @@ export function EditorPane({
 
         // Lean 4 snippets completion item provider
         monaco.languages.registerCompletionItemProvider('lean4', {
-          provideCompletionItems: (model: any, position: any) => {
+          provideCompletionItems: (model: MonacoTextModelLike, position: MonacoPositionLike) => {
             const word = model.getWordUntilPosition(position);
             const range = {
               startLineNumber: position.lineNumber,
@@ -156,7 +174,7 @@ export function EditorPane({
 
         // Lean 4 CodeLens Provider (exact?, simp?, omega?)
         monaco.languages.registerCodeLensProvider('lean4', {
-          provideCodeLenses: (model: any) => {
+          provideCodeLenses: (model: MonacoTextModelLike) => {
             const text = model.getValue();
             const lenses = contextEngineService.generateLeanCodeLenses(text);
             return {
@@ -175,7 +193,7 @@ export function EditorPane({
 
         // Inlay Hints Provider for Python & Lean 4
         monaco.languages.registerInlayHintsProvider('python', {
-          provideInlayHints: (model: any) => {
+          provideInlayHints: (model: MonacoTextModelLike) => {
             const hints = contextEngineService.generateInlayHints(model.getValue(), 'python');
             return {
               hints: hints.map((h) => ({
@@ -190,7 +208,7 @@ export function EditorPane({
         });
 
         monaco.languages.registerInlayHintsProvider('lean4', {
-          provideInlayHints: (model: any) => {
+          provideInlayHints: (model: MonacoTextModelLike) => {
             const hints = contextEngineService.generateInlayHints(model.getValue(), 'lean4');
             return {
               hints: hints.map((h) => ({

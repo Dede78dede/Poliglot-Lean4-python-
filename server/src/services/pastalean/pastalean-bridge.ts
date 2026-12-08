@@ -11,7 +11,7 @@
  *    verified with '; rfl' fidelity check.
  */
 
-import type { ProofOutcome } from '../../types/proof-outcome';
+import type { ProofOutcome } from '../../../../shared/types/proof-outcome';
 
 export interface PastaLeanTranslationRequest {
   readonly pythonCode: string;
@@ -53,26 +53,16 @@ export interface PastaLeanBridgeConfig {
 }
 
 export class PastaLeanBridge {
-  private readonly serverUrl: string;
-  private readonly timeoutMs: number;
-
-  constructor(config: PastaLeanBridgeConfig = {}) {
-    this.serverUrl =
-      config.serverUrl ??
-      (typeof process !== 'undefined'
-        ? process.env?.['PASTALEAN_SERVER_URL'] ?? 'http://localhost:8083'
-        : 'http://localhost:8083');
-    this.timeoutMs = config.timeoutMs ?? 15_000;
-  }
+  constructor(_config: PastaLeanBridgeConfig = {}) {}
 
   /**
    * Translates Python source code into dual Lean 4 functions and Hoare specification.
    */
   public async translate(request: PastaLeanTranslationRequest): Promise<PastaLeanTranslation> {
-    const { pythonCode, target } = request;
+    const { pythonCode } = request;
 
     // Extract function signature and parameters
-    const fnMatch = pythonCode.match(/def\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\(([^)]*)\)\s*(?:->\s*([a-zA-Z0-9_\[\],\s]+))?:/);
+    const fnMatch = pythonCode.match(/def\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\(([^)]*)\)\s*(?:->\s*([a-zA-Z0-9_[\],\s]+))?:/);
     const fnName = fnMatch?.[1] ?? request.functionName ?? 'transformed_fn';
     const rawParams = fnMatch?.[2] ?? '';
     const rawReturn = fnMatch?.[3]?.trim() ?? '';
@@ -345,7 +335,7 @@ export class PastaLeanBridge {
     }
   }
 
-  private synthesizeProvableBody(code: string, fnName: string, retType: string): string {
+  private synthesizeProvableBody(code: string, _fnName: string, retType: string): string {
     if (code.includes('return') && code.includes('+')) {
       return '  by\n    intro\n    exact 0';
     }
@@ -355,7 +345,7 @@ export class PastaLeanBridge {
     return '  0';
   }
 
-  private synthesizeComputableBody(code: string, fnName: string, retType: string): string {
+  private synthesizeComputableBody(_code: string, _fnName: string, retType: string): string {
     if (retType === 'Bool') {
       return '  true';
     }

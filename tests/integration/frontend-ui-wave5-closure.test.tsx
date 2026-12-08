@@ -34,7 +34,7 @@ import { pyodideBuildService } from '../../src/services/discovery/pyodide-build-
 import { projectRepository } from '../../src/services/project-repository';
 import { ExecutionError } from '../../src/types/execution';
 import type { Project } from '../../src/types/projects';
-import type { BlueprintNode, BlueprintEdge } from '../../src/types/blueprint';
+import type { BlueprintNode, BlueprintEdge } from '../../shared/types/blueprint';
 
 class FakeResizeObserver {
   observe() {}

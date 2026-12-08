@@ -223,7 +223,7 @@ export function measureBundle(options?: { distDir?: string; outputFile?: string 
 
   const finalStatus: 'PASS' | 'FAIL' = failureReasons.length === 0 ? 'PASS' : 'FAIL';
 
-  let gitSha = 'UNAVAILABLE_NO_GIT';
+  let gitSha: string;
   try {
     gitSha = execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString('utf8').trim() || 'UNAVAILABLE_NO_GIT';
   } catch {
@@ -269,8 +269,9 @@ export function measureBundle(options?: { distDir?: string; outputFile?: string 
   let cliOutputFile = 'reports/bundle-post-15.json';
   const args = process.argv.slice(2);
   const outIndex = args.indexOf('--out');
-  if (outIndex !== -1 && args[outIndex + 1]) {
-    cliOutputFile = args[outIndex + 1];
+  const nextOutArg = outIndex !== -1 ? args[outIndex + 1] : undefined;
+  if (nextOutArg) {
+    cliOutputFile = nextOutArg;
   } else if (args[0] && !args[0].startsWith('--')) {
     cliOutputFile = args[0];
   }
@@ -315,8 +316,9 @@ if (process.argv[1]?.endsWith('measure-bundle.ts')) {
     let outputFile = 'reports/bundle-post-15.json';
     const args = process.argv.slice(2);
     const outIndex = args.indexOf('--out');
-    if (outIndex !== -1 && args[outIndex + 1]) {
-      outputFile = args[outIndex + 1];
+    const nextOutArg = outIndex !== -1 ? args[outIndex + 1] : undefined;
+    if (nextOutArg) {
+      outputFile = nextOutArg;
     } else if (args[0] && !args[0].startsWith('--')) {
       outputFile = args[0];
     } else if (process.env.BUNDLE_OUTPUT_FILE) {

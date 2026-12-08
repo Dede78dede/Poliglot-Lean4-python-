@@ -21,9 +21,11 @@ export async function runSuite182(): Promise<void> {
 
   // 182.1: Python bytecode compilation
   const pyFiles = [
+    'schemas/__init__.py',
     'schemas/generated_contracts.py',
     'scripts/generate-pydantic.py',
     'scripts/verify-python-contracts.py',
+    'server/src/services/leancert/__init__.py',
     'server/src/services/leancert/leancert_wrapper.py',
     'tests/phase-14/python/test_parity.py',
     'tests/phase-14/python/test_generated_contracts.py',
@@ -34,8 +36,9 @@ export async function runSuite182(): Promise<void> {
     assert.ok(fs.existsSync(fullPath), `${relPath} must exist`);
     try {
       execSync(`python3 -m py_compile "${fullPath}"`, { stdio: 'pipe' });
-    } catch (e: any) {
-      assert.fail(`py_compile failed for ${relPath}: ${e.message}`);
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : String(e);
+      assert.fail(`py_compile failed for ${relPath}: ${msg}`);
     }
   }
   console.log(`  ✓ 182.1 Bytecode compilation (py_compile) passes across all ${pyFiles.length} core Python files`);
@@ -89,6 +92,18 @@ export async function runSuite182(): Promise<void> {
     'schemas/generated_contracts.py must use Discriminator for discriminated unions'
   );
   console.log('  ✓ 182.5 schemas/generated_contracts.py enforces extra="forbid", frozen=True and Discriminator');
+
+  // 182.6: PEP 561 py.typed markers and zero '# type: ignore' suppressions
+  assert.ok(fs.existsSync(path.join(rootDir, 'schemas/py.typed')), 'schemas/py.typed marker must exist');
+  assert.ok(
+    fs.existsSync(path.join(rootDir, 'server/src/services/leancert/py.typed')),
+    'server/src/services/leancert/py.typed marker must exist'
+  );
+  for (const relPath of pyFiles) {
+    const content = fs.readFileSync(path.join(rootDir, relPath), 'utf-8');
+    assert.ok(!content.includes('type: ignore'), `${relPath} must not use '# type: ignore'`);
+  }
+  console.log('  ✓ 182.6 PEP 561 py.typed markers present and zero type: ignore comments in core Python');
 }
 
 if (process.argv[1]?.endsWith('suite-182-python-standards.test.ts')) {

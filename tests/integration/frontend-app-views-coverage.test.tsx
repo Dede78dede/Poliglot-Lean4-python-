@@ -10,7 +10,7 @@ import { ProjectProvider, useProjectContext } from '../../src/context/ProjectCon
 import { StorageProvider, useStorageProvider } from '../../src/context/StorageContext';
 import { ProjectRepository } from '../../src/services/project-repository';
 import { localFsProvider } from '../../src/services/storage/local-fs-provider';
-import { tokenVault } from '../../src/services/storage/token-vault';
+import { tokenVault } from '../../src/services/storage/webcrypto-keystore';
 import { executionStore } from '../../src/services/execution/execution-store';
 import { editorTabsStore } from '../../src/services/shell/editor-tabs-store';
 import { settingsStore } from '../../src/services/settings/settings-store';

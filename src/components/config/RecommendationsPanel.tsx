@@ -47,7 +47,13 @@ export const RecommendationsPanel: React.FC = () => {
   };
 
   useEffect(() => {
-    refreshProposals();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) refreshProposals();
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleApply = (proposal: ConfigProposal) => {

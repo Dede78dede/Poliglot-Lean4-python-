@@ -1,11 +1,10 @@
 import type {
-  BlueprintSyncMode,
   BlueprintSyncRequest,
   BlueprintSyncResult,
   BlueprintDiscrepancy,
-} from '../../types/proof-automation';
-import type { BlueprintNode, ArchonWorkspace } from '../../types/blueprint';
-import { extractBlueprintDAG, type SourceFilePayload } from '../collaboration/blueprint-extractor';
+} from '../../../../shared/types/proof-automation';
+import type { BlueprintNode, ArchonWorkspace } from '../../../../shared/types/blueprint';
+import { extractBlueprintDAG, type SourceFilePayload } from '../../../../shared/collaboration/blueprint-extractor';
 
 export class BlueprintSyncService {
   /**
@@ -95,7 +94,7 @@ export class BlueprintSyncService {
 
         for (const node of workspace.nodes) {
           // Frozen or already kernel-verified nodes are immutable
-          if (node.status === 'kernel_verified' || (node as any).frozen === true) {
+          if (node.status === 'kernel_verified' || node.frozen === true) {
             skippedFrozenNodes.push(node.id);
             continue;
           }
@@ -104,7 +103,7 @@ export class BlueprintSyncService {
             const doc = node.statement ? `/-- ${node.statement} -/\n` : '';
             stubs.push(`${doc}${node.signature} := by\n  sorry\n`);
           } else if (node.language === 'python') {
-            stubs.push(`def ${node.id}():\n    \"\"\"${node.statement || 'Empirical witness'}\"\"\"\n    raise NotImplementedError(\"Stub\")\n`);
+            stubs.push(`def ${node.id}():\n    """${node.statement || 'Empirical witness'}"""\n    raise NotImplementedError("Stub")\n`);
           }
         }
 

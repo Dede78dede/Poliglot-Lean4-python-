@@ -6,7 +6,7 @@ import type {
   LedgerEntry,
   WorkspaceSummary,
   AgentType,
-} from '../../types/blueprint';
+} from '../../../../shared/types/blueprint';
 import {
   DEFAULT_CLAIM_TTL_MS,
   GENESIS_PREV_HASH,

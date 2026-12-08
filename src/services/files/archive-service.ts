@@ -7,7 +7,7 @@
  */
 
 import * as fflate from 'fflate';
-import { validateZipEntries, ZIP_LIMITS, type ZipValidationEntry } from '../zip-validator';
+import { validateZipEntries, ZIP_LIMITS, type ZipValidationEntry } from '../../../shared/archive/zip-validator';
 import { BridgeError } from '../errors/bridge-error';
 
 export interface ArchiveInputFile {
@@ -115,7 +115,7 @@ export class ArchiveService {
    */
   public previewArchive(
     archiveBytes: Uint8Array,
-    correlationId = `zip-preview-${Date.now()}`,
+    _correlationId = `zip-preview-${Date.now()}`,
   ): ArchivePreviewResult {
     try {
       const unzipped = fflate.unzipSync(archiveBytes);

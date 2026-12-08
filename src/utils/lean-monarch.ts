@@ -46,7 +46,7 @@ export const LEAN4_MONARCH_LANGUAGE: MonarchLanguageDefinition = {
     '∈', '∉', '⊆', '⊂', '∪', '∩', '×', 'λ', 'fun', '⟨', '⟩', '⊢', '=>', '⇒',
   ],
 
-  symbols: /[=><!~?:&|+\-*\/\^%#@λ→←↔∧∨¬∀∃≤≥≠∈∉⊆⊂∪∩×⟨⟩⊢]+/,
+  symbols: /[=><!~?:&|+\-*/^%#@λ→←↔∧∨¬∀∃≤≥≠∈∉⊆⊂∪∩×⟨⟩⊢]+/,
 
   tokenizer: {
     root: [
@@ -87,7 +87,7 @@ export const LEAN4_MONARCH_LANGUAGE: MonarchLanguageDefinition = {
       }],
 
       // Delimiters
-      [/[{}()\[\]]/, '@brackets'],
+      [/[{}()[\]]/, '@brackets'],
       [/[;,.]/, 'delimiter'],
     ],
 

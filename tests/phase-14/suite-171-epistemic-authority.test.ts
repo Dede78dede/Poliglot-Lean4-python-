@@ -87,7 +87,7 @@ export async function runSuite171(): Promise<void> {
   console.log('  ✓ 171.4 the only production file in server/src/ containing both verified: true and SEAL_KERNEL_VERIFIED_TIER5 is hybrid-adjudicator.ts');
 
   // 171.5: ProofOutcome has exactly one 'certified' variant, literal seal value 'SEAL_KERNEL_VERIFIED_TIER5'
-  const proofOutcomeTypePath = path.join(rootDir, 'src/types/proof-outcome.ts');
+  const proofOutcomeTypePath = path.join(rootDir, 'shared/types/proof-outcome.ts');
   const proofOutcomeTypeCode = fs.readFileSync(proofOutcomeTypePath, 'utf-8');
   assert.ok(proofOutcomeTypeCode.includes("readonly kind: 'certified'"), 'ProofOutcome must define kind: certified');
   const certifiedMatches = proofOutcomeTypeCode.match(/kind:\s*'certified'/g);
@@ -177,7 +177,7 @@ if (process.env.VITEST) {
     });
 
     it('171.5 ProofOutcome has exactly one certified variant with literal seal', () => {
-      const code = fs.readFileSync(path.join(process.cwd(), 'src/types/proof-outcome.ts'), 'utf-8');
+      const code = fs.readFileSync(path.join(process.cwd(), 'shared/types/proof-outcome.ts'), 'utf-8');
       const certifiedMatches = code.match(/kind:\s*'certified'/g);
       expect(certifiedMatches?.length).toBe(1);
       expect(code).toContain("readonly seal: 'SEAL_KERNEL_VERIFIED_TIER5'");

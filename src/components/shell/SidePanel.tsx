@@ -5,18 +5,13 @@ import {
   List,
   GitCommit,
   Trash2,
-  ChevronDown,
 } from 'lucide-react';
 import {
   activityBarStore,
   CANONICAL_ACTIVITIES,
   type ActivityId,
 } from '../../services/shell/activity-bar-store';
-import {
-  sidePanelStore,
-  type ExplorerViewMode,
-  SIDE_PANEL_LIMITS,
-} from '../../services/shell/side-panel-store';
+import { sidePanelStore } from '../../services/shell/side-panel-store';
 
 export interface SidePanelProps {
   readonly renderContent?: (activityId: ActivityId, viewMode: string) => React.ReactNode;
@@ -169,12 +164,25 @@ export function SidePanel({
       </div>
 
       {/* Resize Handle */}
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- WAI-ARIA Window Splitter uses focusable role="separator" */}
       <div
         role="separator"
         aria-orientation="vertical"
         aria-label="Resize Side Panel"
+        aria-valuenow={Math.round(sidePanelSnapshot.width)}
+        aria-valuemin={200}
+        aria-valuemax={480}
         tabIndex={0}
         onMouseDown={handleMouseDownResize}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            sidePanelStore.setWidth(sidePanelSnapshot.width + (isLeft ? -16 : 16));
+          } else if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            sidePanelStore.setWidth(sidePanelSnapshot.width + (isLeft ? 16 : -16));
+          }
+        }}
         className={`absolute top-0 bottom-0 w-1.5 hover:bg-blue-600/60 active:bg-blue-600 transition-colors cursor-col-resize z-20 ${
           isLeft ? 'right-0 -mr-0.5' : 'left-0 -ml-0.5'
         }`}

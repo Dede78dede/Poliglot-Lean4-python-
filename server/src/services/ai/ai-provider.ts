@@ -52,7 +52,7 @@ export class NoAiProvider implements AiProvider {
     const suggestions: AiSuggestion[] = [];
 
     // Heuristic 1: Definitional Equality (a = a, 2 + 2 = 4, etc.)
-    if (/⊢\s*(.+?)\s*=\s*\1\b/.test(goal) || /⊢\s*\d+\s*[\+\-\*\/]\s*\d+\s*=\s*\d+/.test(goal)) {
+    if (/⊢\s*(.+?)\s*=\s*\1\b/.test(goal) || /⊢\s*\d+\s*[+\-*/]\s*\d+\s*=\s*\d+/.test(goal)) {
       suggestions.push({
         tactic: 'rfl',
         confidence: 'high',

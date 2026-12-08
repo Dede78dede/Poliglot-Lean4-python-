@@ -82,7 +82,7 @@ export async function runSuite200(): Promise<void> {
     'src/services/translation/lp2-adapter.ts',
     'src/services/proof/treethink/treethink-provider.ts',
     'src/services/collaboration/monaco-yjs-adapter.ts',
-    'src/services/collaboration/hocuspocus-server.ts',
+    'server/src/services/collaboration/hocuspocus-server.ts',
   ];
   for (const modPath of waveModulePaths) {
     const content = fs.readFileSync(path.resolve(modPath), 'utf-8');

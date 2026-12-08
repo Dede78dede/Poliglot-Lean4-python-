@@ -6,7 +6,7 @@
  * Returns VERSO_UNAVAILABLE if Verso Blueprint is disabled or unavailable.
  */
 
-import type { BlueprintNode, BlueprintEdge } from '../../types/blueprint';
+import type { BlueprintNode, BlueprintEdge } from '../../../shared/types/blueprint';
 import { versoBlueprintService } from '../lean-tooling/verso';
 
 export interface VersoExportResult {

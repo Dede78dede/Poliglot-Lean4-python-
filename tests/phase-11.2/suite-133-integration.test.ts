@@ -6,13 +6,13 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
-import { exportWorkspace, restoreWorkspace, inspectArchive } from '../../src/services/workspace/workspace-archive-service';
+import { exportWorkspace, restoreWorkspace, inspectArchive } from '../../server/src/services/workspace/workspace-archive-service';
 import { browserOtelTracer } from '../../src/services/telemetry/otel-browser';
 import { backendOtelEngine } from '../../src/services/telemetry/otel-backend';
 import { StructuredLogger } from '../../src/services/logging/logger';
-import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-client';
+import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-mcp-client';
 import { mathesisProvider } from '../../src/services/formalization/mathesis-provider';
-import { HocuspocusServer } from '../../src/services/collaboration/hocuspocus-server';
+import { HocuspocusServer } from '../../server/src/services/collaboration/hocuspocus-server';
 import { FEATURE_FLAGS, featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
 import { ERROR_REGISTRY } from '../../src/services/errors/error-registry';
 

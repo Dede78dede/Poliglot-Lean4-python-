@@ -3,18 +3,21 @@
  */
 
 import { Router } from 'express';
+import { z } from 'zod';
 import { structuralDiffEngine } from '../../../src/services/diff/structural-diff';
 import { createSuccessEnvelope, createErrorEnvelope } from '../../../src/shared/contracts/result-envelope';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
+
+const StructuralDiffBodySchema = z.object({
+  originalSource: z.string(),
+  modifiedSource: z.string(),
+});
 
 export const diffRouter = Router();
 
 diffRouter.post('/structural', (req, res) => {
-  const { originalSource, modifiedSource } = req.body as {
-    originalSource?: string;
-    modifiedSource?: string;
-  };
-
-  if (typeof originalSource !== 'string' || typeof modifiedSource !== 'string') {
+  const parsed = StructuralDiffBodySchema.safeParse(req.body);
+  if (!parsed.success) {
     return res.status(400).json(
       createErrorEnvelope(
         'INVALID_JSON_INPUT',
@@ -24,11 +27,11 @@ diffRouter.post('/structural', (req, res) => {
   }
 
   try {
-    const result = structuralDiffEngine.diff(originalSource, modifiedSource);
+    const result = structuralDiffEngine.diff(parsed.data.originalSource, parsed.data.modifiedSource);
     return res.json(createSuccessEnvelope(result));
-  } catch (err) {
+  } catch (err: unknown) {
     return res.status(500).json(
-      createErrorEnvelope('STRUCTURAL_DIFF_UNAVAILABLE', String(err))
+      createErrorEnvelope('STRUCTURAL_DIFF_UNAVAILABLE', getErrorMessage(err))
     );
   }
 });

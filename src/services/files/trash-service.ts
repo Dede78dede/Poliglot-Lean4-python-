@@ -36,10 +36,16 @@ export class TrashService extends ExternalStoreBase<readonly TrashItem[]> {
     this.loadFromStorage();
   }
 
+  private getStorage(): { getItem(key: string): string | null; setItem(key: string, value: string): void } | null {
+    const g = globalThis as { localStorage?: { getItem(key: string): string | null; setItem(key: string, value: string): void } };
+    return g.localStorage ?? null;
+  }
+
   private loadFromStorage(): void {
-    if (typeof window === 'undefined' || !window.localStorage) return;
+    const storage = this.getStorage();
+    if (!storage) return;
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const raw = storage.getItem(STORAGE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw) as TrashItem[];
       if (Array.isArray(parsed)) {
@@ -51,9 +57,10 @@ export class TrashService extends ExternalStoreBase<readonly TrashItem[]> {
   }
 
   private saveToStorage(): void {
-    if (typeof window === 'undefined' || !window.localStorage) return;
+    const storage = this.getStorage();
+    if (!storage) return;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.items));
+      storage.setItem(STORAGE_KEY, JSON.stringify(this.items));
     } catch {
       // Ignore storage write error
     }

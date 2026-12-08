@@ -1,8 +1,9 @@
 import React, { useState, useCallback } from 'react';
 import { RefreshCw, RotateCw, AlertTriangle } from 'lucide-react';
 import type { SupportedLanguage } from '../../../types/language';
-import type { BlueprintSyncResult } from '../../../types/proof-automation';
+import type { BlueprintSyncResult } from '../../../../shared/types/proof-automation';
 import { proofAutomationClient } from '../../../services/proof/proof-automation-client';
+import { getErrorMessage } from '../../../../shared/errors/error-utils';
 
 export interface BlueprintSyncPanelProps {
   readonly currentCode: string;
@@ -39,8 +40,8 @@ export const BlueprintSyncPanel: React.FC<BlueprintSyncPanelProps> = ({
         ],
       });
       setSyncResult(res);
-    } catch (err: any) {
-      setSyncError(err.message || 'Blueprint sync failed');
+    } catch (err: unknown) {
+      setSyncError(getErrorMessage(err, 'Blueprint sync failed'));
     } finally {
       setIsSyncing(false);
     }

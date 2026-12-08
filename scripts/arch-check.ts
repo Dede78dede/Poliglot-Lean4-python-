@@ -74,7 +74,9 @@ function resolveImportTarget(
   specifier: string
 ): { resolvedRel: string; isExternal: boolean } {
   let candidateBase: string | null = null;
-  if (specifier.startsWith('@/')) {
+  if (specifier.startsWith('@shared/')) {
+    candidateBase = path.join(rootDir, 'shared', specifier.slice(8));
+  } else if (specifier.startsWith('@/')) {
     candidateBase = path.join(rootDir, 'src', specifier.slice(2));
   } else if (specifier.startsWith('.')) {
     candidateBase = path.resolve(path.dirname(fromAbsPath), specifier);
@@ -151,10 +153,11 @@ export function runArchitectureCheck(rootDir = process.cwd()): {
   const srcFiles = [
     ...collectSourceFiles(path.join(rootDir, 'src')),
     ...collectSourceFiles(path.join(rootDir, 'server/src')),
+    ...collectSourceFiles(path.join(rootDir, 'shared')),
   ];
 
   if (srcFiles.length === 0) {
-    throw new Error('Zero source files found in src/ and server/src/.');
+    throw new Error('Zero source files found in src/, server/src/, and shared/.');
   }
 
   const graph = new Map<string, string[]>();
@@ -176,7 +179,7 @@ export function runArchitectureCheck(rootDir = process.cwd()): {
 
       // Rule: domain-to-presentation
       if (
-        /^(src\/types|src\/services\/verification|server\/src\/services\/verification)/.test(fromRel) &&
+        /^(src\/types|shared\/types|src\/services\/verification|server\/src\/services\/verification)/.test(fromRel) &&
         /^(src\/components|src\/shared\/ui)/.test(resolvedRel)
       ) {
         violations.push({
@@ -189,7 +192,7 @@ export function runArchitectureCheck(rootDir = process.cwd()): {
 
       // Rule: domain-to-infrastructure
       if (
-        /^(src\/types|src\/services\/verification\/verification-formula)/.test(fromRel) &&
+        /^(src\/types|shared\/types|src\/services\/verification\/verification-formula)/.test(fromRel) &&
         /(^|\/)(express|axios|pg|mongodb)($|\/)/.test(resolvedRel)
       ) {
         violations.push({
@@ -203,21 +206,65 @@ export function runArchitectureCheck(rootDir = process.cwd()): {
       // Rule: epistemic-authority-isolation (runtime imports only; type-only imports erase at compile)
       if (
         !isTypeOnly &&
-        !/^(server\/src\/services\/verification\/hybrid-adjudicator|server\/src\/types\/proof-outcome|src\/types\/proof-outcome|src\/contracts|tests\/)/.test(
+        !/^(server\/src\/services\/verification\/hybrid-adjudicator|shared\/types\/proof-outcome|src\/contracts|tests\/)/.test(
           fromRel
         ) &&
-        /server\/src\/types\/proof-outcome\.ts$/.test(resolvedRel)
+        /shared\/types\/proof-outcome\.ts$/.test(resolvedRel)
       ) {
         violations.push({
           rule: 'epistemic-authority-isolation',
           from: fromRel,
           to: resolvedRel,
-          message: 'Only hybrid-adjudicator and proof-outcome types may runtime-import server proof-outcome seals.',
+          message: 'Only hybrid-adjudicator and proof-outcome types may runtime-import shared proof-outcome seals.',
+        });
+      }
+
+      // Rule: client-no-server-runtime
+      if (
+        /^src\//.test(fromRel) &&
+        (
+          /^(express|ws|node:(fs|path|http|https|child_process|os|net|tls|stream|zlib|readline|buffer|url)|fs|path|child_process)(\/|$)/.test(resolvedRel) ||
+          /^server\/src\/(middleware|routes|app|services\/auth|services\/workspace|services\/collaboration\/hocuspocus-server|services\/lean-tooling\/lspec-ci-template-generator|services\/lean-project-runner|services\/session-manager|services\/kimina-client-proxy)/.test(resolvedRel)
+        )
+      ) {
+        violations.push({
+          rule: 'client-no-server-runtime',
+          from: fromRel,
+          to: resolvedRel,
+          message: 'Client browser modules in src/ must never import Node-only server runtime modules or Express/fs APIs.',
+        });
+      }
+
+      // Rule: shared-is-pure
+      if (
+        /^shared\//.test(fromRel) &&
+        (/^(src|server\/src|tools)\//.test(resolvedRel) ||
+          /^(express|ws|react|react-dom|@monaco-editor\/react)(\/|$)/.test(resolvedRel))
+      ) {
+        violations.push({
+          rule: 'shared-is-pure',
+          from: fromRel,
+          to: resolvedRel,
+          message: 'Isomorphic modules in shared/ must never depend on src/, server/, tools/, UI frameworks, or Express.',
+        });
+      }
+
+      // Rule: server-no-ui
+      if (
+        /^server\//.test(fromRel) &&
+        (/^src\/(components|hooks|context)\//.test(resolvedRel) ||
+          /^(react|react-dom|@monaco-editor\/react)(\/|$)/.test(resolvedRel))
+      ) {
+        violations.push({
+          rule: 'server-no-ui',
+          from: fromRel,
+          to: resolvedRel,
+          message: 'Backend server modules must never import React UI components, hooks, contexts, or Monaco.',
         });
       }
 
       // Rule: no-tools-in-production
-      if (/^(src|server\/src)\//.test(fromRel) && /^tools(\/|$)/.test(resolvedRel)) {
+      if (/^(src|server\/src|shared)\//.test(fromRel) && /^tools(\/|$)/.test(resolvedRel)) {
         violations.push({
           rule: 'no-tools-in-production',
           from: fromRel,
@@ -235,15 +282,15 @@ export function runArchitectureCheck(rootDir = process.cwd()): {
   for (const cycle of cycles) {
     violations.push({
       rule: 'no-circular',
-      from: cycle[0],
-      to: cycle[cycle.length - 1],
+      from: cycle[0] ?? '',
+      to: cycle[cycle.length - 1] ?? '',
       message: `Circular dependency detected: ${cycle.join(' -> ')}`,
     });
   }
 
   // Also execute dependency-cruiser on transpiled JS staging tree so depcruise itself cruises > 0 modules
   const tmpStage = fs.mkdtempSync(path.join(os.tmpdir(), 'polyglot-depcruise-'));
-  let depcruiseSummary = '';
+  let depcruiseSummary: string;
   try {
     for (const absPath of srcFiles) {
       const rel = path.relative(rootDir, absPath);
@@ -273,10 +320,12 @@ export function runArchitectureCheck(rootDir = process.cwd()): {
       `module.exports = {
   forbidden: [
     { name: 'no-circular', severity: 'error', from: {}, to: { circular: true } },
-    { name: 'domain-to-presentation', severity: 'error', from: { path: '^(src/types|src/services/verification|server/src/services/verification)' }, to: { path: '^(src/components|src/shared/ui)' } },
-    { name: 'domain-to-infrastructure', severity: 'error', from: { path: '^(src/types|src/services/verification/verification-formula)' }, to: { path: '(express|axios|pg|mongodb)' } },
-    { name: 'epistemic-authority-isolation', severity: 'error', from: { pathNot: '^(server/src/services/verification/hybrid-adjudicator|server/src/types/proof-outcome|src/types/proof-outcome|src/contracts|tests/)' }, to: { path: 'server/src/types/proof-outcome\\\\.(ts|mjs)$' } },
-    { name: 'no-tools-in-production', severity: 'error', from: { path: '^(src|server/src)' }, to: { path: '^tools' } }
+    { name: 'domain-to-presentation', severity: 'error', from: { path: '^(src/types|shared/types|src/services/verification|server/src/services/verification)' }, to: { path: '^(src/components|src/shared/ui)' } },
+    { name: 'domain-to-infrastructure', severity: 'error', from: { path: '^(src/types|shared/types|src/services/verification/verification-formula)' }, to: { path: '(express|axios|pg|mongodb)' } },
+    { name: 'epistemic-authority-isolation', severity: 'error', from: { pathNot: '^(server/src/services/verification/hybrid-adjudicator|shared/types/proof-outcome|src/contracts|tests/)' }, to: { path: 'shared/types/proof-outcome\\\\.(ts|mjs)$' } },
+    { name: 'shared-is-pure', severity: 'error', from: { path: '^shared/' }, to: { path: '^(src/|server/src/|tools/|express|ws|react|react-dom)' } },
+    { name: 'server-no-ui', severity: 'error', from: { path: '^server/' }, to: { path: '^(src/components|src/hooks|src/context|react|react-dom)' } },
+    { name: 'no-tools-in-production', severity: 'error', from: { path: '^(src|server/src|shared)' }, to: { path: '^tools' } }
   ],
   options: { doNotFollow: { path: 'node_modules' } }
 };`,
@@ -286,7 +335,7 @@ export function runArchitectureCheck(rootDir = process.cwd()): {
     const depcruiseBin = path.join(rootDir, 'node_modules/.bin/depcruise');
     const out = execFileSync(
       depcruiseBin,
-      ['src', 'server/src', '--config', tmpConfigPath],
+      ['src', 'server/src', 'shared', '--config', tmpConfigPath],
       { cwd: tmpStage, encoding: 'utf-8', stdio: 'pipe' }
     );
     depcruiseSummary = out.trim();

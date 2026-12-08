@@ -93,7 +93,7 @@ export class NvidiaNimProvider extends BaseFreeLlmProvider {
     return this.config.defaultModel;
   }
 
-  public async suggest(request: AiSuggestionRequest, modelOverride?: string): Promise<StorageResult<AiSuggestion[]>> {
+  public async suggest(_request: AiSuggestionRequest, modelOverride?: string): Promise<StorageResult<AiSuggestion[]>> {
     const selectedModel = modelOverride ?? this.getAvailableModel();
     if (!this.isModelAvailable(selectedModel)) {
       return {
@@ -141,7 +141,7 @@ export class GroqProvider extends BaseFreeLlmProvider {
     defaultModel: 'llama-3.3-70b-versatile',
   };
 
-  public async suggest(request: AiSuggestionRequest): Promise<StorageResult<AiSuggestion[]>> {
+  public async suggest(_request: AiSuggestionRequest): Promise<StorageResult<AiSuggestion[]>> {
     if (!(await this.isAvailable())) {
       return {
         success: false,
@@ -180,7 +180,7 @@ export class CerebrasProvider extends BaseFreeLlmProvider {
     defaultModel: 'llama3.3-70b',
   };
 
-  public async suggest(request: AiSuggestionRequest): Promise<StorageResult<AiSuggestion[]>> {
+  public async suggest(_request: AiSuggestionRequest): Promise<StorageResult<AiSuggestion[]>> {
     if (!(await this.isAvailable())) {
       return {
         success: false,
@@ -219,7 +219,7 @@ export class GeminiProvider extends BaseFreeLlmProvider {
     defaultModel: 'gemini-2.5-flash',
   };
 
-  public async suggest(request: AiSuggestionRequest): Promise<StorageResult<AiSuggestion[]>> {
+  public async suggest(_request: AiSuggestionRequest): Promise<StorageResult<AiSuggestion[]>> {
     if (!(await this.isAvailable())) {
       return {
         success: false,
@@ -258,7 +258,7 @@ export class OpenRouterProvider extends BaseFreeLlmProvider {
     defaultModel: 'meta-llama/llama-3.3-70b-instruct:free',
   };
 
-  public async suggest(request: AiSuggestionRequest): Promise<StorageResult<AiSuggestion[]>> {
+  public async suggest(_request: AiSuggestionRequest): Promise<StorageResult<AiSuggestion[]>> {
     if (!(await this.isAvailable())) {
       return {
         success: false,
@@ -297,7 +297,7 @@ export class MistralProvider extends BaseFreeLlmProvider {
     defaultModel: 'codestral-latest',
   };
 
-  public async suggest(request: AiSuggestionRequest): Promise<StorageResult<AiSuggestion[]>> {
+  public async suggest(_request: AiSuggestionRequest): Promise<StorageResult<AiSuggestion[]>> {
     if (!(await this.isAvailable())) {
       return {
         success: false,

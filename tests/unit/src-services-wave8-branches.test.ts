@@ -17,7 +17,7 @@ import { registerFullMcpServerTools, FULL_MCP_SERVER_TOOLS } from '../../src/ser
 import { mcpServerRegistry } from '../../src/services/mcp/mcp-server-registry';
 import { LP2Adapter } from '../../src/services/translation/lp2-adapter';
 import { LocalFileSystemProvider } from '../../src/services/storage/local-fs-provider';
-import { HocuspocusServer } from '../../src/services/collaboration/hocuspocus-server';
+import { HocuspocusServer } from '../../server/src/services/collaboration/hocuspocus-server';
 import {
   BrowserOpfsAdapter,
   MemoryOpfsAdapter,
@@ -27,7 +27,7 @@ import {
 import { BlueprintWorkspaceClient } from '../../src/services/collaboration/blueprint-workspace-client';
 import { DefaultLeanBeamClient, toLeanBeamProofOutcome } from '../../src/services/mcp/lean-beam-client';
 import { BackendOtelEngine } from '../../src/services/telemetry/otel-backend';
-import { WorkspaceArchiveService } from '../../src/services/workspace/workspace-archive-service';
+import { WorkspaceArchiveService } from '../../server/src/services/workspace/workspace-archive-service';
 import { LeanLspClient } from '../../src/services/mcp/lean-lsp-client';
 import { Tier1AstCache } from '../../src/services/memory/tier1-ast-cache';
 import { Tier2InteractiveBuffer } from '../../src/services/memory/tier2-interactive-buffer';
@@ -37,8 +37,8 @@ import { contextUpdaters } from '../../src/services/context/context-updaters';
 import { BibliographyService } from '../../src/services/document/bibliography';
 import { CitationCffService } from '../../src/services/document/citation-cff';
 import { StreamableHttpRateLimiter, StreamableHttpServerHandler } from '../../src/services/mcp/transports/streamable-http';
-import { TokenVault as AuthTokenVault } from '../../src/services/auth/token-vault';
-import { TokenVault as StorageTokenVault } from '../../src/services/storage/token-vault';
+import { TokenVault as AuthTokenVault } from '../../server/src/services/auth/token-vault';
+import { TokenVault as StorageTokenVault } from '../../src/services/storage/webcrypto-keystore';
 import { StructuralDiffEngine } from '../../src/services/diff/structural-diff';
 import { SettingsStore } from '../../src/services/settings/settings-store';
 import {

@@ -1,5 +1,9 @@
-import React, { Component, type ErrorInfo, type ReactNode } from 'react';
+import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertOctagon, RotateCcw } from 'lucide-react';
+import { createLogger } from '../services/logging/logger';
+import { getErrorMessage } from '../../shared/errors/error-utils';
+
+const logger = createLogger('error-boundary');
 
 interface Props {
   readonly children: ReactNode;
@@ -21,7 +25,10 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public override componentDidCatch(error: Error, errorInfo: ErrorInfo) {
-    console.error('[ErrorBoundary caught error]', error, errorInfo);
+    logger.error('ErrorBoundary caught error', undefined, {
+      error: getErrorMessage(error),
+      componentStack: errorInfo.componentStack ?? '',
+    });
   }
 
   public override render() {

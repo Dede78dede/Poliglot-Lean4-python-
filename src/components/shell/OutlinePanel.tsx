@@ -6,13 +6,11 @@ import {
   Box,
   Compass,
   Layers,
-  ChevronRight,
   Filter,
 } from 'lucide-react';
 import type { SupportedLanguage } from '../../types/language';
 import {
   extractSymbolsFromCode,
-  type DocumentSymbol,
   type SymbolKind,
 } from '../../services/editor/symbol-service';
 

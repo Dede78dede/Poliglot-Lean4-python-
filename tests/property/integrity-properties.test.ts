@@ -27,8 +27,8 @@ import {
   isValidAppRole,
   type AppRole,
 } from '../../src/services/auth/roles';
-import { TokenVault } from '../../src/services/auth/token-vault';
-import { validateZipEntries } from '../../src/services/zip-validator';
+import { TokenVault } from '../../server/src/services/auth/token-vault';
+import { validateZipEntries } from '../../shared/archive/zip-validator';
 import { evaluateWhenClause } from '../../src/services/when/when-clause';
 
 describe('Property-Based Integrity & Soundness Suite (fast-check)', () => {

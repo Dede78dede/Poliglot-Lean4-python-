@@ -3,8 +3,8 @@ import type {
   BlueprintNode,
   KernelVerificationCertificate,
   RoadmapMilestone,
-} from '../../types/blueprint';
-import { computeContentHash } from './blueprint-extractor';
+} from '../../../../shared/types/blueprint';
+import { computeContentHash } from '../../../../shared/collaboration/blueprint-extractor';
 import type { VerifyNodeResult } from './workspace-store.types';
 import { WorkspaceLedgerService } from './workspace-ledger-service';
 
@@ -27,6 +27,9 @@ export class WorkspaceMilestoneService {
     }
 
     const node = ws.nodes[nodeIndex];
+    if (!node) {
+      return { result: { success: false, code: 'NODE_NOT_FOUND', message: 'Node not found' } };
+    }
     const codeToVerify = proofCode || node.code;
 
     const termValidation = this.validateProofTerms(codeToVerify, node.kind);

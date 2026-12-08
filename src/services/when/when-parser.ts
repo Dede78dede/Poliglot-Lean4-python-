@@ -41,7 +41,7 @@ export class WhenTokenizer {
   public tokenize(): Token[] {
     const tokens: Token[] = [];
     while (this.pos < this.src.length) {
-      const ch = this.src[this.pos];
+      const ch = this.src[this.pos] ?? '';
 
       if (/\s/.test(ch)) {
         this.pos++;
@@ -91,7 +91,8 @@ export class WhenTokenizer {
         continue;
       }
 
-      if (ch === '/' && tokens.length > 0 && tokens[tokens.length - 1].type === 'MATCH') {
+      const lastToken = tokens[tokens.length - 1];
+      if (ch === '/' && lastToken?.type === 'MATCH') {
         tokens.push(this.tokenizeRegex());
         continue;
       }
@@ -152,8 +153,8 @@ export class WhenTokenizer {
     }
     this.pos++;
     let flags = '';
-    while (this.pos < this.src.length && /[imsux]/.test(this.src[this.pos])) {
-      flags += this.src[this.pos];
+    while (this.pos < this.src.length && /[imsux]/.test(this.src[this.pos] ?? '')) {
+      flags += this.src[this.pos] ?? '';
       this.pos++;
     }
     return { type: 'REGEX', value: `/${pattern}/${flags}` };
@@ -161,8 +162,8 @@ export class WhenTokenizer {
 
   private tokenizeNumber(): Token {
     let numStr = '';
-    while (this.pos < this.src.length && /[0-9.]/.test(this.src[this.pos])) {
-      numStr += this.src[this.pos];
+    while (this.pos < this.src.length && /[0-9.]/.test(this.src[this.pos] ?? '')) {
+      numStr += this.src[this.pos] ?? '';
       this.pos++;
     }
     return { type: 'NUMBER', value: numStr };
@@ -170,8 +171,8 @@ export class WhenTokenizer {
 
   private tokenizeIdentifierOrKeyword(): Token {
     let ident = '';
-    while (this.pos < this.src.length && /[a-zA-Z0-9_.-]/.test(this.src[this.pos])) {
-      ident += this.src[this.pos];
+    while (this.pos < this.src.length && /[a-zA-Z0-9_.-]/.test(this.src[this.pos] ?? '')) {
+      ident += this.src[this.pos] ?? '';
       this.pos++;
     }
 
@@ -183,8 +184,8 @@ export class WhenTokenizer {
     }
     if (ident === 'not') {
       const savedPos = this.pos;
-      while (this.pos < this.src.length && /\s/.test(this.src[this.pos])) this.pos++;
-      if (this.src.slice(this.pos, this.pos + 2) === 'in' && !/[a-zA-Z0-9_]/.test(this.src[this.pos + 2] || '')) {
+      while (this.pos < this.src.length && /\s/.test(this.src[this.pos] ?? '')) this.pos++;
+      if (this.src.slice(this.pos, this.pos + 2) === 'in' && !/[a-zA-Z0-9_]/.test(this.src[this.pos + 2] ?? '')) {
         this.pos += 2;
         return { type: 'NOT_IN', value: 'not in' };
       }
@@ -339,7 +340,7 @@ export class WhenParser {
   }
 
   private previous(): Token {
-    return this.tokens[this.current - 1];
+    return this.tokens[this.current - 1] ?? { type: 'EOF', value: '' };
   }
 
   private consume(type: TokenType, message: string): Token {

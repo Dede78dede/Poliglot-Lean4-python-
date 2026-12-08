@@ -9,14 +9,9 @@ import { ExternalStoreBase } from '../stores/external-store-base';
 import { featureFlagRegistry } from '../flags/feature-flag-registry';
 import { settingsStore } from '../settings/settings-store';
 import { StructuredLogger } from '../logging/logger';
+import { EXCLUDED_ARCHIVE_PATHS } from '../../../shared/constants/archive-paths';
 
-export const EXCLUDED_ARCHIVE_PATHS = Object.freeze([
-  '.lake',
-  '__pycache__',
-  '.git',
-  'node_modules',
-  '.trash',
-]);
+export { EXCLUDED_ARCHIVE_PATHS };
 
 export interface AutoArchiveProposal {
   readonly id: string;

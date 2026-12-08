@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Clock,
   ArrowRight,
   Search,
   Download,
@@ -11,8 +10,6 @@ import {
   ShieldCheck,
   Activity,
   Binary,
-  Cpu,
-  User,
   FlaskConical,
   Scale,
   Sparkles,
@@ -27,6 +24,10 @@ import {
   type EpistemicStatus,
   EPISTEMIC_PALETTE,
 } from '../../types/epistemic-status';
+import { createLogger } from '../../services/logging/logger';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
+
+const logger = createLogger('evidence-timeline-panel');
 
 export interface EvidenceTimelinePanelProps {
   readonly declarationId: string;
@@ -77,17 +78,22 @@ export function EvidenceTimelinePanel({ declarationId }: EvidenceTimelinePanelPr
 
   useEffect(() => {
     let mounted = true;
-    setLoading(true);
-    evidenceTimelineService
-      .timeline(declarationId)
+    void Promise.resolve()
+      .then(() => {
+        if (mounted) setLoading(true);
+        return evidenceTimelineService.timeline(declarationId);
+      })
       .then((data) => {
         if (mounted) {
           setEntries(data);
           setLoading(false);
         }
       })
-      .catch((err) => {
-        console.error('Failed to load evidence timeline:', err);
+      .catch((err: unknown) => {
+        logger.error('Failed to load evidence timeline', undefined, {
+          declarationId,
+          error: getErrorMessage(err),
+        });
         if (mounted) setLoading(false);
       });
 

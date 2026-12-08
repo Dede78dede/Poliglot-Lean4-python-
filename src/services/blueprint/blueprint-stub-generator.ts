@@ -14,7 +14,7 @@
  * - Skips nodes referencing non-existent DAG nodes with reason: 'missing-dependencies'
  */
 
-import type { BlueprintNode, BlueprintEdge } from '../../types/blueprint';
+import type { BlueprintNode, BlueprintEdge } from '../../../shared/types/blueprint';
 import { BridgeError } from '../errors/bridge-error';
 import { createLogger, StructuredLogger } from '../logging/logger';
 

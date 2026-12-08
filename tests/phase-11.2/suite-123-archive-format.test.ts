@@ -10,8 +10,8 @@ import {
   exportWorkspace,
   inspectArchive,
   restoreWorkspace,
-} from '../../src/services/workspace/workspace-archive-service';
-import { POLYGLOT_ARCHIVE_VERSION } from '../../src/services/workspace/workspace-archive-format';
+} from '../../server/src/services/workspace/workspace-archive-service';
+import { POLYGLOT_ARCHIVE_VERSION } from '../../shared/types/workspace-archive-format';
 
 export async function runSuite123(): Promise<void> {
   console.log('\n--- Test Suite 123: Workspace Archive (.polyglot) Format ---');
@@ -110,7 +110,7 @@ export async function runSuite123(): Promise<void> {
     const unzipped = await inspectArchive(futureManifestArchive);
     assert.ok(unzipped.manifest);
     // Test schema version check logic directly:
-    const { isArchiveVersionSupported } = await import('../../src/services/workspace/workspace-archive-format');
+    const { isArchiveVersionSupported } = await import('../../shared/types/workspace-archive-format');
     assert.equal(isArchiveVersionSupported('1.0.0'), true);
     assert.equal(isArchiveVersionSupported('2.0.0'), false);
     assert.equal(isArchiveVersionSupported('0.9.0'), true);

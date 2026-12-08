@@ -1,17 +1,24 @@
-import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import React, { createContext, useContext, useState, useCallback } from 'react';
 import * as fflate from 'fflate';
 import type { Project, ProjectFile } from '../types/projects';
-import { vfs } from '../services/vfs';
-import { validateZipEntries, type ZipValidationEntry } from '../services/zip-validator';
+import { vfs, type TreeNode } from '../services/vfs';
+import { validateZipEntries, type ZipValidationEntry } from '../../shared/archive/zip-validator';
 import { ProjectRepository } from '../services/project-repository';
 import { usePyodideContext } from './PyodideContext';
 import { authorizedFetch } from '../services/auth/api-client';
+import { API_ENDPOINTS } from '../../shared/config/api-endpoints';
+import { createLogger } from '../services/logging/logger';
+import { getErrorMessage } from '../../shared/errors/error-utils';
+
+const logger = createLogger('project-context');
+
+export type FileTreeNode = TreeNode;
 
 export interface ProjectContextValue {
   readonly currentProject: Project | null;
   readonly activeFilePath: string | null;
   readonly openTabs: readonly string[];
-  readonly fileTree: readonly { path: string; name: string; isDirectory: boolean; language?: ProjectFile['language']; children?: any[] }[];
+  readonly fileTree: readonly FileTreeNode[];
   readonly isSaving: boolean;
   readonly error: string | null;
   readonly loadProject: (project: Project) => Promise<void>;
@@ -168,13 +175,13 @@ export function ProjectProvider({ children }: { readonly children: React.ReactNo
       const hasLean = proj.files.some((f) => f.language === 'lean4' || f.path === 'lakefile.lean');
       if (hasLean) {
         try {
-          await authorizedFetch(`/api/v1/projects/lean/session/${projectId}/pin`, {
+          await authorizedFetch(API_ENDPOINTS.projects.leanSessionPin(projectId), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ pinned: nextPinned }),
           });
-        } catch (e) {
-          console.warn('[Pin Lean session warning]', e);
+        } catch (e: unknown) {
+          logger.warn('Pin Lean session warning', undefined, { projectId, error: getErrorMessage(e) });
         }
       }
 
@@ -255,8 +262,8 @@ export function ProjectProvider({ children }: { readonly children: React.ReactNo
         // 5. Mount into Pyodide MEMFS directly via unpackArchive
         if (hasPython && pyodide.status === 'ready') {
           // Pass the preserved ArrayBuffer directly
-          await pyodide.mountZip(arrayBuffer).catch((err) => {
-            console.warn('[Pyodide mountZip warning]', err);
+          await pyodide.mountZip(arrayBuffer).catch((err: unknown) => {
+            logger.warn('Pyodide mountZip warning', undefined, { error: getErrorMessage(err) });
             // Fallback to manual syncFiles
             return pyodide.syncFiles(projectFiles.filter((f) => f.language === 'python'));
           });
@@ -265,7 +272,7 @@ export function ProjectProvider({ children }: { readonly children: React.ReactNo
         // 6. If Lean project, sync to server session directory
         if (hasLean) {
           try {
-            await authorizedFetch('/api/v1/projects/lean/upload', {
+            await authorizedFetch(API_ENDPOINTS.projects.leanUpload, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -273,8 +280,8 @@ export function ProjectProvider({ children }: { readonly children: React.ReactNo
                 files: projectFiles.filter((f) => f.language === 'lean4' || f.path === 'lakefile.lean'),
               }),
             });
-          } catch (e) {
-            console.warn('[Lean upload warning]', e);
+          } catch (e: unknown) {
+            logger.warn('Lean upload warning', undefined, { projectId, error: getErrorMessage(e) });
           }
         }
 

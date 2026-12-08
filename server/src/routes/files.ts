@@ -4,18 +4,27 @@ import { archiveService } from '../../../src/services/files/archive-service';
 import { trashService } from '../../../src/services/files/trash-service';
 import { previewService } from '../../../src/services/files/preview-service';
 import { BridgeError } from '../../../src/services/errors/bridge-error';
+import { validateRequest, getValidated } from '../middleware/validate-request';
+import { sendProblem, sendProblemCode } from '../middleware/error-handler';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
 
 const ArchiveRequestSchema = z.object({
-  files: z.array(
-    z.object({
-      path: z.string().min(1),
-      content: z.string(),
-    })
-  ).min(1),
+  files: z
+    .array(
+      z.object({
+        path: z.string().min(1),
+        content: z.string(),
+      })
+    )
+    .min(1),
 });
 
 const ArchivePayloadSchema = z.object({
   archiveBase64: z.string().min(1),
+});
+
+const SoftDeleteBodySchema = z.object({
+  content: z.string().optional().default(''),
 });
 
 export function createFilesRouter(): Router {
@@ -31,97 +40,85 @@ export function createFilesRouter(): Router {
   });
 
   // POST /api/v1/files/archive - Create ZIP archive
-  router.post('/archive', (req: Request, res: Response): void => {
-    const parse = ArchiveRequestSchema.safeParse(req.body);
-    if (!parse.success) {
-      res.status(400).json({
-        type: 'https://polyglot.dev/errors/invalid-request',
-        title: 'Validation Failed',
-        status: 400,
-        detail: parse.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(', '),
-      });
-      return;
-    }
+  router.post(
+    '/archive',
+    validateRequest({ body: ArchiveRequestSchema }),
+    (req: Request, res: Response): void => {
+      const { body } = getValidated<
+        Record<string, string>,
+        Record<string, unknown>,
+        z.infer<typeof ArchiveRequestSchema>
+      >(res);
 
-    try {
-      const bytes = archiveService.createArchive(parse.data.files);
-      const base64 = Buffer.from(bytes).toString('base64');
-      res.status(200).json({
-        archiveBase64: base64,
-        sizeBytes: bytes.byteLength,
-        fileCount: parse.data.files.length,
-      });
-    } catch (err: unknown) {
-      if (err instanceof BridgeError && err.httpStatus) {
-        res.status((err as any).httpStatus).json((err as any).toProblemDetails());
-        return;
+      try {
+        const bytes = archiveService.createArchive(body.files);
+        const base64 = Buffer.from(bytes).toString('base64');
+        res.status(200).json({
+          archiveBase64: base64,
+          sizeBytes: bytes.byteLength,
+          fileCount: body.files.length,
+        });
+      } catch (err: unknown) {
+        if (err instanceof BridgeError) {
+          sendProblem(res, err.toProblemDetails());
+          return;
+        }
+        sendProblemCode(req, res, 'ARCHIVE_OPERATION_FAILED', {
+          detail: err instanceof Error ? err.message : 'Unknown archive error',
+        });
       }
-      res.status(500).json({
-        type: 'https://polyglot.dev/errors/archive-operation-failed',
-        title: 'Archive Operation Failed',
-        status: 500,
-        detail: err instanceof Error ? err.message : 'Unknown archive error',
-      });
     }
-  });
+  );
 
   // POST /api/v1/files/preview - Preview ZIP archive
-  router.post('/preview', (req: Request, res: Response): void => {
-    const parse = ArchivePayloadSchema.safeParse(req.body);
-    if (!parse.success) {
-      res.status(400).json({
-        type: 'https://polyglot.dev/errors/invalid-request',
-        title: 'Validation Failed',
-        status: 400,
-        detail: 'archiveBase64 string required',
-      });
-      return;
-    }
+  router.post(
+    '/preview',
+    validateRequest({ body: ArchivePayloadSchema }),
+    (req: Request, res: Response): void => {
+      const { body } = getValidated<
+        Record<string, string>,
+        Record<string, unknown>,
+        z.infer<typeof ArchivePayloadSchema>
+      >(res);
 
-    try {
-      const bytes = new Uint8Array(Buffer.from(parse.data.archiveBase64, 'base64'));
-      const preview = previewService.previewArchiveBytes(bytes);
-      res.status(200).json(preview);
-    } catch (err: unknown) {
-      res.status(400).json({
-        type: 'https://polyglot.dev/errors/archive-operation-failed',
-        title: 'Archive Preview Failed',
-        status: 400,
-        detail: err instanceof Error ? err.message : 'Invalid archive data',
-      });
+      try {
+        const bytes = new Uint8Array(Buffer.from(body.archiveBase64, 'base64'));
+        const preview = previewService.previewArchiveBytes(bytes);
+        res.status(200).json(preview);
+      } catch (err: unknown) {
+        sendProblemCode(req, res, 'INVALID_JSON_INPUT', {
+          detail: err instanceof Error ? err.message : 'Invalid archive data',
+        });
+      }
     }
-  });
+  );
 
   // POST /api/v1/files/extract - Extract ZIP archive
-  router.post('/extract', (req: Request, res: Response): void => {
-    const parse = ArchivePayloadSchema.safeParse(req.body);
-    if (!parse.success) {
-      res.status(400).json({
-        type: 'https://polyglot.dev/errors/invalid-request',
-        title: 'Validation Failed',
-        status: 400,
-        detail: 'archiveBase64 string required',
-      });
-      return;
-    }
+  router.post(
+    '/extract',
+    validateRequest({ body: ArchivePayloadSchema }),
+    (req: Request, res: Response): void => {
+      const { body } = getValidated<
+        Record<string, string>,
+        Record<string, unknown>,
+        z.infer<typeof ArchivePayloadSchema>
+      >(res);
 
-    try {
-      const bytes = new Uint8Array(Buffer.from(parse.data.archiveBase64, 'base64'));
-      const result = archiveService.extractArchive(bytes);
-      res.status(200).json(result);
-    } catch (err: unknown) {
-      if (err instanceof BridgeError && err.httpStatus) {
-        res.status((err as any).httpStatus).json((err as any).toProblemDetails());
-        return;
+      try {
+        const bytes = new Uint8Array(Buffer.from(body.archiveBase64, 'base64'));
+        const result = archiveService.extractArchive(bytes);
+        res.status(200).json(result);
+      } catch (err: unknown) {
+        if (err instanceof BridgeError) {
+          sendProblem(res, err.toProblemDetails());
+          return;
+        }
+        sendProblemCode(req, res, 'ARCHIVE_OPERATION_FAILED', {
+          detail: err instanceof Error ? err.message : 'Failed to extract archive',
+        });
       }
-      res.status(500).json({
-        type: 'https://polyglot.dev/errors/archive-operation-failed',
-        title: 'Archive Extraction Failed',
-        status: 500,
-        detail: err instanceof Error ? err.message : 'Failed to extract archive',
-      });
     }
-  });
+  );
 
   // DELETE /api/v1/files/trash - Empty entire trash
   router.delete('/trash', (_req: Request, res: Response) => {
@@ -149,43 +146,45 @@ export function createFilesRouter(): Router {
         content: restored.content,
       });
     } catch (err: unknown) {
-      if (err instanceof BridgeError && err.httpStatus) {
-        res.status((err as any).httpStatus).json((err as any).toProblemDetails());
+      if (err instanceof BridgeError) {
+        sendProblem(res, err.toProblemDetails());
         return;
       }
-      res.status(404).json({
-        type: 'https://polyglot.dev/errors/trash-operation-failed',
-        title: 'Restore Failed',
-        status: 404,
+      sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', {
         detail: err instanceof Error ? err.message : 'File not found in trash',
       });
     }
   });
 
   // DELETE /api/v1/files/:path(*) - Soft delete file to trash
-  router.delete('/:path(*)', (req: Request, res: Response): void => {
-    const targetPath = req.params['path'] ?? '';
-    const content = typeof req.body?.content === 'string' ? req.body.content : '';
+  router.delete(
+    '/:path(*)',
+    validateRequest({ body: SoftDeleteBodySchema }),
+    (req: Request, res: Response): void => {
+      const targetPath = req.params['path'] ?? '';
+      const { body } = getValidated<
+        Record<string, string>,
+        Record<string, unknown>,
+        z.infer<typeof SoftDeleteBodySchema>
+      >(res);
 
-    try {
-      const item = trashService.moveToTrash(targetPath, content);
-      res.status(200).json({
-        trashed: true,
-        item,
-      });
-    } catch (err: unknown) {
-      if (err instanceof BridgeError && err.httpStatus) {
-        res.status((err as any).httpStatus).json((err as any).toProblemDetails());
-        return;
+      try {
+        const item = trashService.moveToTrash(targetPath, body.content);
+        res.status(200).json({
+          trashed: true,
+          item,
+        });
+      } catch (err: unknown) {
+        if (err instanceof BridgeError) {
+          sendProblem(res, err.toProblemDetails());
+          return;
+        }
+        sendProblemCode(req, res, 'TRASH_OPERATION_FAILED', {
+          detail: getErrorMessage(err),
+        });
       }
-      res.status(500).json({
-        type: 'https://polyglot.dev/errors/trash-operation-failed',
-        title: 'Move to Trash Failed',
-        status: 500,
-        detail: err instanceof Error ? err.message : 'Could not move file to trash',
-      });
     }
-  });
+  );
 
   return router;
 }

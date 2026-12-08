@@ -190,12 +190,31 @@ export function WorkspaceGrid({
           </div>
 
           {/* Vertical Resizer Divider Handle */}
+          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- WAI-ARIA Window Splitter uses focusable role="separator" */}
           <div
             role="separator"
             aria-orientation="vertical"
             aria-label="Resize workspace panes"
+            aria-valuenow={Math.round(layout.editorWidthRatio * 100)}
+            aria-valuemin={25}
+            aria-valuemax={80}
             tabIndex={0}
             onMouseDown={handleMouseDownSplit}
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                setLayout((prev) => ({
+                  ...prev,
+                  editorWidthRatio: Math.max(0.25, prev.editorWidthRatio - 0.02),
+                }));
+              } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                setLayout((prev) => ({
+                  ...prev,
+                  editorWidthRatio: Math.min(0.8, prev.editorWidthRatio + 0.02),
+                }));
+              }
+            }}
             className="w-1.5 h-full bg-neutral-900 hover:bg-blue-600 transition-colors cursor-col-resize shrink-0 z-10 border-x border-neutral-800"
           />
 

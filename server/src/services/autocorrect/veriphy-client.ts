@@ -71,14 +71,8 @@ export class VeriphyClient {
   compileSageRun(
     arg: string | { sageCode: string; leanGoal?: string; tolerance?: number }
   ): string & { pureLeanProof: string; requiresSageInCi: false } {
-    let raw = '';
-    let goal = 'feigenbaum_delta_approx';
-    if (typeof arg === 'string') {
-      raw = arg.trim();
-    } else {
-      raw = arg.sageCode.trim();
-      goal = arg.leanGoal || goal;
-    }
+    const raw = typeof arg === 'string' ? arg.trim() : arg.sageCode.trim();
+    const goal = typeof arg === 'string' ? 'feigenbaum_delta_approx' : arg.leanGoal || 'feigenbaum_delta_approx';
 
     let pureProof = 'by\n  ring\n';
     if (raw.includes('linear')) {
@@ -157,13 +151,9 @@ export class VeriphyClient {
       /\(x\s*\+\s*y\)\^2/.test(goal) ||
       /ring/i.test(goal);
 
-    let synthesizedTacticBlock = 'by\n  ring\n';
-
-    if (isPolynomialIdentity) {
-      synthesizedTacticBlock = `-- Certified by Veriphy via SageMath Oracle Witness\nby\n  ring\n`;
-    } else {
-      synthesizedTacticBlock = `-- Certified by Veriphy Linear Combination\nby\n  linarith\n`;
-    }
+    const synthesizedTacticBlock = isPolynomialIdentity
+      ? `-- Certified by Veriphy via SageMath Oracle Witness\nby\n  ring\n`
+      : `-- Certified by Veriphy Linear Combination\nby\n  linarith\n`;
 
     // Lean Kernel Verification Gate
     const fullTheoremCode = `theorem veriphy_witness (a b : Nat) : ${goal} := ${synthesizedTacticBlock}`;
@@ -202,7 +192,7 @@ export class VeriphyClient {
     }
 
     const clean = poly.trim();
-    let factorization = '';
+    let factorization: string;
 
     // Deterministic factor patterns
     if (clean === 'x^2 - y^2' || clean === 'x^2 - 1 * y^2') {
@@ -256,7 +246,7 @@ export class VeriphyClient {
 
     const clean = poly.trim();
     const coefficients: Record<number, number> = {};
-    let degree = 0;
+    let degree: number;
 
     // Pattern match standard quadratic or linear forms
     if (clean === '3 * x^2 + 5 * x + 2' || clean === '3*x^2 + 5*x + 2') {

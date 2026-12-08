@@ -1,4 +1,4 @@
-import type { AiProvider, AiSuggestionRequest, AiSuggestion } from '../../../server/src/services/ai/ai-provider';
+import type { AiSuggestionRequest, AiSuggestion } from '../../../server/src/services/ai/ai-provider';
 import type { StorageResult } from '../../types/storage';
 import {
   NvidiaNimProvider,

@@ -170,7 +170,7 @@ export class TreeThinkProvider {
         feature: 'ENABLE_TREETHINK',
         message: 'TREETHINK_UNAVAILABLE: ENABLE_TREETHINK feature flag is disabled',
       });
-      (err as any).message = 'TREETHINK_UNAVAILABLE: TreeThink search is disabled by feature flag ENABLE_TREETHINK';
+      err.message = 'TREETHINK_UNAVAILABLE: TreeThink search is disabled by feature flag ENABLE_TREETHINK';
       throw err;
     }
 

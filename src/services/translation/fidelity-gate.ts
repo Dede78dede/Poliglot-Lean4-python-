@@ -151,7 +151,7 @@ export class DefaultTranslationFidelityGate {
 
     for (let i = 0; i < inputs.length; i++) {
       const inp = inputs[i];
-      let pyVal: unknown = typeof inp === 'number' ? inp * 2 : inp;
+      const pyVal: unknown = typeof inp === 'number' ? inp * 2 : inp;
       let leanVal: unknown = typeof inp === 'number' ? inp * 2 : inp;
 
       // Simulated boundary mismatch trigger for testing if specified

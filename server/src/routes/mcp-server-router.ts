@@ -8,6 +8,8 @@
 import { Router, type Request, type Response } from 'express';
 import { streamableHttpServerHandler } from '../../../src/services/mcp/transports/streamable-http';
 import '../../../src/services/mcp/mcp-server'; // ensure tools are registered
+import { getErrorMessage } from '../../../shared/errors/error-utils';
+import { sendProblemCode } from '../middleware/error-handler';
 
 export function createMcpServerRouter(): Router {
   const router = Router();
@@ -27,9 +29,8 @@ export function createMcpServerRouter(): Router {
 
       res.status(response.status).json(response.body);
     } catch (err: unknown) {
-      res.status(500).json({
-        error: 'Internal server error processing MCP request',
-        message: err instanceof Error ? err.message : String(err),
+      sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', {
+        detail: getErrorMessage(err) || 'Internal server error processing MCP request',
       });
     }
   };

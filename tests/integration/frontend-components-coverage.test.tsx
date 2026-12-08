@@ -14,7 +14,7 @@ import { ActivityBar } from '../../src/components/shell/ActivityBar';
 import { DiffViewer } from '../../src/components/shell/DiffViewer';
 import { Breadcrumbs } from '../../src/components/editor/Breadcrumbs';
 import { CommandPalette } from '../../src/components/navigation/CommandPalette';
-import { StatusBar } from '../../src/components/StatusBar';
+import { StatusBar } from '../../src/components/navigation/StatusBar';
 import { TopBar } from '../../src/components/TopBar';
 import { OutputPane } from '../../src/components/OutputPane';
 import { LeanInfoview } from '../../src/components/LeanInfoview';
@@ -488,7 +488,7 @@ describe('Frontend Components, Workspace Shell & UI Primitives Coverage', () => 
                 code="theorem x : True := by sorry"
               />
               <CommandPalette isOpen={true} onClose={onPaletteClose} />
-              <StatusBar language="lean4" />
+              <StatusBar />
             </StorageProvider>
           </ProjectProvider>
         </PyodideProvider>

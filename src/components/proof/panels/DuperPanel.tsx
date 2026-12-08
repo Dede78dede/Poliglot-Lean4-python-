@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import { Play, RotateCw, AlertTriangle, Check } from 'lucide-react';
 import type { SupportedLanguage } from '../../../types/language';
-import type { ProofAutomationResult } from '../../../types/proof-automation';
+import type { ProofAutomationResult } from '../../../../shared/types/proof-automation';
 import { proofAutomationClient } from '../../../services/proof/proof-automation-client';
+import { getErrorMessage } from '../../../../shared/errors/error-utils';
 import { KernelVerificationBadge } from '../proof-automation-shared';
 
 export interface DuperPanelProps {
@@ -11,26 +12,34 @@ export interface DuperPanelProps {
   readonly onApplyCode: (newCode: string) => void;
 }
 
+function extractLeanGoal(code: string): string | null {
+  const match = code.match(/(?:theorem|lemma)\s+([A-Za-z0-9_]+)[^:]*:\s*([^:=]+)(?::=|\bby\b|$)/);
+  return match?.[2] ? `⊢ ${match[2].trim()}` : null;
+}
+
 export const DuperPanel: React.FC<DuperPanelProps> = ({
   currentCode,
   language,
   onApplyCode,
 }) => {
-  const [goal, setGoal] = useState<string>('⊢ ∃ q > p, Nat.Prime q');
+  const [goal, setGoal] = useState<string>(() =>
+    (language === 'lean4' && currentCode ? extractLeanGoal(currentCode) : null) ?? '⊢ ∃ q > p, Nat.Prime q',
+  );
+  const [prevSource, setPrevSource] = useState({ currentCode, language });
   const [timeoutMs] = useState<number>(30000);
   const [isProving, setIsProving] = useState<boolean>(false);
   const [proveResult, setProveResult] = useState<ProofAutomationResult | null>(null);
   const [proveError, setProveError] = useState<string | null>(null);
 
-  // Extract initial goal from currentCode if Lean 4
-  useEffect(() => {
+  if (prevSource.currentCode !== currentCode || prevSource.language !== language) {
+    setPrevSource({ currentCode, language });
     if (language === 'lean4' && currentCode) {
-      const match = currentCode.match(/(?:theorem|lemma)\s+([A-Za-z0-9_]+)[^:]*:\s*([^:=]+)(?::=|\bby\b|$)/);
-      if (match?.[2]) {
-        setGoal(`⊢ ${match[2].trim()}`);
+      const nextGoal = extractLeanGoal(currentCode);
+      if (nextGoal) {
+        setGoal(nextGoal);
       }
     }
-  }, [currentCode, language]);
+  }
 
   const handleRunAutoProve = useCallback(async () => {
     setIsProving(true);
@@ -44,8 +53,8 @@ export const DuperPanel: React.FC<DuperPanelProps> = ({
         timeoutMs,
       });
       setProveResult(result);
-    } catch (err: any) {
-      setProveError(err.message || 'Auto-prove execution failed');
+    } catch (err: unknown) {
+      setProveError(getErrorMessage(err, 'Auto-prove execution failed'));
     } finally {
       setIsProving(false);
     }

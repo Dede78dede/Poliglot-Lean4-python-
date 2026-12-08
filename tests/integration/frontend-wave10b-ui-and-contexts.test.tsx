@@ -90,7 +90,7 @@ import { StorageProvider, useStorageProvider } from '../../src/context/StorageCo
 import { APP_ROLES } from '../../src/services/auth/roles';
 import { localFsProvider } from '../../src/services/storage/local-fs-provider';
 import { githubProvider } from '../../src/services/storage/github-provider';
-import { tokenVault } from '../../src/services/storage/token-vault';
+import { tokenVault } from '../../src/services/storage/webcrypto-keystore';
 import { ProjectRepository } from '../../src/services/project-repository';
 import * as apiClient from '../../src/services/auth/api-client';
 import { InteractionPanel } from '../../src/components/interaction/InteractionPanel';

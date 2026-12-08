@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { settingsStore, DEFAULT_SETTINGS } from '../../src/services/settings/settings-store';
 import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
-import { tokenVault } from '../../src/services/storage/token-vault';
+import { tokenVault } from '../../src/services/storage/webcrypto-keystore';
 
 export async function runSuite110(): Promise<void> {
   console.log('\n--- Test Suite 110: Settings UI, Categories & Persistence ---');

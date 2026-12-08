@@ -4,13 +4,13 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { FEATURE_FLAGS, type FeatureFlagMeta } from '../src/services/flags/feature-flag-registry';
+import { FEATURE_FLAGS, type FeatureFlagMetadata } from '../src/services/flags/feature-flag-registry';
 
 export function generateFeatureFlagAuditReport(
   currentDate = new Date('2026-11-08T00:00:00Z'),
   outPath = path.resolve('reports/feature-flag-audit.md')
 ): string {
-  const flags = Object.entries(FEATURE_FLAGS) as [string, FeatureFlagMeta][];
+  const flags = Object.entries(FEATURE_FLAGS) as [string, FeatureFlagMetadata][];
   const total = flags.length;
 
   let expiringSoonCount = 0;

@@ -9,6 +9,8 @@
  * Gated behind feature flag ENABLE_NERODIA (default: false).
  */
 
+import { TOOLCHAIN_VERSIONS } from '../../../../shared/config/toolchain-policy';
+
 export interface NerodiaModuleRequest {
   readonly moduleName: string;
   readonly leanSource: string;
@@ -26,7 +28,7 @@ export interface NerodiaCompilationResult {
 
 export class NerodiaBridge {
   private enabled: boolean = false;
-  public readonly minimumLeanVersion: string = 'v4.33.0';
+  public readonly minimumLeanVersion: string = TOOLCHAIN_VERSIONS.nerodiaMinimum;
 
   constructor() {
     this.enabled =
@@ -48,7 +50,7 @@ export class NerodiaBridge {
    */
   public async compileModule(
     request: NerodiaModuleRequest,
-    currentToolchain = 'v4.33.1'
+    currentToolchain: string = TOOLCHAIN_VERSIONS.nerodiaDefault
   ): Promise<NerodiaCompilationResult> {
     if (!this.enabled) {
       return {

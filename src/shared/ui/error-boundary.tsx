@@ -1,5 +1,9 @@
 import React, { Component, type ReactNode } from 'react';
 import { Button } from './button';
+import { createLogger } from '../../services/logging/logger';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
+
+const logger = createLogger('ui-error-boundary');
 
 export interface ErrorBoundaryProps {
   readonly children: ReactNode;
@@ -23,7 +27,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   public override componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
-    console.error('[ErrorBoundary caught error]', error, errorInfo);
+    logger.error('ErrorBoundary caught error', undefined, {
+      error: getErrorMessage(error),
+      componentStack: errorInfo.componentStack ?? '',
+    });
   }
 
   public handleReset = (): void => {

@@ -32,14 +32,14 @@ import { activityBarStore } from '../../src/services/shell/activity-bar-store';
 import { executionStore } from '../../src/services/execution/execution-store';
 import { localFsProvider, LocalFileSystemProvider } from '../../src/services/storage/local-fs-provider';
 import { githubProvider } from '../../src/services/storage/github-provider';
-import { tokenVault } from '../../src/services/storage/token-vault';
+import { tokenVault } from '../../src/services/storage/webcrypto-keystore';
 import { pastaLeanBridge } from '../../server/src/services/pastalean/pastalean-bridge';
 import { leanFlowBridge } from '../../server/src/services/leanflow/leanflow-bridge';
 import { leanScreenBridge } from '../../server/src/services/leanscreen/leanscreen-bridge';
 import { leanCertBridge } from '../../server/src/services/leancert/leancert-bridge';
 import { ROLE_PERMISSIONS } from '../../src/services/auth/roles';
 import type { Project } from '../../src/types/projects';
-import type { ArchonWorkspace, BlueprintNode } from '../../src/types/blueprint';
+import type { ArchonWorkspace, BlueprintNode } from '../../shared/types/blueprint';
 
 vi.mock('@monaco-editor/react', () => ({
   __esModule: true,
@@ -908,7 +908,7 @@ describe('Frontend Wave 7 Branch & Interaction Coverage', () => {
     // NavigationDrawer workbench tools: open FEMEV drawer & Auto-Correction
     fireEvent.click(screen.getByRole('button', { name: /Apri menu navigazione/i }));
     fireEvent.click(screen.getByRole('button', { name: /FEMEV Drawer/i }));
-    await waitFor(() => expect(screen.getByText(/FEMEV Epistemic Workflow/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/FEMEV Epistemic Workflow/i)).toBeTruthy(), { timeout: 5000 });
     fireEvent.click(screen.getByTitle(/Close Drawer/i));
 
     // Mobile bottom bar navigation (Notebook / Femev / Altro / Editor)

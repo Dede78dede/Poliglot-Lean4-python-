@@ -1,6 +1,13 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import type { KiminaClientProxy } from '../services/kimina-client-proxy';
+import {
+  validateProofSearchQuery,
+  type ProofSearchValidationResult,
+} from '../../../src/services/proof/proof-search-validator';
+import { validateRequest, getValidated } from '../middleware/validate-request';
+import { sendProblemCode } from '../middleware/error-handler';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
 
 const LeanStepRequestSchema = z.object({
   sessionId: z.string().uuid(),
@@ -10,10 +17,7 @@ const LeanStepRequestSchema = z.object({
   timeoutMs: z.number().int().default(15_000),
 });
 
-import {
-  validateProofSearchQuery,
-  type ProofSearchValidationResult,
-} from '../../../src/services/proof/proof-search-validator';
+type LeanStepBody = z.infer<typeof LeanStepRequestSchema>;
 
 export { validateProofSearchQuery, type ProofSearchValidationResult };
 
@@ -21,59 +25,56 @@ export function createInteractRouter(kiminaProxy: KiminaClientProxy): Router {
   const router = Router();
 
   // POST /interact/lean-step
-  router.post('/interact/lean-step', async (req: Request, res: Response): Promise<void> => {
-    const parse = LeanStepRequestSchema.safeParse(req.body);
-    if (!parse.success) {
-      res.status(400).json({
-        type: 'https://polyglot.dev/errors/invalid-request',
-        title: 'Validation Failed',
-        status: 400,
-        detail: parse.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join(', '),
-      });
-      return;
+  router.post(
+    '/interact/lean-step',
+    validateRequest({ body: LeanStepRequestSchema }),
+    async (_req: Request, res: Response): Promise<void> => {
+      const { body } = getValidated<Record<string, string>, Record<string, unknown>, LeanStepBody>(res);
+      const { step, code, timeoutMs } = body;
+
+      try {
+        const result = await kiminaProxy.verify(code, timeoutMs);
+
+        res.setHeader('X-Kimina-Simulated', String(result.simulated));
+        res.status(200).json({
+          step,
+          language: 'lean4',
+          status: result.exitCode === 0 ? 'success' : 'error',
+          stdout: result.stdout,
+          stderr: result.stderr,
+          durationMs: result.durationMs,
+          verified: result.verified,
+          simulated: result.simulated,
+          executedIn: 'server',
+        });
+      } catch (err: unknown) {
+        res.status(502).json({
+          step,
+          language: 'lean4',
+          status: 'error',
+          stdout: '',
+          stderr: getErrorMessage(err),
+          durationMs: 0,
+          verified: false,
+          simulated: false,
+          executedIn: 'server',
+        });
+      }
     }
-
-    const { step, code, timeoutMs } = parse.data;
-
-    try {
-      const result = await kiminaProxy.verify(code, timeoutMs);
-
-      res.setHeader('X-Kimina-Simulated', String(result.simulated));
-      res.status(200).json({
-        step,
-        language: 'lean4',
-        status: result.exitCode === 0 ? 'success' : 'error',
-        stdout: result.stdout,
-        stderr: result.stderr,
-        durationMs: result.durationMs,
-        verified: result.verified,
-        simulated: result.simulated,
-        executedIn: 'server',
-      });
-    } catch (err: unknown) {
-      res.status(502).json({
-        step,
-        language: 'lean4',
-        status: 'error',
-        stdout: '',
-        stderr: err instanceof Error ? err.message : String(err),
-        durationMs: 0,
-        verified: false,
-        simulated: false,
-        executedIn: 'server',
-      });
-    }
-  });
+  );
 
   // POST /proof/search & /interact/proof/search
   const handleProofSearch = async (req: Request, res: Response): Promise<void> => {
     const rawQuery = typeof req.body === 'object' && req.body !== null
-      ? (req.body.goal ?? req.body.query ?? '')
+      ? ((req.body as { goal?: unknown; query?: unknown }).goal ??
+          (req.body as { goal?: unknown; query?: unknown }).query ??
+          '')
       : req.query['goal'] ?? req.query['q'] ?? '';
 
     const validation = validateProofSearchQuery(String(rawQuery));
     if (!validation.valid) {
-      res.status(400).json({
+      sendProblemCode(req, res, 'INVALID_JSON_INPUT', {
+        detail: validation.message,
         error: validation.errorCode,
         message: validation.message,
       });

@@ -109,7 +109,7 @@ import { commandRegistry } from '../../src/services/navigation/command-registry'
 import { statusBarRegistry } from '../../src/services/status-bar/status-bar-registry';
 import { localFsProvider } from '../../src/services/storage/local-fs-provider';
 import { githubProvider } from '../../src/services/storage/github-provider';
-import { tokenVault } from '../../src/services/storage/token-vault';
+import { tokenVault } from '../../src/services/storage/webcrypto-keystore';
 import { projectRepository } from '../../src/services/project-repository';
 import { setSessionBearerToken } from '../../src/services/auth/api-client';
 import type { Project } from '../../src/types/projects';

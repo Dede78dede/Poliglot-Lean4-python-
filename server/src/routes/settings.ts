@@ -12,11 +12,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Router, type Request, type Response } from 'express';
 import { PolyglotSettingsSchema } from '../../../src/services/settings/settings-schema';
-import { DEFAULT_SETTINGS } from '../../../src/services/settings/settings-store';
-import type { PolyglotSettings } from '../../../src/services/settings/settings-types';
+import { DEFAULT_SETTINGS, type PolyglotSettings } from '../../../src/services/settings/settings-types';
 import { featureFlagRegistry } from '../../../src/services/flags/feature-flag-registry';
 import { APP_ROLES } from '../../../src/services/auth/roles';
-import { requireRole, type AuthenticatedRequest } from '../../../src/middleware/auth';
+import { requireRole, type AuthenticatedRequest } from '../middleware/auth';
+import { validateRequest, getValidated } from '../middleware/validate-request';
 
 const SETTINGS_STORAGE_PATH = path.resolve('data/settings.json');
 
@@ -91,24 +91,18 @@ export function createSettingsRouter(storagePath = SETTINGS_STORAGE_PATH): Route
   });
 
   // PUT /api/v1/settings
-  router.put('/', requireRole(APP_ROLES.ADMIN), (req: Request, res: Response): void => {
-    const parseRes = PolyglotSettingsSchema.safeParse(req.body);
-    if (!parseRes.success) {
-      res.status(400).json({
-        type: 'https://polyglot.dev/errors/settings-validation-failed',
-        title: 'SETTINGS_VALIDATION_FAILED',
-        status: 400,
-        detail: 'Invalid settings schema or unknown keys present.',
-        errors: parseRes.error.flatten(),
-      });
-      return;
+  router.put(
+    '/',
+    requireRole(APP_ROLES.ADMIN),
+    validateRequest({ body: PolyglotSettingsSchema }),
+    (_req: Request, res: Response): void => {
+      const { body } = getValidated<Record<string, string>, Record<string, unknown>, PolyglotSettings>(res);
+      currentSettings = sanitizeSettingsForResponse(body);
+      syncFlagsToRegistry(currentSettings.flags);
+      saveSettingsToDisk(currentSettings, storagePath);
+      res.status(200).json({ success: true, settings: currentSettings });
     }
-
-    currentSettings = sanitizeSettingsForResponse(parseRes.data);
-    syncFlagsToRegistry(currentSettings.flags);
-    saveSettingsToDisk(currentSettings, storagePath);
-    res.status(200).json({ success: true, settings: currentSettings });
-  });
+  );
 
   // POST /api/v1/settings/export
   router.post('/export', (_req: Request, res: Response) => {
@@ -119,24 +113,18 @@ export function createSettingsRouter(storagePath = SETTINGS_STORAGE_PATH): Route
   });
 
   // POST /api/v1/settings/import
-  router.post('/import', requireRole(APP_ROLES.ADMIN), (req: Request, res: Response): void => {
-    const parseRes = PolyglotSettingsSchema.safeParse(req.body);
-    if (!parseRes.success) {
-      res.status(400).json({
-        type: 'https://polyglot.dev/errors/settings-validation-failed',
-        title: 'SETTINGS_VALIDATION_FAILED',
-        status: 400,
-        detail: 'Failed to import settings: strict validation failed.',
-        errors: parseRes.error.flatten(),
-      });
-      return;
+  router.post(
+    '/import',
+    requireRole(APP_ROLES.ADMIN),
+    validateRequest({ body: PolyglotSettingsSchema }),
+    (_req: Request, res: Response): void => {
+      const { body } = getValidated<Record<string, string>, Record<string, unknown>, PolyglotSettings>(res);
+      currentSettings = sanitizeSettingsForResponse(body);
+      syncFlagsToRegistry(currentSettings.flags);
+      saveSettingsToDisk(currentSettings, storagePath);
+      res.status(200).json({ success: true, settings: currentSettings });
     }
-
-    currentSettings = sanitizeSettingsForResponse(parseRes.data);
-    syncFlagsToRegistry(currentSettings.flags);
-    saveSettingsToDisk(currentSettings, storagePath);
-    res.status(200).json({ success: true, settings: currentSettings });
-  });
+  );
 
   return router;
 }

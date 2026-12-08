@@ -2,10 +2,8 @@ import type {
   ProofAutomationRequest,
   ProofAutomationResult,
   FallbackStepLog,
-  AutomationFallbackTier,
-} from '../../types/proof-automation';
+} from '../../../../shared/types/proof-automation';
 import { validateProofSearchQuery } from '../../routes/interact';
-import { computeContentHash } from '../collaboration/blueprint-extractor';
 
 export interface ProofRunnerOptions {
   readonly enableDuper?: boolean;

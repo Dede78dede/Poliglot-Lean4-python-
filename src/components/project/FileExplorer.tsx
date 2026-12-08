@@ -1,4 +1,4 @@
-import React, { useState, useSyncExternalStore, useEffect } from 'react';
+import React, { useState, useSyncExternalStore, useEffect, useRef } from 'react';
 import {
   Folder,
   FolderOpen,
@@ -14,8 +14,6 @@ import {
   Edit2,
   Archive,
   Eye,
-  Copy,
-  Scissors,
 } from 'lucide-react';
 import { useProjectContext } from '../../context/ProjectContext';
 import { sidePanelStore, type ExplorerViewMode } from '../../services/shell/side-panel-store';
@@ -80,6 +78,20 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
   const [previewingFile, setPreviewingFile] = useState<{ path: string; content: string } | null>(null);
   const [pendingDeleteTargets, setPendingDeleteTargets] = useState<string[] | null>(null);
   const [explorerError, setExplorerError] = useState<string | null>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+  const newFileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (renamingPath) {
+      renameInputRef.current?.focus();
+    }
+  }, [renamingPath]);
+
+  useEffect(() => {
+    if (isCreatingFile) {
+      newFileInputRef.current?.focus();
+    }
+  }, [isCreatingFile]);
 
   // Close context menu on outside click
   useEffect(() => {
@@ -260,6 +272,12 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
               role="button"
               tabIndex={0}
               onClick={() => toggleFolder(node.path)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  toggleFolder(node.path);
+                }
+              }}
               onContextMenu={(e) => {
                 e.preventDefault();
                 setContextMenu({ x: e.clientX, y: e.clientY, targetPath: node.path, isDirectory: true });
@@ -341,8 +359,8 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
           {isRenaming ? (
             <div className="flex-1 mr-1">
               <input
+                ref={renameInputRef}
                 type="text"
-                autoFocus
                 value={renameValue}
                 onChange={(e) => setRenameValue(e.target.value)}
                 onBlur={() => void handleRenameSubmit(node.path)}
@@ -497,8 +515,8 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
           className="p-2 border-b border-neutral-800 bg-neutral-900/60"
         >
           <input
+            ref={newFileInputRef}
             type="text"
-            autoFocus
             placeholder="src/main.py or Proof.lean"
             value={newFileName}
             onChange={(e) => setNewFileName(e.target.value)}

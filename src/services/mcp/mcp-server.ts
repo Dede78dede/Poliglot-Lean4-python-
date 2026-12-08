@@ -316,7 +316,6 @@ export const FULL_MCP_SERVER_TOOLS: readonly McpServerTool[] = [
       }
 
       // Phase 1: Proposal generation
-      const code = String(args['code'] ?? '');
       const filePath = String(args['filePath'] ?? 'test.py');
       const diff = `--- a/${filePath}\n+++ b/${filePath}\n@@ -1,1 +1,1 @@\n-import os, sys\n+import os\n+import sys\n`;
 

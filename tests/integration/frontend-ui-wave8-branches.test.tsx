@@ -112,7 +112,6 @@ describe('Frontend UI Wave 8 Branch Closure', () => {
     featureFlagRegistry.set('ENABLE_PROPOSAL_LOOP', true);
     featureFlagRegistry.set('ENABLE_MATHESIS', true);
     featureFlagRegistry.set('ENABLE_LP2', true);
-    featureFlagRegistry.set('ENABLE_AUTOCORRECT', true);
 
     vi.stubGlobal(
       'fetch',

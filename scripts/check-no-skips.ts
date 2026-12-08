@@ -59,7 +59,7 @@ function scanForSkips(rootDir: string): SkipViolation[] {
     // suite-177 checks for forbidden mocks/skips via literal strings if any; inspect lines cleanly
     const lines = fs.readFileSync(file, 'utf-8').split(/\r?\n/);
     for (let idx = 0; idx < lines.length; idx++) {
-      const line = lines[idx];
+      const line = lines[idx] ?? '';
       const trimmed = line.trim();
       if (trimmed.startsWith('//') || trimmed.startsWith('#') || trimmed.startsWith('*')) {
         continue;

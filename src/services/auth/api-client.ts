@@ -8,6 +8,7 @@
 
 import type { AppPermission, AppRole, PublicUserAccount } from './roles';
 import type { PolyglotSettings } from '../settings/settings-types';
+import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
 
 let inMemoryBearerToken: string | null = null;
 const unauthorizedListeners = new Set<() => void>();
@@ -49,9 +50,9 @@ export async function authorizedFetch(
 
   const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
   const isPublicAuthRoute =
-    urlStr.includes('/api/v1/auth/login') ||
-    urlStr.includes('/api/v1/auth/bootstrap') ||
-    urlStr.includes('/api/v1/auth/status');
+    urlStr.includes(API_ENDPOINTS.auth.login) ||
+    urlStr.includes(API_ENDPOINTS.auth.bootstrap) ||
+    urlStr.includes(API_ENDPOINTS.auth.status);
 
   if (response.status === 401 && !isPublicAuthRoute && inMemoryBearerToken) {
     inMemoryBearerToken = null;
@@ -108,7 +109,7 @@ export interface VaultTokenSummary {
 
 async function parseJsonOrThrow<T>(response: Response): Promise<T> {
   const text = await response.text();
-  let data: unknown = {};
+  let data: unknown;
   try {
     data = text ? JSON.parse(text) : {};
   } catch {
@@ -122,7 +123,7 @@ async function parseJsonOrThrow<T>(response: Response): Promise<T> {
 }
 
 export async function fetchAuthStatus(): Promise<AuthStatusResponse> {
-  const res = await fetch('/api/v1/auth/status', { headers: { Accept: 'application/json' } });
+  const res = await fetch(API_ENDPOINTS.auth.status, { headers: { Accept: 'application/json' } });
   return parseJsonOrThrow<AuthStatusResponse>(res);
 }
 
@@ -131,7 +132,7 @@ export async function bootstrapAdminAccount(payload: {
   displayName?: string;
   password: string;
 }): Promise<LoginSessionResponse> {
-  const res = await fetch('/api/v1/auth/bootstrap', {
+  const res = await fetch(API_ENDPOINTS.auth.bootstrap, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(payload),
@@ -144,7 +145,7 @@ export async function loginWithCredentials(payload: {
   password?: string;
   passcode?: string;
 }): Promise<LoginSessionResponse> {
-  const res = await fetch('/api/v1/auth/login', {
+  const res = await fetch(API_ENDPOINTS.auth.login, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify(payload),
@@ -153,14 +154,14 @@ export async function loginWithCredentials(payload: {
 }
 
 export async function fetchCurrentSession(): Promise<CurrentSessionResponse> {
-  const res = await authorizedFetch('/api/v1/auth/me');
+  const res = await authorizedFetch(API_ENDPOINTS.auth.me);
   return parseJsonOrThrow<CurrentSessionResponse>(res);
 }
 
 export async function logoutSession(): Promise<void> {
   if (!inMemoryBearerToken) return;
   try {
-    await authorizedFetch('/api/v1/auth/logout', { method: 'POST' });
+    await authorizedFetch(API_ENDPOINTS.auth.logout, { method: 'POST' });
   } finally {
     inMemoryBearerToken = null;
   }
@@ -172,7 +173,7 @@ export async function switchSessionRole(role: AppRole): Promise<{
   readonly baseRole: AppRole;
   readonly permissions: readonly AppPermission[];
 }> {
-  const res = await authorizedFetch('/api/v1/auth/switch-role', {
+  const res = await authorizedFetch(API_ENDPOINTS.auth.switchRole, {
     method: 'POST',
     body: JSON.stringify({ role }),
   });
@@ -180,7 +181,7 @@ export async function switchSessionRole(role: AppRole): Promise<{
 }
 
 export async function fetchUsers(): Promise<readonly PublicUserAccount[]> {
-  const res = await authorizedFetch('/api/v1/auth/users');
+  const res = await authorizedFetch(API_ENDPOINTS.auth.users);
   const data = await parseJsonOrThrow<{ users: PublicUserAccount[] }>(res);
   return data.users;
 }
@@ -191,7 +192,7 @@ export async function createUserAccount(payload: {
   password: string;
   role: AppRole;
 }): Promise<PublicUserAccount> {
-  const res = await authorizedFetch('/api/v1/auth/users', {
+  const res = await authorizedFetch(API_ENDPOINTS.auth.users, {
     method: 'POST',
     body: JSON.stringify(payload),
   });
@@ -200,7 +201,7 @@ export async function createUserAccount(payload: {
 }
 
 export async function updateUserRoleRequest(userId: string, role: AppRole): Promise<PublicUserAccount> {
-  const res = await authorizedFetch(`/api/v1/auth/users/${encodeURIComponent(userId)}/role`, {
+  const res = await authorizedFetch(API_ENDPOINTS.auth.userRole(userId), {
     method: 'PATCH',
     body: JSON.stringify({ role }),
   });
@@ -209,14 +210,14 @@ export async function updateUserRoleRequest(userId: string, role: AppRole): Prom
 }
 
 export async function deleteUserAccount(userId: string): Promise<void> {
-  const res = await authorizedFetch(`/api/v1/auth/users/${encodeURIComponent(userId)}`, {
+  const res = await authorizedFetch(API_ENDPOINTS.auth.userById(userId), {
     method: 'DELETE',
   });
   await parseJsonOrThrow(res);
 }
 
 export async function fetchVaultTokens(): Promise<readonly VaultTokenSummary[]> {
-  const res = await authorizedFetch('/api/v1/auth/tokens');
+  const res = await authorizedFetch(API_ENDPOINTS.auth.tokens);
   const data = await parseJsonOrThrow<{ tokens: VaultTokenSummary[] }>(res);
   return data.tokens;
 }
@@ -226,7 +227,7 @@ export async function createVaultToken(payload: {
   role?: AppRole;
   expiresInHours?: number;
 }): Promise<{ id: string; rawToken: string; expiresAt: string | null }> {
-  const res = await authorizedFetch('/api/v1/auth/tokens', {
+  const res = await authorizedFetch(API_ENDPOINTS.auth.tokens, {
     method: 'POST',
     body: JSON.stringify(payload),
   });
@@ -234,14 +235,14 @@ export async function createVaultToken(payload: {
 }
 
 export async function rotateVaultToken(tokenId: string): Promise<{ id: string; newRawToken: string; expiresAt?: string }> {
-  const res = await authorizedFetch(`/api/v1/auth/tokens/${encodeURIComponent(tokenId)}/rotate`, {
+  const res = await authorizedFetch(API_ENDPOINTS.auth.tokenRotate(tokenId), {
     method: 'POST',
   });
   return parseJsonOrThrow(res);
 }
 
 export async function revokeVaultToken(tokenId: string): Promise<void> {
-  const res = await authorizedFetch(`/api/v1/auth/tokens/${encodeURIComponent(tokenId)}/revoke`, {
+  const res = await authorizedFetch(API_ENDPOINTS.auth.tokenRevoke(tokenId), {
     method: 'POST',
   });
   await parseJsonOrThrow(res);
@@ -251,12 +252,12 @@ export async function fetchServerSettings(): Promise<{
   settings: PolyglotSettings;
   editable: boolean;
 }> {
-  const res = await authorizedFetch('/api/v1/settings');
+  const res = await authorizedFetch(API_ENDPOINTS.settings.root);
   return parseJsonOrThrow(res);
 }
 
 export async function saveServerSettings(settings: PolyglotSettings): Promise<PolyglotSettings> {
-  const res = await authorizedFetch('/api/v1/settings', {
+  const res = await authorizedFetch(API_ENDPOINTS.settings.root, {
     method: 'PUT',
     body: JSON.stringify(settings),
   });

@@ -1,7 +1,7 @@
 import type {
   ArchonWorkspace,
   LedgerEntry,
-} from '../../types/blueprint';
+} from '../../../../shared/types/blueprint';
 import {
   computeLedgerEntryHash,
   GENESIS_PREV_HASH,
@@ -57,6 +57,7 @@ export class WorkspaceLedgerService {
 
     for (let i = 0; i < ledger.length; i++) {
       const entry = ledger[i];
+      if (!entry) continue;
       const checkResult = this.checkEntryIntegrity(entry, i > 0 ? ledger[i - 1] : undefined);
       if (!checkResult.valid) {
         return checkResult;

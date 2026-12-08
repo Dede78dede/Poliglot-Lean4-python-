@@ -28,14 +28,16 @@ export function validateProofSearchQuery(query: string): ProofSearchValidationRe
     };
   }
 
-  // 2. Reject ASCII control characters [\x00-\x1F]
-  // Reject all non-printable ASCII control codes
-  if (/[\x00-\x08\x0B\x0C\x0E-\x1F]/.test(query) || /[\x00-\x1F]/.test(query.replace(/[\r\n\t]/g, ''))) {
-    return {
-      valid: false,
-      errorCode: 'CONTROL_CHARACTERS_NOT_ALLOWED',
-      message: 'Control characters in range \\x00-\\x1F are strictly prohibited.',
-    };
+  // 2. Reject ASCII control characters [0x00-0x1F] except CR/LF/TAB
+  for (let i = 0; i < query.length; i++) {
+    const code = query.charCodeAt(i);
+    if (code <= 0x1f && code !== 0x09 && code !== 0x0a && code !== 0x0d) {
+      return {
+        valid: false,
+        errorCode: 'CONTROL_CHARACTERS_NOT_ALLOWED',
+        message: 'Control characters in range \\x00-\\x1F are strictly prohibited.',
+      };
+    }
   }
 
   // 3. Balanced parentheses, brackets, and braces check

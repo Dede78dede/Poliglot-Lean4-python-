@@ -6,7 +6,9 @@ import type {
   AxleSimplifyResult,
   BlueprintSyncRequest,
   BlueprintSyncResult,
-} from '../../types/proof-automation';
+} from '../../../shared/types/proof-automation';
+import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
+import { CodedError } from '../../../shared/errors/error-utils';
 
 export class ProofAutomationClient {
   private readonly baseUrl: string;
@@ -19,7 +21,7 @@ export class ProofAutomationClient {
    * Triggers the multi-tier Auto-Prove fallback chain (Duper → aesop → Pantograph)
    */
   public async autoProve(request: ProofAutomationRequest): Promise<ProofAutomationResult> {
-    const res = await fetch(`${this.baseUrl}/api/v1/proof/duper`, {
+    const res = await fetch(`${this.baseUrl}${API_ENDPOINTS.proof.duper}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
@@ -55,18 +57,18 @@ export class ProofAutomationClient {
    * AXLE Cloud Metaprogramming: Disprove a statement or conjecture
    */
   public async disprove(statement: string, consentGiven: boolean): Promise<AxleDisproveResult> {
-    const res = await fetch(`${this.baseUrl}/api/v1/proof/disprove`, {
+    const res = await fetch(`${this.baseUrl}${API_ENDPOINTS.proof.disprove}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ statement, consentGiven }),
     });
 
     if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      const err = new Error(errData.message || `AXLE disprove failed: ${res.status}`);
-      (err as any).code = errData.error;
-      (err as any).status = res.status;
-      throw err;
+      const errData = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+      throw new CodedError(errData.message || `AXLE disprove failed: ${res.status}`, {
+        ...(errData.error !== undefined ? { code: errData.error } : {}),
+        status: res.status,
+      });
     }
 
     return (await res.json()) as AxleDisproveResult;
@@ -76,18 +78,18 @@ export class ProofAutomationClient {
    * AXLE Cloud Metaprogramming: Extract intermediate proof states per line
    */
   public async extractProofStates(code: string, consentGiven: boolean): Promise<AxleExtractStatesResult> {
-    const res = await fetch(`${this.baseUrl}/api/v1/proof/extract-states`, {
+    const res = await fetch(`${this.baseUrl}${API_ENDPOINTS.proof.extractStates}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, consentGiven }),
     });
 
     if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      const err = new Error(errData.message || `AXLE extract states failed: ${res.status}`);
-      (err as any).code = errData.error;
-      (err as any).status = res.status;
-      throw err;
+      const errData = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+      throw new CodedError(errData.message || `AXLE extract states failed: ${res.status}`, {
+        ...(errData.error !== undefined ? { code: errData.error } : {}),
+        status: res.status,
+      });
     }
 
     return (await res.json()) as AxleExtractStatesResult;
@@ -97,18 +99,18 @@ export class ProofAutomationClient {
    * AXLE Cloud Metaprogramming: Simplify proof and remove redundant tactics
    */
   public async simplifyProof(code: string, consentGiven: boolean): Promise<AxleSimplifyResult> {
-    const res = await fetch(`${this.baseUrl}/api/v1/proof/simplify`, {
+    const res = await fetch(`${this.baseUrl}${API_ENDPOINTS.proof.simplify}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, consentGiven }),
     });
 
     if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      const err = new Error(errData.message || `AXLE simplify failed: ${res.status}`);
-      (err as any).code = errData.error;
-      (err as any).status = res.status;
-      throw err;
+      const errData = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+      throw new CodedError(errData.message || `AXLE simplify failed: ${res.status}`, {
+        ...(errData.error !== undefined ? { code: errData.error } : {}),
+        status: res.status,
+      });
     }
 
     return (await res.json()) as AxleSimplifyResult;
@@ -121,7 +123,7 @@ export class ProofAutomationClient {
     workspaceId: string,
     request: BlueprintSyncRequest
   ): Promise<BlueprintSyncResult> {
-    const res = await fetch(`${this.baseUrl}/api/v1/proof/blueprint/sync`, {
+    const res = await fetch(`${this.baseUrl}${API_ENDPOINTS.proof.blueprintSync}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ workspaceId, ...request }),

@@ -10,7 +10,8 @@ import type {
 } from '../../types/storage';
 import { GitHubDeviceCodeResponseSchema, GitHubTokenResponseSchema } from '../../types/storage';
 import { computeSha256 } from './hash-utils';
-import { ZIP_EXPORT_EXCLUSIONS } from '../zip-validator';
+import { ZIP_EXPORT_EXCLUSIONS } from '../../../shared/archive/zip-validator';
+import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
 
 const GITHUB_API_BASE = 'https://api.github.com';
 
@@ -39,7 +40,7 @@ export class GitHubProvider {
    */
   async initiateDeviceFlow(clientId?: string): Promise<StorageResult<GitHubDeviceCodeResponse>> {
     try {
-      const res = await fetch('/api/v1/auth/github/device/code', {
+      const res = await fetch(API_ENDPOINTS.auth.githubDeviceCode, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ clientId }),
@@ -78,7 +79,7 @@ export class GitHubProvider {
     clientId?: string,
   ): Promise<StorageResult<GitHubTokenResponse>> {
     try {
-      const res = await fetch('/api/v1/auth/github/device/token', {
+      const res = await fetch(API_ENDPOINTS.auth.githubDeviceToken, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ deviceCode, clientId }),
@@ -349,7 +350,7 @@ export class GitHubProvider {
         );
         if (!blobRes.success) return null;
 
-        let content = '';
+        let content: string;
         if (blobRes.data.encoding === 'base64') {
           try {
             content = decodeURIComponent(
@@ -570,7 +571,7 @@ export class GitHubProvider {
   async createConflictBranch(
     owner: string,
     repo: string,
-    baseBranch: string,
+    _baseBranch: string,
     payload: GitHubCommitPayload,
     token: string,
   ): Promise<StorageResult<GitHubCommitResult>> {

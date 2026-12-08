@@ -1,5 +1,5 @@
 import React from 'react';
-import { FileCode, FileText, X, Info } from 'lucide-react';
+import { X, Info } from 'lucide-react';
 import { previewService } from '../../services/files/preview-service';
 
 export interface FilePreviewProps {

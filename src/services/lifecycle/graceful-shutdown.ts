@@ -66,7 +66,7 @@ export class GracefulShutdownManager {
     }
   }
 
-  public async handleSignal(signal: 'SIGTERM' | 'SIGINT'): Promise<void> {
+  public async handleSignal(_signal: 'SIGTERM' | 'SIGINT'): Promise<void> {
     if (this.isShuttingDown) return;
     this.isShuttingDown = true;
 
@@ -76,7 +76,7 @@ export class GracefulShutdownManager {
           setTimeout(() => reject(new Error('SHUTDOWN_TIMEOUT')), task.timeoutMs)
         );
         await Promise.race([task.handler(), timeoutPromise]);
-      } catch (err: unknown) {
+      } catch {
         // Log non-blocking error and proceed with shutdown
       }
     }

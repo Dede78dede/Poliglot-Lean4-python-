@@ -55,7 +55,6 @@ export class LeanScreenBridge {
 
   private readonly anthropicModel: string;
   private readonly judgeBModel: string;
-  private readonly timeoutSeconds: number;
   private readonly defaultBudgetUsd: number;
 
   constructor(config: LeanScreenBridgeConfig = {}) {
@@ -69,7 +68,6 @@ export class LeanScreenBridge {
       (typeof process !== 'undefined'
         ? process.env?.['LEANSCREEN_JUDGE_B_MODEL'] ?? 'claude-fable-5'
         : 'claude-fable-5');
-    this.timeoutSeconds = config.timeoutSeconds ?? 180;
     this.defaultBudgetUsd = config.defaultBudgetUsd ?? 2.0;
   }
 

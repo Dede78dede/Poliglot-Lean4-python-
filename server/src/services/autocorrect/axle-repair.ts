@@ -1,4 +1,4 @@
-import type { ProofOutcome } from '../../types/proof-outcome';
+import type { ProofOutcome } from '../../../../shared/types/proof-outcome';
 
 export interface AxleRepairPass {
   readonly name: 'insert_sorries' | 'relax_defeq_transparency' | 'remove_unknown_options' | 'proof_simplification';

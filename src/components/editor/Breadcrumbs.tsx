@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { ChevronRight, Folder, FileCode, Tag } from 'lucide-react';
 import type { SupportedLanguage } from '../../types/language';
 import {
@@ -24,16 +24,10 @@ export function Breadcrumbs({
   onNavigateSymbol,
   onNavigatePath,
 }: BreadcrumbsProps): React.JSX.Element | null {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [symbols, setSymbols] = useState<readonly DocumentSymbol[]>([]);
-
-  useEffect(() => {
-    if (!filePath || !code) {
-      setSymbols([]);
-      return;
-    }
-    const extracted = extractSymbolsFromCode(code, language === 'lean4' ? 'lean4' : 'python');
-    setSymbols(extracted);
+  const containerRef = useRef<HTMLElement>(null);
+  const symbols = useMemo<readonly DocumentSymbol[]>(() => {
+    if (!filePath || !code) return [];
+    return extractSymbolsFromCode(code, language === 'lean4' ? 'lean4' : 'python');
   }, [code, filePath, language]);
 
   // Keyboard shortcut Ctrl+Shift+. to focus breadcrumbs
@@ -41,7 +35,7 @@ export function Breadcrumbs({
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === '.' || e.key === '>')) {
         e.preventDefault();
-        containerRef.current?.focus();
+        containerRef.current?.querySelector('button')?.focus();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -58,7 +52,6 @@ export function Breadcrumbs({
   return (
     <nav
       ref={containerRef}
-      tabIndex={0}
       aria-label="File Breadcrumbs"
       className="flex items-center gap-1 px-3 py-1 bg-[#0b0f17] border-b border-neutral-800 text-[11px] font-mono text-slate-400 select-none overflow-x-auto no-scrollbar shrink-0 focus:outline-none focus:ring-1 focus:ring-blue-400"
     >

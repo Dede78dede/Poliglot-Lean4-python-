@@ -14,6 +14,7 @@ import { Button } from '../../shared/ui/button';
 import { Badge } from '../../shared/ui/badge';
 import { authorizedFetch } from '../../services/auth/api-client';
 import { settingsStore } from '../../services/settings/settings-store';
+import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
 
 interface FidelityCheckSummary {
   readonly passed: boolean;
@@ -59,7 +60,7 @@ export function TranslationPanel(): React.JSX.Element {
     }
 
     try {
-      const res = await authorizedFetch('/api/v1/translation/lp2', {
+      const res = await authorizedFetch(API_ENDPOINTS.translation.lp2, {
         method: 'POST',
         body: JSON.stringify({ direction: 'py2lean', source: sourceCode }),
       });
@@ -92,7 +93,7 @@ export function TranslationPanel(): React.JSX.Element {
     setIsChecking(true);
     setApiError(null);
     try {
-      const res = await authorizedFetch('/api/v1/translation/fidelity-check', {
+      const res = await authorizedFetch(API_ENDPOINTS.translation.fidelityCheck, {
         method: 'POST',
         body: JSON.stringify({
           direction: sourceLang === 'python' ? 'py2lean' : 'lean2py',

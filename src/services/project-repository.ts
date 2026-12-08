@@ -1,7 +1,7 @@
 import * as fflate from 'fflate';
-import type { Project, ProjectFile } from '../types/projects';
+import type { Project } from '../types/projects';
 import { ProjectSchema } from '../types/projects';
-import { ZIP_EXPORT_EXCLUSIONS } from './zip-validator';
+import { ZIP_EXPORT_EXCLUSIONS } from '../../shared/archive/zip-validator';
 
 const REPO_DB_NAME = 'polyglot_studio_projects';
 const REPO_STORE_NAME = 'saved_projects';
@@ -121,7 +121,7 @@ export class ProjectRepository {
       const pathSegments = cleanPath.split('/').filter(Boolean);
       if (pathSegments.length === 0) continue;
 
-      let currentLevel: any = zipData;
+      let currentLevel = zipData as Record<string, unknown>;
 
       for (let i = 0; i < pathSegments.length; i++) {
         const segment = pathSegments[i]!;
@@ -129,8 +129,11 @@ export class ProjectRepository {
           // File data as Uint8Array
           currentLevel[segment] = encoder.encode(file.content);
         } else {
-          currentLevel[segment] = currentLevel[segment] ?? {};
-          currentLevel = currentLevel[segment];
+          const existing = currentLevel[segment];
+          if (typeof existing !== 'object' || existing === null || existing instanceof Uint8Array) {
+            currentLevel[segment] = {};
+          }
+          currentLevel = currentLevel[segment] as Record<string, unknown>;
         }
       }
     }

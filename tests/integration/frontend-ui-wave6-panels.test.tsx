@@ -29,9 +29,9 @@ import { pyodideBuildService } from '../../src/services/discovery/pyodide-build-
 import { archiveService } from '../../src/services/files/archive-service';
 import { localFsProvider } from '../../src/services/storage/local-fs-provider';
 import { githubProvider } from '../../src/services/storage/github-provider';
-import { tokenVault } from '../../src/services/storage/token-vault';
+import { tokenVault } from '../../src/services/storage/webcrypto-keystore';
 import type { Project } from '../../src/types/projects';
-import type { ArchonWorkspace, BlueprintNode } from '../../src/types/blueprint';
+import type { ArchonWorkspace, BlueprintNode } from '../../shared/types/blueprint';
 
 vi.mock('@monaco-editor/react', () => ({
   __esModule: true,

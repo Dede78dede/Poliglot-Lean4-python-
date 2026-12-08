@@ -14,7 +14,11 @@ import { resolveKiminaConfig } from './server/src/config/kimina-config';
 import { resolveLeanRunnerConfig } from './server/src/config/lean-runner-config';
 import { resolveServerProvenanceKeyRing } from './server/src/services/verification/server-provenance';
 import { ENGINE_MODES } from './src/types/verification-ui';
-import { hocuspocusServer } from './src/services/collaboration/hocuspocus-server';
+import { hocuspocusServer } from './server/src/services/collaboration/hocuspocus-server';
+import { createLogger } from './src/services/logging/logger';
+import { getErrorMessage } from './shared/errors/error-utils';
+
+const logger = createLogger('polyglot-server');
 
 const PORT = 3000;
 
@@ -74,11 +78,18 @@ async function startServer(): Promise<void> {
   hocuspocusServer.attachUpgradeHandler(httpServer, { workspacePath: collabWorkspaceRoot });
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`Polyglot Code Studio dev server listening on http://0.0.0.0:${PORT}`);
+    const entry = logger.info('Polyglot Code Studio server listening', undefined, {
+      host: '0.0.0.0',
+      port: PORT,
+    });
+    process.stdout.write(`${JSON.stringify(entry)}\n`);
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start server:', err);
+startServer().catch((err: unknown) => {
+  const entry = logger.error('Failed to start server', undefined, {
+    error: getErrorMessage(err),
+  });
+  process.stderr.write(`${JSON.stringify(entry)}\n`);
   process.exit(1);
 });

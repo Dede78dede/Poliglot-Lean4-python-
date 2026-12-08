@@ -25,7 +25,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary'],
-      include: ['src/**/*.{ts,tsx}', 'server/**/*.{ts,tsx}'],
+      include: ['src/**/*.{ts,tsx}', 'server/**/*.{ts,tsx}', 'shared/**/*.{ts,tsx}'],
       exclude: ['**/*.d.ts', 'src/archive/**'],
       thresholds: {
         lines: 90,
@@ -38,6 +38,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, '.'),
+      '@shared': path.resolve(import.meta.dirname, './shared'),
     },
   },
 });

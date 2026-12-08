@@ -62,7 +62,8 @@ export class SchemaMigrationManager {
         this.appliedHistory.push({ step, timestamp: new Date().toISOString() });
       } catch (err: unknown) {
         throw new Error(
-          `INDEXEDDB_MIGRATION_FAILED: Failed to apply step "${step.description}" for ${dbName}: ${err instanceof Error ? err.message : String(err)}`
+          `INDEXEDDB_MIGRATION_FAILED: Failed to apply step "${step.description}" for ${dbName}: ${err instanceof Error ? err.message : String(err)}`,
+          { cause: err },
         );
       }
     }

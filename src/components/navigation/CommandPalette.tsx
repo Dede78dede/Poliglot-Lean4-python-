@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useSyncExternalStore } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { Command } from 'cmdk';
 import { commandRegistry } from '../../services/navigation/command-registry';
 import { keybindingResolver } from '../../services/navigation/keybinding-resolver';
@@ -25,6 +25,15 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps): React.
     }
   });
 
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [prevOpen, setPrevOpen] = useState(isOpen);
+  if (isOpen !== prevOpen) {
+    setPrevOpen(isOpen);
+    if (isOpen) {
+      setSearch('');
+    }
+  }
+
   // Subscribe to context updates so visible commands are re-evaluated
   const contextSnapshot = useSyncExternalStore(
     contextKeyService.subscribe,
@@ -32,15 +41,11 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps): React.
     contextKeyService.getSnapshot
   );
 
-  // Sync contextKeyService UI state
+  // Sync contextKeyService UI state and focus input when opened
   useEffect(() => {
     contextKeyService.setKey('commandPaletteOpen', isOpen);
-  }, [isOpen]);
-
-  // Reset search when opened
-  useEffect(() => {
     if (isOpen) {
-      setSearch('');
+      inputRef.current?.focus();
     }
   }, [isOpen]);
 
@@ -98,12 +103,15 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps): React.
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh] bg-black/60 backdrop-blur-[2px] animate-in fade-in duration-100"
-      onClick={onClose}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
       role="presentation"
     >
       <div
         className="w-full max-w-2xl bg-[#0B0F17] border border-[#1E293B] shadow-2xl overflow-hidden flex flex-col max-h-[70vh]"
-        onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label="Command Palette"
@@ -121,10 +129,10 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps): React.
           <div className="flex items-center px-3.5 border-b border-[#1E293B] bg-[#111827]">
             <Search className="w-4 h-4 text-slate-400 mr-2 shrink-0" />
             <Command.Input
+              ref={inputRef}
               value={search}
               onValueChange={setSearch}
               placeholder="Type a command or search actions..."
-              autoFocus
               className="w-full py-3 bg-transparent text-[13px] text-slate-100 placeholder:text-slate-500 font-sans outline-none"
               aria-label="Search workbench commands"
             />

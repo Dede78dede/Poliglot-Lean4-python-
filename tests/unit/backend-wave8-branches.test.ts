@@ -60,11 +60,11 @@ import {
   redactSensitiveData,
   SecurityEventService,
   serverSecurityEvents,
-} from '../../server/src/services/telemetry/security-events';
+} from '../../server/src/services/telemetry/telemetry-security-events';
 import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
 import { archiveService } from '../../src/services/files/archive-service';
 import { trashService } from '../../src/services/files/trash-service';
-import { workspaceArchiveService } from '../../src/services/workspace/workspace-archive-service';
+import { workspaceArchiveService } from '../../server/src/services/workspace/workspace-archive-service';
 import { BridgeError } from '../../src/services/errors/bridge-error';
 import type { EngineEvidence, VerificationRequestV1 } from '../../server/src/types/verification-contracts';
 

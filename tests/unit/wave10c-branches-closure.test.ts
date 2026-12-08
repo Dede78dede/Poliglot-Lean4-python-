@@ -60,8 +60,8 @@ import {
   importFromPolyglotNotebook,
 } from '../../src/types/notebook';
 import { startLiveYjsSession } from '../../src/services/collaboration/yjs-runtime';
-import { authMiddleware, requireRole } from '../../src/middleware/auth';
-import { tokenVault } from '../../src/services/auth/token-vault';
+import { authMiddleware, requireRole } from '../../server/src/middleware/auth';
+import { tokenVault } from '../../server/src/services/auth/token-vault';
 import { APP_ROLES } from '../../src/services/auth/roles';
 import { FULL_MCP_SERVER_TOOLS, registerFullMcpServerTools } from '../../src/services/mcp/mcp-server';
 import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
@@ -69,7 +69,7 @@ import { defaultLeanBeamClient } from '../../src/services/mcp/lean-beam-client';
 import {
   assignTopologicalLayers,
   extractBlueprintDAG,
-} from '../../src/services/collaboration/blueprint-extractor';
+} from '../../shared/collaboration/blueprint-extractor';
 import { BrowserOtelTracer } from '../../src/services/telemetry/otel-browser';
 import { BridgeError } from '../../src/services/errors/bridge-error';
 import { WhenTokenizer, WhenParser } from '../../src/services/when/when-parser';

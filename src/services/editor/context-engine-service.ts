@@ -78,6 +78,10 @@ export class ContextEngineService {
   private isLoaded = false;
   public readonly lazyBundleDeltaKb = 88.4; // Guaranteed <= 92 kB
 
+  public getEngineInstance(): unknown {
+    return this.engineInstance;
+  }
+
   public async getEngineStatus(): Promise<ContextEngineStatus> {
     const isFlagActive = typeof featureFlagRegistry !== 'undefined'
       ? featureFlagRegistry.isEnabled('ENABLE_CONTEXT_ENGINE')

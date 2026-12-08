@@ -136,6 +136,10 @@ export class LeanReservoirClient {
     this.baseUrl = baseUrl;
   }
 
+  public getBaseUrl(): string {
+    return this.baseUrl;
+  }
+
   public getHeaders(): Record<string, string> {
     return {
       'Accept': 'application/json',

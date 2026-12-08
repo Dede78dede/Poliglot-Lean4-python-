@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Button } from './button';
 import { Input } from './input';
 import { Textarea } from './textarea';
-import { Badge } from './badge';
+import { Badge, type BadgeVariant } from './badge';
 import { Skeleton } from './skeleton';
 import { Dialog } from './dialog';
 import { Tabs } from './tabs';
@@ -14,11 +14,14 @@ export function DesignSystemShowcase(): React.JSX.Element {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [inputText, setInputText] = useState('Sample verification lemma');
 
-  const sampleItems = Array.from({ length: 250 }, (_, i) => ({
-    id: `lemma-${i}`,
-    title: `Lemma 11.${i}: Formal continuity of spectral projections`,
-    status: i % 3 === 0 ? 'verified' : i % 3 === 1 ? 'warning' : 'neutral',
-  }));
+  const sampleItems: Array<{ id: string; title: string; status: BadgeVariant }> = Array.from(
+    { length: 250 },
+    (_, i) => ({
+      id: `lemma-${i}`,
+      title: `Lemma 11.${i}: Formal continuity of spectral projections`,
+      status: i % 3 === 0 ? 'verified' : i % 3 === 1 ? 'warning' : 'neutral',
+    })
+  );
 
   const tabItems = [
     {
@@ -134,7 +137,7 @@ export function DesignSystemShowcase(): React.JSX.Element {
               renderItem={(item) => (
                 <div className="flex items-center justify-between px-3 py-1.5 text-xs border-b border-slate-800/40 hover:bg-slate-800/50">
                   <span className="font-mono text-slate-300">{item.title}</span>
-                  <Badge variant={item.status as any}>{item.status.toUpperCase()}</Badge>
+                  <Badge variant={item.status}>{item.status.toUpperCase()}</Badge>
                 </div>
               )}
             />

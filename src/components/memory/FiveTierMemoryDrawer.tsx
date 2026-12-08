@@ -11,8 +11,6 @@ import {
   DownloadCloud,
   CheckCircle2,
   Clock,
-  Shield,
-  Sparkles,
 } from 'lucide-react';
 import { memoryManager } from '../../services/memory/MemoryManager';
 import type { ColdStorageMetadata, FiveTierStatus } from '../../types/memory';
@@ -45,13 +43,20 @@ export function FiveTierMemoryDrawer({
 
   useEffect(() => {
     if (!isOpen) return;
-    void refreshMetrics();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return refreshMetrics();
+      return undefined;
+    });
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      active = false;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [isOpen, onClose, refreshMetrics]);
 
   if (!isOpen) return null;

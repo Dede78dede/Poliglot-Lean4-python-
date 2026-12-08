@@ -10,7 +10,7 @@ import { createMcpTransport, type McpTransport } from '../../../server/src/servi
 import { mcpExternalSearchRateLimiter } from '../../../server/src/services/mcp/mcp-rate-limiter';
 import { validateProofSearchQuery } from '../proof/proof-search-validator';
 import { semanticSearchRegistry } from '../search/semantic-search-provider';
-import type { ProofOutcome } from '../../types/proof-outcome';
+import type { ProofOutcome } from '../../../shared/types/proof-outcome';
 
 export interface McpClientInterface {
   readonly id: string;
@@ -29,14 +29,12 @@ export interface McpClientInterface {
 export class LeanLspClient implements McpClientInterface {
   public readonly id = 'lean-lsp-mcp';
   public readonly name = 'Lean 4 LSP MCP Client';
-  private readonly config: McpClientConfig;
   private readonly transportInstance: McpTransport;
   private readonly toolMap = new Map<string, McpToolDeclaration>();
   private readonly hoverCache = new Map<string, unknown>();
   private readonly listeners = new Set<() => void>();
 
   constructor(config: McpClientConfig) {
-    this.config = config;
     this.transportInstance = createMcpTransport(config);
 
     // Dynamic tool enumeration

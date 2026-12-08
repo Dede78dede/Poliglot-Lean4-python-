@@ -4,11 +4,9 @@ import {
   CheckCircle2,
   AlertCircle,
   AlertTriangle,
-  RotateCcw,
   Sparkles,
   Compass,
   Layers,
-  Clock,
   ChevronDown,
   ChevronRight,
   Database,
@@ -22,6 +20,10 @@ import type {
 import { INTERACTION_TEMPLATES } from '../../examples/interaction-examples';
 import { PipelineOrchestrator } from '../../services/interaction/pipeline-orchestrator';
 import { usePyodideContext } from '../../context/PyodideContext';
+import { createLogger } from '../../services/logging/logger';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
+
+const logger = createLogger('interaction-panel');
 
 export function InteractionPanel(): React.JSX.Element {
   const pyodide = usePyodideContext();
@@ -71,7 +73,7 @@ export function InteractionPanel(): React.JSX.Element {
       const keys = await orchestrator.getSessionStore().list();
       setStoredDataKeys(keys);
     } catch (err: unknown) {
-      console.error('[Pipeline Run Error]', err);
+      logger.error('Pipeline run error', undefined, { error: getErrorMessage(err) });
     } finally {
       setIsRunning(false);
     }

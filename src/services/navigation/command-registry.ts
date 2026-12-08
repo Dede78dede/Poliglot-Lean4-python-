@@ -1,15 +1,21 @@
 import type {
   CommandRegistration,
   CommandCategory,
+  CommandPayloadMap,
   Disposable,
   ContextSnapshot,
   ContextKey,
   ContextValue,
+  KnownCommandId,
 } from '../../types/navigation';
-import { evaluateWhenClause } from './when-clause';
+import { evaluateWhenClause } from '../when/when-clause';
 import { contextKeyService, type ContextKeyService } from './context-key-service';
 
 import { ExternalStoreBase } from '../stores/external-store-base';
+import { createLogger } from '../logging/logger';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
+
+const logger = createLogger('command-registry');
 
 export class CommandRegistry extends ExternalStoreBase<readonly CommandRegistration[]> {
   private commands = new Map<string, CommandRegistration>();
@@ -85,20 +91,25 @@ export class CommandRegistry extends ExternalStoreBase<readonly CommandRegistrat
     return this.isCommandVisible(id, context);
   }
 
-  public async executeCommand(id: string, ...args: readonly any[]): Promise<any> {
+  public executeCommand<K extends KnownCommandId>(
+    id: K,
+    ...args: CommandPayloadMap[K]
+  ): Promise<unknown>;
+  public executeCommand(id: string, ...args: readonly unknown[]): Promise<unknown>;
+  public async executeCommand(id: string, ...args: readonly unknown[]): Promise<unknown> {
     const cmd = this.commands.get(id);
     if (!cmd) {
       throw new Error(`Command not found: "${id}"`);
     }
 
     if (!this.isCommandEnabled(id)) {
-      console.warn(`[CommandRegistry] Command "${id}" executed while disabled by condition`);
+      logger.warn('Command executed while disabled by condition', undefined, { commandId: id });
     }
 
     try {
       return await cmd.handler(...args);
-    } catch (err) {
-      console.error(`[CommandRegistry] Error executing command "${id}"`, err);
+    } catch (err: unknown) {
+      logger.error('Error executing command', undefined, { commandId: id, error: getErrorMessage(err) });
       throw err;
     }
   }

@@ -64,7 +64,7 @@ function tokenizeExpression(input: string, mode: 'python' | 'lean'): Token[] {
   const tokens: Token[] = [];
   let i = 0;
   while (i < input.length) {
-    const ch = input[i];
+    const ch = input[i] ?? '';
     if (/\s/.test(ch)) {
       i++;
       continue;
@@ -114,7 +114,7 @@ function tokenizeExpression(input: string, mode: 'python' | 'lean'): Token[] {
 
     if (/[0-9]/.test(ch)) {
       let j = i;
-      while (j < input.length && /[0-9.]/.test(input[j])) j++;
+      while (j < input.length && /[0-9.]/.test(input[j] ?? '')) j++;
       tokens.push({ type: 'number', value: input.slice(i, j) });
       i = j;
       continue;
@@ -122,7 +122,7 @@ function tokenizeExpression(input: string, mode: 'python' | 'lean'): Token[] {
 
     if (/[a-zA-Z_]/.test(ch)) {
       let j = i;
-      while (j < input.length && /[a-zA-Z0-9_']/.test(input[j])) j++;
+      while (j < input.length && /[a-zA-Z0-9_']/.test(input[j] ?? '')) j++;
       const word = input.slice(i, j);
       if (mode === 'python' && (word === 'and' || word === 'or' || word === 'not')) {
         tokens.push({ type: 'op', value: word });
@@ -446,7 +446,7 @@ function parsePyStatementsToLean(
 
   while (i < lines.length) {
     const cur = lines[i];
-    if (cur.indent < baseIndent) break;
+    if (!cur || cur.indent < baseIndent) break;
 
     const stmt = cur.text;
 
@@ -540,20 +540,23 @@ function parsePyStatementsToLean(
       const thenOut: string[] = [];
       i = parsePyStatementsToLean(lines, i + 1, cur.indent + 1, targetIndent + 2, diagnostics, unsupported, thenOut);
 
-      let elseOut: string[] = [];
-      if (i < lines.length && lines[i].indent === cur.indent && lines[i].text.startsWith('elif ')) {
+      const elseOut: string[] = [];
+      const nextAfterThen = lines[i];
+      if (nextAfterThen && nextAfterThen.indent === cur.indent && nextAfterThen.text.startsWith('elif ')) {
         const elifPseudo: PyBlockLine[] = [
-          { ...lines[i], text: `if ${lines[i].text.slice(5)}` },
+          { ...nextAfterThen, text: `if ${nextAfterThen.text.slice(5)}` },
           ...lines.slice(i + 1),
         ];
         const consumed = parsePyStatementsToLean(elifPseudo, 0, cur.indent, targetIndent + 2, diagnostics, unsupported, elseOut);
         i = i + consumed;
-      } else if (i < lines.length && lines[i].indent === cur.indent && lines[i].text === 'else:') {
+      } else if (nextAfterThen && nextAfterThen.indent === cur.indent && nextAfterThen.text === 'else:') {
         i = parsePyStatementsToLean(lines, i + 1, cur.indent + 1, targetIndent + 2, diagnostics, unsupported, elseOut);
       }
 
-      if (thenOut.length === 1 && elseOut.length === 1) {
-        out.push(`${pad}if ${emitExprToLean(condExpr)} then ${thenOut[0].trim()} else ${elseOut[0].trim()}`);
+      const firstThen = thenOut[0];
+      const firstElse = elseOut[0];
+      if (thenOut.length === 1 && elseOut.length === 1 && firstThen !== undefined && firstElse !== undefined) {
+        out.push(`${pad}if ${emitExprToLean(condExpr)} then ${firstThen.trim()} else ${firstElse.trim()}`);
       } else {
         out.push(`${pad}if ${emitExprToLean(condExpr)} then`);
         out.push(...thenOut);
@@ -584,9 +587,9 @@ function parsePyStatementsToLean(
     // Local let binding: `x = expr` or `x: T = expr`
     const assignMatch = /^([a-zA-Z_][a-zA-Z0-9_]*)(?:\s*:\s*([^=]+))?\s*=\s*(.+)$/.exec(stmt);
     if (assignMatch) {
-      const varName = assignMatch[1];
+      const varName = assignMatch[1] ?? '_';
       const annType = assignMatch[2] ? ` : ${mapPyTypeToLean(assignMatch[2])}` : '';
-      const valAst = new ExpressionParser(tokenizeExpression(assignMatch[3], 'python'), 'python').parse();
+      const valAst = new ExpressionParser(tokenizeExpression(assignMatch[3] ?? '', 'python'), 'python').parse();
       out.push(`${pad}let ${varName}${annType} := ${emitExprToLean(valAst)}`);
       i++;
       continue;
@@ -622,7 +625,7 @@ export class LP2Adapter {
         feature: 'ENABLE_LP2',
         message: 'LP2_DISABLED: ENABLE_LP2 feature flag is disabled',
       });
-      (err as any).message = 'LP2_DISABLED: ENABLE_LP2 feature flag is disabled';
+      err.message = 'LP2_DISABLED: ENABLE_LP2 feature flag is disabled';
       throw err;
     }
 
@@ -632,7 +635,7 @@ export class LP2Adapter {
     const blockLines: PyBlockLine[] = [];
 
     for (let idx = 0; idx < rawLines.length; idx++) {
-      const raw = rawLines[idx];
+      const raw = rawLines[idx] ?? '';
       const trimmed = raw.trim();
       if (trimmed.length === 0 || trimmed.startsWith('#')) continue;
       if (trimmed.startsWith('import ') || trimmed.startsWith('from ')) {
@@ -657,11 +660,12 @@ export class LP2Adapter {
     let i = 0;
     while (i < blockLines.length) {
       const cur = blockLines[i];
+      if (!cur) break;
       const defMatch = /^def\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\(([^)]*)\)\s*(?:->\s*([^:]+))?\s*:\s*(.*)$/.exec(cur.text);
 
       if (defMatch) {
-        const fnName = defMatch[1];
-        const paramsRaw = defMatch[2].trim();
+        const fnName = defMatch[1] ?? 'fn';
+        const paramsRaw = (defMatch[2] ?? '').trim();
         const retTypeRaw = defMatch[3]?.trim();
         const inlineBody = defMatch[4]?.trim();
 
@@ -672,7 +676,7 @@ export class LP2Adapter {
             if (!pTrim) continue;
             const pMatch = /^([a-zA-Z_][a-zA-Z0-9_]*)(?:\s*:\s*(.+))?$/.exec(pTrim);
             if (pMatch) {
-              const pName = pMatch[1];
+              const pName = pMatch[1] ?? 'x';
               if (!pMatch[2]) {
                 diagnostics.push({
                   severity: 'warning',
@@ -741,7 +745,7 @@ export class LP2Adapter {
         feature: 'ENABLE_LP2',
         message: 'LP2_DISABLED: ENABLE_LP2 feature flag is disabled',
       });
-      (err as any).message = 'LP2_DISABLED: ENABLE_LP2 feature flag is disabled';
+      err.message = 'LP2_DISABLED: ENABLE_LP2 feature flag is disabled';
       throw err;
     }
 
@@ -759,14 +763,14 @@ export class LP2Adapter {
     const flushBody = () => {
       if (!inFunction || bodyBuffer.length === 0) return;
       for (let bIdx = 0; bIdx < bodyBuffer.length; bIdx++) {
-        const line = bodyBuffer[bIdx].trim();
+        const line = (bodyBuffer[bIdx] ?? '').trim();
         if (!line) continue;
         if (line.startsWith('let ')) {
           const letMatch = /^let\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:\s*:\s*([^:=]+))?\s*:=\s*(.+)$/.exec(line);
           if (letMatch) {
-            const varName = letMatch[1];
+            const varName = letMatch[1] ?? '_';
             const pyType = letMatch[2] ? `: ${mapLeanTypeToPy(letMatch[2])}` : '';
-            const expr = new ExpressionParser(tokenizeExpression(letMatch[3], 'lean'), 'lean').parse();
+            const expr = new ExpressionParser(tokenizeExpression(letMatch[3] ?? '', 'lean'), 'lean').parse();
             pyLines.push(`    ${varName}${pyType} = ${emitExprToPython(expr)}`);
             continue;
           }
@@ -780,7 +784,7 @@ export class LP2Adapter {
     };
 
     for (let idx = 0; idx < rawLines.length; idx++) {
-      const trimmed = rawLines[idx].trim();
+      const trimmed = (rawLines[idx] ?? '').trim();
       if (!trimmed || trimmed.startsWith('--')) continue;
 
       if (/^(theorem|lemma|inductive|mutual|axiom)\b/.test(trimmed) || /\b(sorry|by|do)\b/.test(trimmed)) {
@@ -798,16 +802,16 @@ export class LP2Adapter {
       const defMatch = /^def\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*((?:\([^)]+\)\s*)*):\s*([^:=]+)\s*:=(.*)$/.exec(trimmed);
       if (defMatch) {
         flushBody();
-        const fnName = defMatch[1];
-        const paramsChunk = defMatch[2].trim();
+        const fnName = defMatch[1] ?? 'fn';
+        const paramsChunk = (defMatch[2] ?? '').trim();
         const retType = mapLeanTypeToPy(defMatch[3]);
-        const inlineBody = defMatch[4].trim();
+        const inlineBody = (defMatch[4] ?? '').trim();
 
         const pyParams: string[] = [];
         const paramRegex = /\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*([^)]+)\)/g;
         let pm: RegExpExecArray | null;
         while ((pm = paramRegex.exec(paramsChunk)) !== null) {
-          pyParams.push(`${pm[1]}: ${mapLeanTypeToPy(pm[2])}`);
+          pyParams.push(`${pm[1] ?? 'x'}: ${mapLeanTypeToPy(pm[2])}`);
         }
 
         pyLines.push(`def ${fnName}(${pyParams.join(', ')}) -> ${retType}:`);

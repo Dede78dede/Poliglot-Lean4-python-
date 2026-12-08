@@ -9,7 +9,7 @@
  */
 
 import type { Request, Response, NextFunction } from 'express';
-import { securityEvents } from '../../../src/services/auth/security-events';
+import { securityEvents } from '../services/auth/auth-security-events';
 import { ERROR_REGISTRY, createProblemDetails } from '../../../src/services/errors/error-registry';
 
 export type ResourceOwnerResolver = (

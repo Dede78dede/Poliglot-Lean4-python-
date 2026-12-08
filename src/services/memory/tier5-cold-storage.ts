@@ -2,7 +2,6 @@ import * as fflate from 'fflate';
 import type { Project, ProjectFile } from '../../types/projects';
 import type {
   ColdStorageMetadata,
-  ColdStorageSnapshot,
   Tier5ColdStorageStats,
 } from '../../types/memory';
 import { computeSha256 } from '../storage/hash-utils';

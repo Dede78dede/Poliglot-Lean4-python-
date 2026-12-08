@@ -1,7 +1,7 @@
 import React from 'react';
 import { ShieldCheck, AlertTriangle } from 'lucide-react';
 import type { SupportedLanguage } from '../../types/language';
-import type { KernelVerificationCertificate } from '../../types/blueprint';
+import type { KernelVerificationCertificate } from '../../../shared/types/blueprint';
 
 export type ProofTab = 'auto-prove' | 'axle-cloud' | 'blueprint-sync' | 'veriphy-cas';
 

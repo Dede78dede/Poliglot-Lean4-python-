@@ -20,13 +20,10 @@ import {
   Wrench,
   ChevronDown,
   ChevronRight,
-  GitCommit,
   Check,
   X,
   FileCode,
   ShieldAlert,
-  Sparkles,
-  Paperclip,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
@@ -34,9 +31,9 @@ import {
   Download,
   AlertTriangle,
 } from 'lucide-react';
-import { chatStore, MAX_AUTONOMOUS_TOOL_CALLS, MAX_AUTONOMOUS_FILE_EDITS } from '../../services/chat/chat-store';
-import { AI_PROVIDERS, type AiProviderId } from '../../services/ai/ai-provider-registry';
-import { CANONICAL_SLASH_COMMANDS, type ToolCallRecord, type ProposedDiff } from '../../services/chat/chat-types';
+import { chatStore, MAX_AUTONOMOUS_TOOL_CALLS } from '../../services/chat/chat-store';
+import { AI_PROVIDERS } from '../../services/ai/ai-provider-registry';
+import { CANONICAL_SLASH_COMMANDS, type ToolCallRecord } from '../../services/chat/chat-types';
 import { featureFlagRegistry } from '../../services/flags/feature-flag-registry';
 import { DiffViewer } from '../shell/DiffViewer';
 import { useProjectContext } from '../../context/ProjectContext';
@@ -116,7 +113,6 @@ export function ChatPanel(): React.JSX.Element {
     chatStore.setProviderAndModel(activeSession.id, activeSession.providerId, newModelId);
   };
 
-  const selectedProvider = AI_PROVIDERS.find((p) => p.id === activeSession?.providerId) ?? AI_PROVIDERS[0];
   const availableModels = PROVIDER_MODELS[activeSession?.providerId || 'gemini'] || ['default'];
 
   return (
@@ -142,18 +138,22 @@ export function ChatPanel(): React.JSX.Element {
             {chatState.sessions.map((s) => (
               <div
                 key={s.id}
-                onClick={() => chatStore.selectSession(s.id)}
-                className={`group flex items-center justify-between px-2.5 py-1.5 rounded cursor-pointer transition-colors ${
+                className={`group flex items-center justify-between px-2.5 py-1.5 rounded transition-colors ${
                   s.id === activeSession?.id
                     ? 'bg-blue-600/20 text-blue-300 border border-blue-500/30 font-medium'
                     : 'text-slate-400 hover:bg-neutral-800 hover:text-slate-200'
                 }`}
               >
-                <span className="truncate pr-2">{s.title}</span>
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  onClick={() => chatStore.selectSession(s.id)}
+                  className="flex-1 text-left truncate pr-2 cursor-pointer"
+                >
+                  {s.title}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
                     chatStore.deleteSession(s.id);
                   }}
                   title="Delete Session"
@@ -349,7 +349,6 @@ export function ChatPanel(): React.JSX.Element {
           <div className="relative flex items-end gap-2 bg-neutral-900/90 border border-neutral-700 rounded-lg p-2 focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500 transition-all">
             <textarea
               ref={inputRef}
-              role="textbox"
               aria-multiline="true"
               aria-label="Chat prompt or slash command"
               rows={2}
@@ -435,7 +434,7 @@ function MessageItem({
                 <SpeculativeProbeCard
                   key={tc.id}
                   toolCall={tc}
-                  onApplyTactic={(tactic) => {
+                  onApplyTactic={(_tactic) => {
                     onApplyDiff();
                   }}
                 />

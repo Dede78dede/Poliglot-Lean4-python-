@@ -10,7 +10,8 @@
  */
 
 import { validateProofSearchQuery } from '../../../../src/services/proof/proof-search-validator';
-import type { ProofOutcome } from '../../types/proof-outcome';
+import type { ProofOutcome } from '../../../../shared/types/proof-outcome';
+import { formatElanToolchain, TOOLCHAIN_VERSIONS } from '../../../../shared/config/toolchain-policy';
 
 export interface LeanCertVerifyRequest {
   readonly claim: string;                 // e.g. "sin(x) < 1 for all x in [0, 2]"
@@ -30,8 +31,8 @@ export interface LeanCertVerifyResult {
 }
 
 export class LeanCertBridge {
-  public readonly toolchain: string = 'leanprover/lean4:v4.32.0';
-  public readonly certificateChecker: 'leancert' = 'leancert';
+  public readonly toolchain: string = formatElanToolchain(TOOLCHAIN_VERSIONS.leancert);
+  public readonly certificateChecker = 'leancert' as const;
   private isContainerRunning: boolean = true;
 
   constructor() {
@@ -63,7 +64,7 @@ export class LeanCertBridge {
         },
         certificateChecker: this.certificateChecker,
         durationMs: Date.now() - startTime,
-        error: '503 LEANCERT_UNAVAILABLE: LeanCert v4.32.0 container is not reachable on port 8085',
+        error: `503 LEANCERT_UNAVAILABLE: LeanCert ${TOOLCHAIN_VERSIONS.leancert} container is not reachable on port 8085`,
         methodUsed: request.method,
         toolchain: this.toolchain,
       };

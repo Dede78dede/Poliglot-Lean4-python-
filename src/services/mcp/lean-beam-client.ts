@@ -36,7 +36,7 @@ export interface LeanBeamRunAtRequest {
   readonly endpointOverride?: string;    // optional explicit MCP endpoint URL
 }
 
-export interface LeanBeamRunAtHandleRequest extends LeanBeamRunAtRequest {}
+export type LeanBeamRunAtHandleRequest = LeanBeamRunAtRequest;
 
 export interface LeanBeamRunWithRequest {
   readonly path: string;

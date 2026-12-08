@@ -41,7 +41,7 @@ export async function runSuite175(): Promise<void> {
   // 175.3: Core domain pure modules do not import infrastructure libraries
   const domainFiles = [
     'src/services/verification/verification-formula.ts',
-    'src/types/proof-outcome.ts',
+    'shared/types/proof-outcome.ts',
     'src/types/contracts.ts',
   ];
   for (const relPath of domainFiles) {

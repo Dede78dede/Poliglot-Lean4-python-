@@ -10,6 +10,8 @@
  * - Context manager pattern for resource lifecycle management.
  */
 
+import { TOOLCHAIN_VERSIONS } from '../../../../shared/config/toolchain-policy';
+
 export interface LeanInteractConfig {
   readonly version?: '0.11.5';
   readonly pinnedLeanVersion?: 'v4.32.2';
@@ -34,7 +36,6 @@ export interface LeanInteractCommandResult {
 export class AutoLeanServer {
   private readonly serverId: string;
   private readonly toolchain: string;
-  private readonly maxRestarts: number;
   private isAlive = true;
   private status: 'ready' | 'stopped' | 'crashed' = 'ready';
   private restartCount = 0;
@@ -42,16 +43,14 @@ export class AutoLeanServer {
 
   constructor(
     configOrId: string | { toolchain?: string; maxRestarts?: number; requestTimeoutMs?: number } = 'default-lean-server',
-    toolchain = 'v4.32.2'
+    toolchain: string = TOOLCHAIN_VERSIONS.leanInteract
   ) {
     if (typeof configOrId === 'string') {
       this.serverId = configOrId;
       this.toolchain = toolchain;
-      this.maxRestarts = 3;
     } else {
       this.serverId = 'auto-lean-server';
-      this.toolchain = configOrId.toolchain || 'v4.32.2';
-      this.maxRestarts = configOrId.maxRestarts ?? 3;
+      this.toolchain = configOrId.toolchain || TOOLCHAIN_VERSIONS.leanInteract;
     }
   }
 
@@ -106,7 +105,7 @@ export class AutoLeanServer {
   /**
    * AutoLeanServer crash recovery wrapper
    */
-  public async executeCommand(code: string, timeoutMs = 15_000): Promise<LeanInteractCommandResult> {
+  public async executeCommand(code: string, _timeoutMs = 15_000): Promise<LeanInteractCommandResult> {
     const startTime = Date.now();
     this.activeExecutions++;
 
@@ -158,7 +157,7 @@ export class LeanServerPool {
     this.config = {
       version: '0.11.5',
       pinnedLeanVersion: 'v4.32.2',
-      toolchain: config?.toolchain || 'v4.32.2',
+      toolchain: config?.toolchain || TOOLCHAIN_VERSIONS.leanInteract,
       poolSize: config?.poolSize ?? 4,
       commandTimeoutMs: config?.commandTimeoutMs ?? 30_000,
       requestTimeoutMs: config?.requestTimeoutMs ?? 30_000,

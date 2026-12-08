@@ -1,10 +1,13 @@
 /**
- * Notebook Express Routes (Phase 13, Sprint 13.3, Task NB4)
+ * Notebook Express Routes (Phase 13, Sprint 13.3 -> Sprint 4 Zod Middleware & RFC 9457)
  */
 
-import { Router } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import { z } from 'zod';
 import { featureFlagRegistry } from '../../../src/services/flags/feature-flag-registry';
-import { notebookKernel } from '../../../src/workers/notebook.worker';
+import { notebookKernel } from '../../../shared/notebook/persistent-notebook-kernel';
+import { validateRequest, getValidated } from '../middleware/validate-request';
+import { sendProblemCode } from '../middleware/error-handler';
 
 export const notebookRouter = Router();
 
@@ -17,87 +20,106 @@ interface SessionData {
 
 const activeSessions = new Map<string, SessionData>();
 
-notebookRouter.post('/sessions', async (req, res) => {
+const CreateNotebookSessionSchema = z.object({
+  name: z.string().trim().min(1).max(128).optional(),
+});
+
+const SessionIdParamSchema = z.object({
+  id: z.string().min(1),
+});
+
+const ExecuteNotebookCellSchema = z.object({
+  cellId: z.string().min(1),
+  code: z.string(),
+  timeoutMs: z.number().int().positive().max(60_000).optional(),
+});
+
+function requireNotebookFlag(req: Request, res: Response, next: NextFunction): void {
   if (!featureFlagRegistry.isEnabled('ENABLE_NOTEBOOK')) {
-    return res.status(403).json({
-      type: 'https://polyglot.dev/errors/forbidden-operation',
-      title: 'FORBIDDEN_OPERATION',
-      status: 403,
+    sendProblemCode(req, res, 'FORBIDDEN_OPERATION', {
       detail: 'Native notebook is disabled by feature flag ENABLE_NOTEBOOK=false.',
     });
+    return;
   }
+  next();
+}
 
-  const { name } = req.body as { name?: string };
-  const id = `session-${Date.now()}`;
-  const now = new Date().toISOString();
-
-  const session: SessionData = {
-    id,
-    name: name ?? 'Untitled Notebook',
-    createdAt: now,
-    updatedAt: now,
-  };
-
-  activeSessions.set(id, session);
-  return res.status(201).json(session);
-});
-
-notebookRouter.get('/sessions/:id', async (req, res) => {
-  const { id } = req.params;
-  const session = activeSessions.get(id);
-
-  if (!session) {
-    return res.status(404).json({
-      type: 'https://polyglot.dev/errors/resource-not-found',
-      title: 'RESOURCE_NOT_FOUND',
-      status: 404,
+function ensureSessionExists(req: Request, res: Response, next: NextFunction): void {
+  const id = typeof req.params.id === 'string' ? req.params.id : '';
+  if (!id || !activeSessions.has(id)) {
+    sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', {
       detail: `Notebook session ${id} not found.`,
     });
+    return;
   }
+  next();
+}
 
-  return res.json({
-    ...session,
-    kernelState: notebookKernel.getState(),
-  });
-});
+notebookRouter.post(
+  '/sessions',
+  requireNotebookFlag,
+  validateRequest({ body: CreateNotebookSessionSchema }),
+  async (_req, res) => {
+    const { body } = getValidated<
+      Record<string, string>,
+      Record<string, unknown>,
+      z.infer<typeof CreateNotebookSessionSchema>
+    >(res);
+    const id = `session-${Date.now()}`;
+    const now = new Date().toISOString();
 
-notebookRouter.delete('/sessions/:id', async (req, res) => {
-  const { id } = req.params;
-  if (!activeSessions.has(id)) {
-    return res.status(404).json({
-      type: 'https://polyglot.dev/errors/resource-not-found',
-      title: 'RESOURCE_NOT_FOUND',
-      status: 404,
-      detail: `Notebook session ${id} not found.`,
+    const session: SessionData = {
+      id,
+      name: body.name ?? 'Untitled Notebook',
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    activeSessions.set(id, session);
+    return res.status(201).json(session);
+  }
+);
+
+notebookRouter.get(
+  '/sessions/:id',
+  validateRequest({ params: SessionIdParamSchema }),
+  ensureSessionExists,
+  async (req, res) => {
+    const { id } = req.params as { id: string };
+    const session = activeSessions.get(id)!;
+
+    return res.json({
+      ...session,
+      kernelState: notebookKernel.getState(),
     });
   }
+);
 
-  activeSessions.delete(id);
-  notebookKernel.restartKernel();
-  return res.json({ deleted: true, id });
-});
-
-notebookRouter.post('/sessions/:id/cells', async (req, res) => {
-  const { id } = req.params;
-  if (!activeSessions.has(id)) {
-    return res.status(404).json({
-      type: 'https://polyglot.dev/errors/resource-not-found',
-      title: 'RESOURCE_NOT_FOUND',
-      status: 404,
-      detail: `Notebook session ${id} not found.`,
-    });
+notebookRouter.delete(
+  '/sessions/:id',
+  validateRequest({ params: SessionIdParamSchema }),
+  ensureSessionExists,
+  async (req, res) => {
+    const { id } = req.params as { id: string };
+    activeSessions.delete(id);
+    notebookKernel.restartKernel();
+    return res.json({ deleted: true, id });
   }
+);
 
-  const { cellId, code, timeoutMs } = req.body as { cellId?: string; code?: string; timeoutMs?: number };
-  if (!cellId || code === undefined) {
-    return res.status(400).json({
-      type: 'https://polyglot.dev/errors/invalid-json-input',
-      title: 'INVALID_JSON_INPUT',
-      status: 400,
-      detail: 'cellId and code are required fields.',
-    });
+notebookRouter.post(
+  '/sessions/:id/cells',
+  validateRequest({ params: SessionIdParamSchema }),
+  ensureSessionExists,
+  validateRequest({ body: ExecuteNotebookCellSchema }),
+  async (_req, res) => {
+    const { body } = getValidated<
+      { id: string },
+      Record<string, unknown>,
+      z.infer<typeof ExecuteNotebookCellSchema>
+    >(res);
+
+    const result = await notebookKernel.executeCell(body.cellId, body.code, body.timeoutMs ?? 10_000);
+    return res.json(result);
   }
-
-  const result = await notebookKernel.executeCell(cellId, code, timeoutMs ?? 10_000);
-  return res.json(result);
-});
+);

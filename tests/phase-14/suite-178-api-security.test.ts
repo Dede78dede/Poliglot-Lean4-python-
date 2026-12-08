@@ -15,9 +15,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Request, Response } from 'express';
 import { requireOwnership } from '../../server/src/middleware/ownership';
-import { createRateLimitMiddleware, authRateLimiter } from '../../src/middleware/rate-limit';
-import { authMiddleware } from '../../src/middleware/auth';
-import { tokenVault } from '../../src/services/auth/token-vault';
+import { createRateLimitMiddleware, authRateLimiter } from '../../server/src/middleware/rate-limit';
+import { authMiddleware } from '../../server/src/middleware/auth';
+import { tokenVault } from '../../server/src/services/auth/token-vault';
 
 function createMockReqRes(options: {
   method?: string;

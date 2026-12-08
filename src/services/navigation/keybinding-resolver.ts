@@ -1,6 +1,6 @@
 import { tinykeys } from 'tinykeys';
 import type { KeybindingRegistration, Disposable } from '../../types/navigation';
-import { evaluateWhenClause } from './when-clause';
+import { evaluateWhenClause } from '../when/when-clause';
 import { contextKeyService } from './context-key-service';
 import { commandRegistry } from './command-registry';
 
@@ -110,7 +110,7 @@ export class KeybindingResolver {
       };
     }
 
-    if (Object.keys(keyMap).length > 0 && typeof (target as any).addEventListener === 'function') {
+    if (Object.keys(keyMap).length > 0 && typeof target.addEventListener === 'function') {
       this.unsubscribeTinykeys = tinykeys(target as Window, keyMap);
     }
   }

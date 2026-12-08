@@ -6,7 +6,7 @@ import type {
 } from '../../types/storage';
 import type { IStorageProvider } from './storage-provider.types';
 import { computeSha256 } from './hash-utils';
-import { ZIP_EXPORT_EXCLUSIONS } from '../zip-validator';
+import { ZIP_EXPORT_EXCLUSIONS } from '../../../shared/archive/zip-validator';
 
 // Standard ignore patterns for local project folders
 const IGNORED_DIRS = new Set(['.git', 'node_modules', '__pycache__', '.lake', '.vscode', '.idea']);

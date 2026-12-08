@@ -29,15 +29,10 @@ export function extractLeanCodeActions(
     const replacementText = match[2]?.trim();
     if (!replacementText) continue;
 
-    // Find corresponding line in source code containing exact?, simp?, or sorry
-    let targetLineIdx = -1;
-    if (specifiedLine !== undefined && specifiedLine >= 1 && specifiedLine <= lines.length) {
-      targetLineIdx = specifiedLine - 1;
-    } else {
-      targetLineIdx = lines.findIndex((l) =>
-        /\b(exact\?|simp\?|apply\?|sorry)\b/.test(l),
-      );
-    }
+    const targetLineIdx =
+      specifiedLine !== undefined && specifiedLine >= 1 && specifiedLine <= lines.length
+        ? specifiedLine - 1
+        : lines.findIndex((l) => /\b(exact\?|simp\?|apply\?|sorry)\b/.test(l));
 
     if (targetLineIdx !== -1) {
       const originalLine = lines[targetLineIdx] ?? '';

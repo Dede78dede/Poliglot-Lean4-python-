@@ -44,7 +44,7 @@ import {
   applyThemeToDocument,
   syncFlagsToRegistry,
 } from '../../src/services/settings/settings-store';
-import { HocuspocusServer } from '../../src/services/collaboration/hocuspocus-server';
+import { HocuspocusServer } from '../../server/src/services/collaboration/hocuspocus-server';
 import { GitHubProvider } from '../../src/services/storage/github-provider';
 import { startLiveYjsSession } from '../../src/services/collaboration/yjs-runtime';
 import { LocalFileSystemProvider } from '../../src/services/storage/local-fs-provider';
@@ -53,7 +53,7 @@ import {
   exportWorkspace,
   inspectArchive,
   restoreWorkspace,
-} from '../../src/services/workspace/workspace-archive-service';
+} from '../../server/src/services/workspace/workspace-archive-service';
 import { TreeThinkProvider } from '../../src/services/proof/treethink/treethink-provider';
 import { FULL_MCP_SERVER_TOOLS, registerFullMcpServerTools } from '../../src/services/mcp/mcp-server';
 import { KeybindingResolver } from '../../src/services/navigation/keybinding-resolver';
@@ -84,8 +84,8 @@ import { approvalFlowMapper } from '../../src/services/mcp/approval-flow-mapper'
 import { VIRTUAL_TOOL_DEFINITIONS } from '../../src/services/mcp/virtual-tools';
 import { contextUpdaters } from '../../src/services/context/context-updaters';
 import { EvidenceTimelineService } from '../../src/services/femev/evidence-timeline';
-import { TokenVault as AuthTokenVault } from '../../src/services/auth/token-vault';
-import { TokenVault as StorageTokenVault } from '../../src/services/storage/token-vault';
+import { TokenVault as AuthTokenVault } from '../../server/src/services/auth/token-vault';
+import { TokenVault as StorageTokenVault } from '../../src/services/storage/webcrypto-keystore';
 import { ConfigManager } from '../../src/services/config/config-manager';
 import { AutoformalizationRouter } from '../../src/services/formalization/autoformalization-router';
 import { localSnapshotRegistry } from '../../src/services/discovery/pypi-snapshot-registry';
@@ -97,7 +97,7 @@ import { SemanticSearchRegistry } from '../../src/services/search/semantic-searc
 import { AgentgatewayAdapter } from '../../src/services/mcp/gateway/agentgateway-adapter';
 import { LiteLlmGatewayAdapter } from '../../src/services/mcp/gateway/litellm-adapter';
 import { McpClientRegistry } from '../../src/services/mcp/mcp-client-registry';
-import { lspecCiTemplateGenerator, validateYamlSyntax } from '../../src/services/lean-tooling/lspec-ci-template-generator';
+import { lspecCiTemplateGenerator, validateYamlSyntax } from '../../server/src/services/lean-tooling/lspec-ci-template-generator';
 import { computeSha256 } from '../../src/services/storage/hash-utils';
 
 function createMemoryStorage() {

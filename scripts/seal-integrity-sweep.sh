@@ -11,12 +11,12 @@ echo "========================================================"
 VIOLATIONS=0
 
 # 1. verified: true must NEVER appear in src/ or server/src/ outside hybrid-adjudicator.ts
-UNAUTHORIZED_VERIFIED=$(grep -rnE "verified:[[:space:]]*true" src/ server/src/ \
+UNAUTHORIZED_VERIFIED=$(grep -rnE "verified:[[:space:]]*true" src/ server/src/ shared/ \
   --include='*.ts' --include='*.tsx' \
   --exclude='*.test.ts' --exclude='*.spec.ts' \
   --exclude-dir=node_modules --exclude-dir=dist \
   | grep -v "server/src/services/verification/hybrid-adjudicator.ts:" \
-  | grep -v "src/types/proof-outcome.ts:" \
+  | grep -v "shared/types/proof-outcome.ts:" \
   | grep -v "src/contracts/index.ts:" || true)
 
 if [ -n "$UNAUTHORIZED_VERIFIED" ]; then
@@ -28,14 +28,14 @@ else
 fi
 
 # 2. Minting SEAL_KERNEL_VERIFIED_TIER5 must NEVER appear outside hybrid-adjudicator.ts (except gated pass-through in mcp-server.ts)
-UNAUTHORIZED_SEAL=$(grep -rnE "(seal|badge|tier|kernelSeal|proofCarried):[[:space:]]*['\"]SEAL_KERNEL_VERIFIED_TIER5['\"]" src/ server/src/ \
+UNAUTHORIZED_SEAL=$(grep -rnE "(seal|badge|tier|kernelSeal|proofCarried):[[:space:]]*['\"]SEAL_KERNEL_VERIFIED_TIER5['\"]" src/ server/src/ shared/ \
   --include='*.ts' --include='*.tsx' \
   --exclude='*.test.ts' --exclude='*.spec.ts' \
   --exclude-dir=node_modules --exclude-dir=dist \
   | grep -v "server/src/services/verification/hybrid-adjudicator.ts:" \
-  | grep -v "src/types/proof-outcome.ts:" \
+  | grep -v "shared/types/proof-outcome.ts:" \
   | grep -v "src/contracts/index.ts:" \
-  | grep -v "src/types/blueprint.ts:" || true)
+  | grep -v "shared/types/blueprint.ts:" || true)
 
 if [ -n "$UNAUTHORIZED_SEAL" ]; then
   echo "❌ VIOLATION 2: Unauthorized SEAL_KERNEL_VERIFIED_TIER5 minting outside hybrid-adjudicator.ts:"
@@ -101,11 +101,11 @@ else
 fi
 
 # 5. certificationTier: 'KERNEL_VERIFIED_TIER5' must ONLY appear in hybrid-adjudicator.ts
-UNAUTHORIZED_TIER5=$(grep -rn "certificationTier:[[:space:]]*'KERNEL_VERIFIED_TIER5'" src/ server/src/ \
+UNAUTHORIZED_TIER5=$(grep -rn "certificationTier:[[:space:]]*'KERNEL_VERIFIED_TIER5'" src/ server/src/ shared/ \
   --exclude-dir=node_modules \
   --exclude-dir=dist \
   | grep -v "server/src/services/verification/hybrid-adjudicator.ts" \
-  | grep -v "types/proof-outcome.ts" \
+  | grep -v "shared/types/proof-outcome.ts" \
   | grep -v "src/contracts/" || true)
 
 if [ -n "$UNAUTHORIZED_TIER5" ]; then

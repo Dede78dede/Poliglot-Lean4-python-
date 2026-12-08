@@ -5,7 +5,7 @@
  * Python/Sage generates empirical evidence, Lean verifies formal proof.
  */
 
-import type { KernelVerificationCertificate } from './blueprint';
+import type { KernelVerificationCertificate } from '../../shared/types/blueprint';
 
 export type FemevPhaseId =
   | 'visual_exploration'

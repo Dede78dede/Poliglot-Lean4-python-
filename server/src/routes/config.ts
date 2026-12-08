@@ -3,9 +3,26 @@
  */
 
 import { Router } from 'express';
+import { z } from 'zod';
 import { configManager, type SystemSignals } from '../../../src/services/config/config-manager';
 import { featureFlagRegistry } from '../../../src/services/flags/feature-flag-registry';
 import { createErrorEnvelope, createSuccessEnvelope } from '../../../src/shared/contracts/result-envelope';
+
+const ConfigSignalsQuerySchema = z.object({
+  memoryGb: z.coerce.number().finite().nonnegative().optional().default(32),
+  vramGb: z.coerce.number().finite().nonnegative().optional().default(16),
+  concurrencyCores: z.coerce.number().finite().positive().optional().default(12),
+  theorems: z.coerce.number().finite().nonnegative().optional().default(15),
+  cacheMissRate: z.coerce.number().finite().min(0).max(1).optional().default(0.42),
+  meanSolveTimeMs: z.coerce.number().finite().nonnegative().optional().default(850),
+  throughput: z.coerce.number().finite().nonnegative().optional().default(14.2),
+  searchLatency: z.coerce.number().finite().nonnegative().optional().default(65),
+  memoryMb: z.coerce.number().finite().nonnegative().optional().default(240),
+});
+
+const ConfigApplyBodySchema = z.object({
+  userConfirmed: z.boolean().optional().default(false),
+});
 
 export const configRouter = Router();
 
@@ -17,24 +34,31 @@ configRouter.get('/proposals', (req, res) => {
     );
   }
 
-  // Probe signals or accept mock query overrides
+  const queryParsed = ConfigSignalsQuerySchema.safeParse(req.query);
+  if (!queryParsed.success) {
+    return res.status(400).json(
+      createErrorEnvelope('INVALID_JSON_INPUT', 'Invalid config signal query parameters.')
+    );
+  }
+  const q = queryParsed.data;
+
   const signals: SystemSignals = {
     hardware: {
-      memoryGb: Number(req.query.memoryGb ?? 32),
-      vramGb: Number(req.query.vramGb ?? 16),
-      concurrencyCores: Number(req.query.concurrencyCores ?? 12),
+      memoryGb: q.memoryGb,
+      vramGb: q.vramGb,
+      concurrencyCores: q.concurrencyCores,
       detectedAt: new Date().toISOString(),
     },
     usage: {
-      activeTheoremsPerDay: Number(req.query.theorems ?? 15),
-      cacheMissRate: Number(req.query.cacheMissRate ?? 0.42),
-      meanSolveTimeMs: Number(req.query.meanSolveTimeMs ?? 850),
+      activeTheoremsPerDay: q.theorems,
+      cacheMissRate: q.cacheMissRate,
+      meanSolveTimeMs: q.meanSolveTimeMs,
       observedAt: new Date().toISOString(),
     },
     benchmark: {
-      oProverThroughput: Number(req.query.throughput ?? 14.2),
-      miniSearchLatencyMs: Number(req.query.searchLatency ?? 65),
-      memoryFootprintMb: Number(req.query.memoryMb ?? 240),
+      oProverThroughput: q.throughput,
+      miniSearchLatencyMs: q.searchLatency,
+      memoryFootprintMb: q.memoryMb,
       benchmarkedAt: new Date().toISOString(),
     },
   };
@@ -51,10 +75,15 @@ configRouter.post('/proposals/:id/apply', (req, res) => {
     );
   }
 
-  const { id } = req.params;
-  const { userConfirmed } = req.body as { userConfirmed?: boolean };
+  const id = String(req.params.id ?? '').trim();
+  const bodyParsed = ConfigApplyBodySchema.safeParse(req.body ?? {});
+  if (!id || !bodyParsed.success) {
+    return res.status(400).json(
+      createErrorEnvelope('INVALID_JSON_INPUT', 'Invalid proposal apply request.')
+    );
+  }
 
-  const envelope = configManager.applyProposal(id, { userConfirmed: !!userConfirmed });
+  const envelope = configManager.applyProposal(id, { userConfirmed: bodyParsed.data.userConfirmed });
   const status = envelope.ok ? 200 : envelope.error.httpStatus ?? 400;
   return res.status(status).json(envelope);
 });
@@ -67,7 +96,10 @@ configRouter.post('/proposals/:id/dismiss', (req, res) => {
     );
   }
 
-  const { id } = req.params;
+  const id = String(req.params.id ?? '').trim();
+  if (!id) {
+    return res.status(400).json(createErrorEnvelope('INVALID_JSON_INPUT', 'Proposal id is required.'));
+  }
   configManager.dismissProposal(id);
   return res.json(createSuccessEnvelope({ dismissedId: id, cooldownDays: 90 }));
 });

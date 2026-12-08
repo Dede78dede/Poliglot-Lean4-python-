@@ -19,7 +19,7 @@ import {
   extractPythonWitnesses,
   deriveBlueprintEdges,
   assignTopologicalLayers,
-} from '../../src/services/collaboration/blueprint-extractor';
+} from '../../shared/collaboration/blueprint-extractor';
 import { FemevEngine, FEMEV_PHASES } from '../../src/services/femev/femev-engine';
 import {
   NvidiaNimProvider,

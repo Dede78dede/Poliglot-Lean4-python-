@@ -8,11 +8,14 @@
 import type {
   ArchonWorkspace,
   BlueprintNode,
-  CollaboratorPresence,
-  LedgerEntry,
   WorkspaceSummary,
   KernelVerificationCertificate,
-} from '../../types/blueprint';
+} from '../../../shared/types/blueprint';
+import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
+import { createLogger } from '../logging/logger';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
+
+const logger = createLogger('blueprint-workspace-client');
 
 export type WorkspaceClientListener = (event: {
   type: string;
@@ -27,7 +30,6 @@ export class BlueprintWorkspaceClient {
   private userColor: string;
   private listeners = new Set<WorkspaceClientListener>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private isConnecting = false;
   private isConnected = false;
   private lastSeenSeq = 0;
 
@@ -93,7 +95,6 @@ export class BlueprintWorkspaceClient {
       return;
     }
 
-    this.isConnecting = true;
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = window.location.host;
     const wsUrl = `${protocol}//${host}/ws/collaboration`;
@@ -103,7 +104,6 @@ export class BlueprintWorkspaceClient {
 
       this.ws.onopen = () => {
         this.isConnected = true;
-        this.isConnecting = false;
         this.notify('connection_status', { status: 'connected' });
 
         if (this.currentWorkspaceId) {
@@ -130,26 +130,24 @@ export class BlueprintWorkspaceClient {
             }
           }
           this.notify(data.type, data);
-        } catch (err) {
-          console.error('[BlueprintWorkspaceClient] Parse error', err);
+        } catch (err: unknown) {
+          logger.error('Parse error', undefined, { error: getErrorMessage(err) });
         }
       };
 
       this.ws.onclose = () => {
         this.isConnected = false;
-        this.isConnecting = false;
         this.notify('connection_status', { status: 'disconnected' });
         this.scheduleReconnect();
       };
 
-      this.ws.onerror = (err) => {
-        console.warn('[BlueprintWorkspaceClient] Socket error', err);
+      this.ws.onerror = (err: unknown) => {
+        logger.warn('Socket error', undefined, { error: getErrorMessage(err, 'WebSocket error') });
         this.isConnected = false;
       };
-    } catch (err) {
-      console.warn('[BlueprintWorkspaceClient] WebSocket initialization error', err);
+    } catch (err: unknown) {
+      logger.warn('WebSocket initialization error', undefined, { error: getErrorMessage(err) });
       this.isConnected = false;
-      this.isConnecting = false;
     }
   }
 
@@ -175,13 +173,12 @@ export class BlueprintWorkspaceClient {
       this.ws = null;
     }
     this.isConnected = false;
-    this.isConnecting = false;
   }
 
   // REST API Helpers with Dual Transport Fallback
   public async fetchWorkspaces(): Promise<WorkspaceSummary[]> {
     try {
-      const res = await fetch('/api/v1/workspaces');
+      const res = await fetch(API_ENDPOINTS.workspaces.list);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       return data.workspaces || [];
@@ -192,7 +189,7 @@ export class BlueprintWorkspaceClient {
 
   public async fetchWorkspace(id: string): Promise<ArchonWorkspace | null> {
     try {
-      const res = await fetch(`/api/v1/workspaces/${id}`);
+      const res = await fetch(API_ENDPOINTS.workspaces.byId(id));
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       return data.workspace || null;
@@ -218,7 +215,7 @@ export class BlueprintWorkspaceClient {
 
     // Also execute via REST for reliable confirmation
     try {
-      const res = await fetch(`/api/v1/workspaces/${workspaceId}/blueprint/claim`, {
+      const res = await fetch(API_ENDPOINTS.workspaces.claim(workspaceId), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -249,7 +246,7 @@ export class BlueprintWorkspaceClient {
     }
 
     try {
-      const res = await fetch(`/api/v1/workspaces/${workspaceId}/blueprint/release`, {
+      const res = await fetch(API_ENDPOINTS.workspaces.release(workspaceId), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -277,7 +274,7 @@ export class BlueprintWorkspaceClient {
     }
 
     try {
-      const res = await fetch(`/api/v1/workspaces/${workspaceId}/blueprint/verify`, {
+      const res = await fetch(API_ENDPOINTS.workspaces.verify(workspaceId), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

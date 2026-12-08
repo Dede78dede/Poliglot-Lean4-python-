@@ -155,6 +155,7 @@ export class CrossArtifactSearchEngine {
 
     for (let i = 0; i < Math.min(rawResults.length, limit); i++) {
       const res = rawResults[i];
+      if (!res) continue;
       const doc = this.documents.get(res.id);
       const content = doc?.content ?? '';
 

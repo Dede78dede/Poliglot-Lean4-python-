@@ -2,7 +2,6 @@ import type {
   ContextKey,
   ContextValue,
   ContextSnapshot,
-  Disposable,
 } from '../../types/navigation';
 import { CONTEXT_KEYS } from '../../types/navigation';
 

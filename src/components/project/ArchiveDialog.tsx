@@ -1,5 +1,5 @@
 import React from 'react';
-import { Archive, AlertTriangle, CheckCircle, FileCode, X } from 'lucide-react';
+import { Archive, AlertTriangle, FileCode, X } from 'lucide-react';
 import type { ArchivePreviewResult } from '../../services/files/archive-service';
 
 export interface ArchiveDialogProps {

@@ -139,12 +139,12 @@ export function scanSecrets(rootDir = process.cwd()): {
     const lines = content.split(/\r?\n/);
 
     for (let idx = 0; idx < lines.length; idx++) {
-      const lineText = lines[idx];
+      const lineText = lines[idx] ?? '';
       for (const rule of SECRET_RULES) {
         if (rule.skipInTests && isTestFile) continue;
         const match = rule.regex.exec(lineText);
         if (!match) continue;
-        const matchedValue = match[1] ?? match[0];
+        const matchedValue = match[1] ?? match[0] ?? '';
         if (PLACEHOLDER_RE.test(lineText) || PLACEHOLDER_RE.test(matchedValue)) {
           continue;
         }

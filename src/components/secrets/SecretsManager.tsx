@@ -1,20 +1,16 @@
 import React, { useState } from 'react';
 import {
   KeyRound,
-  ShieldCheck,
-  ShieldAlert,
   Trash2,
-  RefreshCw,
   Plus,
   Download,
-  Upload,
   X,
   Lock,
   Coins,
   Cpu,
 } from 'lucide-react';
-import { tokenVault, type SecretMetadata } from '../../services/storage/token-vault';
-import { configRepository, type ProviderConfig } from '../../services/config/config-repository';
+import { tokenVault, type SecretMetadata } from '../../services/storage/webcrypto-keystore';
+import { configRepository } from '../../services/config/config-repository';
 import { TokenBudgetDashboard } from '../ai/TokenBudgetDashboard';
 import { AiProfileSelector } from '../ai/AiProfileSelector';
 import type { AiProfile } from '../../types/ai-profile';
@@ -29,7 +25,6 @@ export function SecretsManager({ isOpen, onClose }: SecretsManagerProps): React.
   const [passphrase, setPassphrase] = useState('');
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [secrets, setSecrets] = useState<readonly SecretMetadata[]>([]);
-  const [configs, setConfigs] = useState<readonly ProviderConfig[]>([]);
   const [selectedProvider, setSelectedProvider] = useState<string>('nvidia-nim');
   const [newSecretVal, setNewSecretVal] = useState('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -39,7 +34,6 @@ export function SecretsManager({ isOpen, onClose }: SecretsManagerProps): React.
 
   const refreshList = () => {
     setSecrets(tokenVault.listSecrets());
-    setConfigs(configRepository.listConfigs());
   };
 
   const handleUnlock = () => {

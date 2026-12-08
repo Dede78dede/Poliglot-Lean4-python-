@@ -1,5 +1,5 @@
 import React, { useSyncExternalStore } from 'react';
-import { Trash2, RotateCcw, AlertTriangle, FileText, CheckCircle } from 'lucide-react';
+import { Trash2, RotateCcw, FileText, CheckCircle } from 'lucide-react';
 import { trashService, type TrashItem } from '../../services/files/trash-service';
 import { useProjectContext } from '../../context/ProjectContext';
 

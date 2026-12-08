@@ -29,12 +29,13 @@ function stripComments(source: string): string {
 export function checkEpistemicAuthority(rootDir = process.cwd()): EpistemicCheckResult {
   const serverSrcDir = path.join(rootDir, 'server/src');
   const clientSrcDir = path.join(rootDir, 'src');
+  const sharedSrcDir = path.join(rootDir, 'shared');
   const allowedCertifier = 'server/src/services/verification/hybrid-adjudicator.ts';
 
   const schemaAllowlist = new Set([
-    'src/types/proof-outcome.ts',
+    'shared/types/proof-outcome.ts',
     'src/contracts/index.ts',
-    'src/types/blueprint.ts',
+    'shared/types/blueprint.ts',
   ]);
 
   const strictSecondaryBridges = new Set([
@@ -69,7 +70,8 @@ export function checkEpistemicAuthority(rootDir = process.cwd()): EpistemicCheck
 
   const serverFiles = findSourceFiles(serverSrcDir);
   const clientFiles = findSourceFiles(clientSrcDir);
-  const allProductionFiles = [...serverFiles, ...clientFiles];
+  const sharedFiles = findSourceFiles(sharedSrcDir);
+  const allProductionFiles = [...serverFiles, ...clientFiles, ...sharedFiles];
 
   // Check 1: In server/src, exactly 1 production file contains BOTH verified: true and SEAL_KERNEL_VERIFIED_TIER5
   const filesWithBoth = serverFiles.filter((f) => {
@@ -137,7 +139,7 @@ if (process.argv[1]?.endsWith('check-epistemic-authority.ts')) {
     process.exit(1);
   }
 
-  if (result.certifyingFiles.length !== 1 || !result.certifyingFiles[0].endsWith('hybrid-adjudicator.ts')) {
+  if (result.certifyingFiles.length !== 1 || !result.certifyingFiles[0]?.endsWith('hybrid-adjudicator.ts')) {
     console.error(
       `❌ Sole certifying authority must be hybrid-adjudicator.ts. Found: ${result.certifyingFiles.join(', ')}`
     );

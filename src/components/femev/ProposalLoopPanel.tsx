@@ -13,6 +13,7 @@ import { Button } from '../../shared/ui/button';
 import { Badge } from '../../shared/ui/badge';
 import { authorizedFetch } from '../../services/auth/api-client';
 import { settingsStore } from '../../services/settings/settings-store';
+import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
 
 interface NodeStatus {
   readonly name: 'Proposer' | 'Builder' | 'Reviewer' | 'Memory';
@@ -96,7 +97,7 @@ export function ProposalLoopPanel(): React.JSX.Element {
 
     const startedAt = Date.now();
     try {
-      const res = await authorizedFetch('/api/v1/proof/proposal-loop', {
+      const res = await authorizedFetch(API_ENDPOINTS.proof.proposalLoop, {
         method: 'POST',
         signal: controller.signal,
         body: JSON.stringify({ declarationId: declarationId.trim(), goal: goal.trim() }),

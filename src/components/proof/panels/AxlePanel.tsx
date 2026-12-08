@@ -4,8 +4,9 @@ import type {
   AxleDisproveResult,
   AxleExtractStatesResult,
   AxleSimplifyResult,
-} from '../../../types/proof-automation';
+} from '../../../../shared/types/proof-automation';
 import { proofAutomationClient } from '../../../services/proof/proof-automation-client';
+import { extractErrorInfo } from '../../../../shared/errors/error-utils';
 import { AxleConsentModal } from '../proof-automation-shared';
 
 export interface AxlePanelProps {
@@ -49,11 +50,12 @@ export const AxlePanel: React.FC<AxlePanelProps> = ({
         const res = await proofAutomationClient.simplifyProof(currentCode, true);
         setSimplifyResult(res);
       }
-    } catch (err: any) {
-      if (err.status === 403 || err.code === 'CONSENT_REQUIRED') {
+    } catch (err: unknown) {
+      const info = extractErrorInfo(err, 'AXLE cloud execution failed');
+      if (info.status === 403 || info.code === 'CONSENT_REQUIRED') {
         setShowConsentModal(true);
       }
-      setAxleError(err.message || 'AXLE cloud execution failed');
+      setAxleError(info.message);
     } finally {
       setIsAxleRunning(false);
     }
@@ -108,10 +110,11 @@ export const AxlePanel: React.FC<AxlePanelProps> = ({
       <div className="bg-[#0e1420] p-4 rounded border border-slate-800 space-y-3">
         {axleOperation === 'disprove' && (
           <div className="space-y-2">
-            <label className="font-semibold text-slate-300 uppercase tracking-wide">
+            <label htmlFor="axle-disprove-conjecture" className="font-semibold text-slate-300 uppercase tracking-wide">
               Conjecture / Statement to Disprove
             </label>
             <input
+              id="axle-disprove-conjecture"
               type="text"
               value={disproveStatement}
               onChange={(e) => setDisproveStatement(e.target.value)}

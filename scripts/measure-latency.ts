@@ -15,7 +15,6 @@ import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { hybridAdjudicator } from '../server/src/services/verification/hybrid-adjudicator';
 import { sessionManager } from '../server/src/services/session-manager';
-import { createMcpServerRouter } from '../server/src/routes/mcp-server-router';
 
 export interface LatencySample {
   readonly endpoint: string;
@@ -71,7 +70,6 @@ export async function measureBaselineLatency(
     hybridAdjudicator.adjudicate({
       source: testProof,
       exitCode: 0,
-      clientSessionId: `bench-${i}`,
     });
     verifyTimes.push(performance.now() - t0);
   }
@@ -117,6 +115,7 @@ export async function measureBaselineLatency(
     const hasSorry = testProof.includes('sorry');
     const decls = testProof.match(/theorem\s+([A-Za-z0-9_]+)/);
     const parsed = { hasSorry, name: decls?.[1] };
+    void parsed;
     executeTimes.push(performance.now() - t0);
   }
   const executeStats = computePercentiles(executeTimes);
@@ -137,8 +136,9 @@ export async function measureBaselineLatency(
   for (let i = 0; i < iterations; i++) {
     const t0 = performance.now();
     const str = JSON.stringify(mcpPayload);
-    const parsed = JSON.parse(str);
+    const parsed = JSON.parse(str) as { method?: string };
     const isList = parsed.method === 'tools/list';
+    void isList;
     mcpTimes.push(performance.now() - t0);
   }
   const mcpStats = computePercentiles(mcpTimes);

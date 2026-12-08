@@ -77,16 +77,16 @@ import { AxleRepairService } from '../../server/src/services/autocorrect/axle-re
 import { parseLeanProjectSyntax } from '../../server/src/services/lean-parser-fallback';
 import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
 import { ENGINE_MODES } from '../../src/types/verification-ui';
-import { authMiddleware } from '../../src/middleware/auth';
-import { tokenVault } from '../../src/services/auth/token-vault';
+import { authMiddleware } from '../../server/src/middleware/auth';
+import { tokenVault } from '../../server/src/services/auth/token-vault';
 import { APP_ROLES } from '../../src/services/auth/roles';
 import { leanProbeClient } from '../../server/src/services/autocorrect/leanprobe-client';
 import { leanstralRepairService } from '../../server/src/services/autocorrect/leanstral-repair';
 import { axleRepairService } from '../../server/src/services/autocorrect/axle-repair';
 import { veriphyClient } from '../../server/src/services/autocorrect/veriphy-client';
 import { defaultLeanBeamClient } from '../../src/services/mcp/lean-beam-client';
-import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-client';
-import { paperproofClient } from '../../src/services/femev/paperproof-client';
+import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-mcp-client';
+import { paperproofClient } from '../../src/services/femev/paperproof-http-client';
 import { lp2Adapter } from '../../src/services/translation/lp2-adapter';
 import { proposalLoop } from '../../src/services/proof/proposal-loop/proposal-loop';
 

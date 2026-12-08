@@ -80,10 +80,13 @@ export async function startLiveYjsSession(
     const model = options.monacoEditor.getModel();
     if (model) {
       const { MonacoBinding } = await import('y-monaco');
+      type BindingModelArg = ConstructorParameters<typeof MonacoBinding>[1];
+      type BindingEditorsArg = NonNullable<ConstructorParameters<typeof MonacoBinding>[2]>;
+      type BindingEditorItem = BindingEditorsArg extends Set<infer E> ? E : never;
       monacoBinding = new MonacoBinding(
         ytext,
-        model as any,
-        new Set([options.monacoEditor as any]),
+        model as BindingModelArg,
+        new Set([options.monacoEditor as unknown as BindingEditorItem]),
         awareness
       );
     }

@@ -20,7 +20,7 @@ export interface FeatureFlagMetadata {
   readonly description: string;
 }
 
-export const FEATURE_FLAGS: Record<string, FeatureFlagMetadata> = {
+export const FEATURE_FLAGS = {
   // Runtime
   ENABLE_FEMEV:            { default: false, phase: '10.5', category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: '503', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Framework Epistemologico per la Matematica Experimental-Visual' },
   ENABLE_PASTALEAN:        { default: false, phase: '10.6', category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: '503', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Python to Lean 4 gradual typing transpiler' },
@@ -100,7 +100,7 @@ export const FEATURE_FLAGS: Record<string, FeatureFlagMetadata> = {
   ENABLE_CONFIG_MANAGER:       { default: true,  phase: '13',   category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: 'noop', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Hierarchical configuration loader' },
   // Policy (different prefix; documented as a policy flag, not an enable flag)
   PIPELINE_STRICT_GOALS:   { default: false, phase: '10.5', category: 'policy', owner: 'squad-core', behaviorWhenOff: 'noop', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Policy flag enforcing strict non-empty goal count in verification pipeline' },
-};
+} as const satisfies Record<string, FeatureFlagMetadata>;
 
 export type FeatureFlagName = keyof typeof FEATURE_FLAGS;
 
@@ -143,7 +143,10 @@ export class DefaultFeatureFlagRegistry extends ExternalStoreBase<Readonly<Recor
 
   public reset(name?: FeatureFlagName): void {
     if (name) {
-      this.values[name] = FEATURE_FLAGS[name].default;
+      const meta = FEATURE_FLAGS[name];
+      if (meta) {
+        this.values[name] = meta.default;
+      }
     } else {
       this.values = Object.fromEntries(
         Object.entries(FEATURE_FLAGS).map(([k, v]) => [k, v.default])
@@ -153,17 +156,21 @@ export class DefaultFeatureFlagRegistry extends ExternalStoreBase<Readonly<Recor
   }
 
   public list(): readonly FeatureFlagItem[] {
-    return (Object.keys(FEATURE_FLAGS) as FeatureFlagName[]).map((name) => ({
-      name,
-      enabled: this.values[name],
-      category: FEATURE_FLAGS[name].category,
-      phase: FEATURE_FLAGS[name].phase,
-      owner: FEATURE_FLAGS[name].owner,
-      behaviorWhenOff: FEATURE_FLAGS[name].behaviorWhenOff,
-      createdAt: FEATURE_FLAGS[name].createdAt,
-      expiresAt: FEATURE_FLAGS[name].expiresAt,
-      description: FEATURE_FLAGS[name].description,
-    }));
+    return (Object.keys(FEATURE_FLAGS) as FeatureFlagName[]).flatMap((name) => {
+      const meta = FEATURE_FLAGS[name];
+      if (!meta) return [];
+      return [{
+        name,
+        enabled: this.values[name] ?? meta.default,
+        category: meta.category,
+        phase: meta.phase,
+        owner: meta.owner,
+        behaviorWhenOff: meta.behaviorWhenOff,
+        createdAt: meta.createdAt,
+        expiresAt: meta.expiresAt,
+        description: meta.description,
+      }];
+    });
   }
 }
 

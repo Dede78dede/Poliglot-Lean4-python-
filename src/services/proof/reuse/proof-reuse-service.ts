@@ -12,8 +12,7 @@
  *   until re-verified on the target goal by the caller.
  */
 
-import { createHash } from 'node:crypto';
-import { BridgeError } from '../../errors/bridge-error';
+import { sha256SyncHex } from '../../../../shared/utils/sha256-sync';
 
 export interface ProofReuseQuery {
   readonly goal: string;
@@ -101,7 +100,7 @@ export class DefaultProofReuseService {
    * Computes SHA-256 hash of canonical goal statement
    */
   public hashCanonicalGoal(canonicalGoal: string): string {
-    return createHash('sha256').update(canonicalGoal, 'utf-8').digest('hex');
+    return sha256SyncHex(canonicalGoal);
   }
 
   /**
@@ -125,13 +124,13 @@ export class DefaultProofReuseService {
     if (tokens.length === 0) return Array.from(vec);
 
     for (let i = 0; i < tokens.length; i++) {
-      const token = tokens[i];
+      const token = tokens[i] ?? '';
       let hash = 2166136261;
       for (let j = 0; j < token.length; j++) {
         hash = (hash ^ token.charCodeAt(j)) * 16777619;
       }
       const idx = Math.abs(hash) % dim;
-      vec[idx] += 1.0;
+      vec[idx] = (vec[idx] ?? 0) + 1.0;
 
       // Subword character trigrams
       for (let k = 0; k < token.length - 2; k++) {
@@ -141,16 +140,21 @@ export class DefaultProofReuseService {
           subHash = (subHash * 31 + sub.charCodeAt(s)) | 0;
         }
         const subIdx = Math.abs(subHash) % dim;
-        vec[subIdx] += 0.5;
+        vec[subIdx] = (vec[subIdx] ?? 0) + 0.5;
       }
     }
 
     // L2 normalization
     let norm = 0;
-    for (let i = 0; i < dim; i++) norm += vec[i] * vec[i];
+    for (let i = 0; i < dim; i++) {
+      const v = vec[i] ?? 0;
+      norm += v * v;
+    }
     norm = Math.sqrt(norm);
     if (norm > 0) {
-      for (let i = 0; i < dim; i++) vec[i] /= norm;
+      for (let i = 0; i < dim; i++) {
+        vec[i] = (vec[i] ?? 0) / norm;
+      }
     }
     return Array.from(vec);
   }
@@ -162,7 +166,7 @@ export class DefaultProofReuseService {
     if (!a || !b || a.length !== b.length || a.length === 0) return 0;
     let dot = 0;
     for (let i = 0; i < a.length; i++) {
-      dot += a[i] * b[i];
+      dot += (a[i] ?? 0) * (b[i] ?? 0);
     }
     return Math.max(0, Math.min(1, dot));
   }

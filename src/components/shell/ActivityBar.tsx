@@ -26,7 +26,6 @@ export interface ActivityBarProps {
 }
 
 export function ActivityBar({
-  onOpenCommandPalette,
   onOpenSettings,
 }: ActivityBarProps): React.JSX.Element | null {
   const snapshot = useSyncExternalStore(
@@ -41,6 +40,18 @@ export function ActivityBar({
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
   const [focusedIndex, setFocusedIndex] = useState<number>(0);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  // Close context menu on outside click (unconditional hook call)
+  useEffect(() => {
+    if (!contextMenuPos) return;
+    const handleOutside = () => setContextMenuPos(null);
+    window.addEventListener('click', handleOutside);
+    window.addEventListener('contextmenu', handleOutside);
+    return () => {
+      window.removeEventListener('click', handleOutside);
+      window.removeEventListener('contextmenu', handleOutside);
+    };
+  }, [contextMenuPos]);
 
   // If Zen mode is active, Activity Bar is hidden
   if (snapshot.isZenMode) {
@@ -74,22 +85,10 @@ export function ActivityBar({
     setContextMenuPos({ x: e.clientX, y: e.clientY });
   };
 
-  // Close context menu on outside click
-  useEffect(() => {
-    if (!contextMenuPos) return;
-    const handleOutside = () => setContextMenuPos(null);
-    window.addEventListener('click', handleOutside);
-    window.addEventListener('contextmenu', handleOutside);
-    return () => {
-      window.removeEventListener('click', handleOutside);
-      window.removeEventListener('contextmenu', handleOutside);
-    };
-  }, [contextMenuPos]);
-
   // Roving tabindex navigation
   const handleKeyDown = (e: React.KeyboardEvent, index: number) => {
     const total = CANONICAL_ACTIVITIES.length;
-    let nextIndex = index;
+    let nextIndex: number;
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -140,14 +139,18 @@ export function ActivityBar({
 
   return (
     <nav
-      role="tablist"
-      aria-orientation="vertical"
       aria-label="Activity Bar"
       onContextMenu={handleContextMenu}
       className={`h-full ${widthClass} bg-[#06090e] border-neutral-800 flex flex-col justify-between items-center py-2 shrink-0 z-20 select-none ${
         snapshot.position === 'left' ? 'border-r' : 'border-l'
       }`}
     >
+      <div
+        role="tablist"
+        aria-orientation="vertical"
+        aria-label="Activity Views"
+        className="flex flex-col justify-between items-center w-full h-full"
+      >
       {/* Top activities */}
       <div className="flex flex-col items-center gap-1 w-full">
         {CANONICAL_ACTIVITIES.slice(0, 7).map((activity, idx) => {
@@ -310,8 +313,9 @@ export function ActivityBar({
           >
             <span>Reset Layout to Default</span>
           </button>
-        </div>
+      </div>
       )}
+      </div>
     </nav>
   );
 }

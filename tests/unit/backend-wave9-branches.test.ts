@@ -13,8 +13,8 @@ import { AxleAdvancedService } from '../../server/src/services/proof/axle-advanc
 import { BlueprintSyncService } from '../../server/src/services/proof/blueprint-sync';
 import { WorkspaceStore } from '../../server/src/services/collaboration/workspace-store';
 import { createPublicAuthRouter, createProtectedAuthRouter } from '../../server/src/routes/auth';
-import { authMiddleware } from '../../src/middleware/auth';
-import { tokenVault } from '../../src/services/auth/token-vault';
+import { authMiddleware } from '../../server/src/middleware/auth';
+import { tokenVault } from '../../server/src/services/auth/token-vault';
 import { createLeanRouter } from '../../server/src/routes/lean';
 import { createDiscoveryRouter, derivePythonMetadata, processRepositoryZipBytes } from '../../server/src/routes/discovery';
 import { createWorkspacesRouter } from '../../server/src/routes/workspaces';
@@ -49,7 +49,7 @@ import {
 import { pastaLeanBridge } from '../../server/src/services/pastalean/pastalean-bridge';
 import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
 import { defaultLeanBeamClient } from '../../src/services/mcp/lean-beam-client';
-import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-client';
+import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-mcp-client';
 import { discoveryEngine } from '../../src/services/discovery/DiscoveryEngine';
 import { sessionManager } from '../../server/src/services/session-manager';
 import * as fflate from 'fflate';

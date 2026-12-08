@@ -15,7 +15,7 @@ module.exports = {
       severity: 'error',
       comment: 'Core domain services and types must not import presentation components.',
       from: {
-        path: '^(src/types|src/services/verification|server/src/services/verification)',
+        path: '^(src/types|shared/types|src/services/verification|server/src/services/verification)',
       },
       to: {
         path: '^(src/components|src/shared/ui)',
@@ -26,7 +26,7 @@ module.exports = {
       severity: 'error',
       comment: 'Pure verification domain modules must not import heavy infrastructure/server libraries directly.',
       from: {
-        path: '^(src/types|src/services/verification/verification-formula)',
+        path: '^(src/types|shared/types|src/services/verification/verification-formula)',
       },
       to: {
         path: '(express|axios|pg|mongodb)',
@@ -37,18 +37,51 @@ module.exports = {
       severity: 'error',
       comment: 'Only hybrid-adjudicator and proof-outcome types may reference verification seals.',
       from: {
-        pathNot: '^(server/src/services/verification/hybrid-adjudicator|server/src/types/proof-outcome|src/types/proof-outcome|src/contracts|tests/)',
+        pathNot: '^(server/src/services/verification/hybrid-adjudicator|shared/types/proof-outcome|src/contracts|tests/)',
       },
       to: {
-        path: 'server/src/types/proof-outcome\\.ts$',
+        path: 'shared/types/proof-outcome\\.ts$',
+      },
+    },
+    {
+      name: 'client-no-server-runtime',
+      severity: 'error',
+      comment: 'Client browser modules in src/ must never import Node-only server runtime modules or Express/fs APIs.',
+      from: {
+        path: '^src/',
+      },
+      to: {
+        path: '^(express|ws|node:fs|node:path|node:http|node:child_process|server/src/middleware|server/src/routes|server/src/app|server/src/services/auth|server/src/services/workspace|server/src/services/collaboration/hocuspocus-server|server/src/services/lean-tooling/lspec-ci-template-generator)',
+      },
+    },
+    {
+      name: 'shared-is-pure',
+      severity: 'error',
+      comment: 'Isomorphic shared/ layer must stay pure without src/, server/, tools/, Express, or React imports.',
+      from: {
+        path: '^shared/',
+      },
+      to: {
+        path: '^(src|server/src|tools|express|ws|react|react-dom)',
+      },
+    },
+    {
+      name: 'server-no-ui',
+      severity: 'error',
+      comment: 'Backend server modules must never import React UI components, hooks, or contexts.',
+      from: {
+        path: '^server/',
+      },
+      to: {
+        path: '^(src/components|src/hooks|src/context|react|react-dom)',
       },
     },
     {
       name: 'no-tools-in-production',
       severity: 'error',
-      comment: 'Production and runtime code (src/ and server/src/) must never import developer tooling from tools/.',
+      comment: 'Production and runtime code (src/, server/src/, shared/) must never import developer tooling from tools/.',
       from: {
-        path: '^(src|server/src)',
+        path: '^(src|server/src|shared)',
       },
       to: {
         path: '^tools',

@@ -5,13 +5,13 @@
  */
 
 import React, { useState } from 'react';
+import { extractErrorInfo } from '../../../shared/errors/error-utils';
 import {
   Sparkles,
-  CheckCircle2,
   AlertCircle,
-  Settings,
   Copy,
   ArrowRight,
+  CheckCircle2,
   ShieldAlert,
 } from 'lucide-react';
 import { mathesisProvider, MATHESIS_SCORE_THRESHOLD } from '../../services/formalization/mathesis-provider';
@@ -48,10 +48,15 @@ export function MathesisPanel({ onInsertCode }: MathesisPanelProps): React.JSX.E
         leanScorerScore: res.leanScorerScore,
         accepted: res.accepted,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const info = extractErrorInfo(err, 'Autoformalization failed');
+      const instructions =
+        typeof info.details?.instructions === 'string'
+          ? info.details.instructions
+          : 'Check MATHESIS_ENDPOINT in your .env configuration.';
       setError({
-        reason: err.message || 'Autoformalization failed',
-        instructions: err.details?.instructions || 'Check MATHESIS_ENDPOINT in your .env configuration.',
+        reason: info.message,
+        instructions,
       });
     } finally {
       setIsLoading(false);
@@ -93,10 +98,11 @@ export function MathesisPanel({ onInsertCode }: MathesisPanelProps): React.JSX.E
       </div>
 
       <div className="mt-4 flex flex-col space-y-2">
-        <label className="text-xs font-medium text-slate-400">
+        <label htmlFor="mathesis-statement" className="text-xs font-medium text-slate-400">
           Natural Language Mathematical Statement:
         </label>
         <textarea
+          id="mathesis-statement"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           placeholder="e.g. Every natural number is greater than or equal to zero."
@@ -150,9 +156,10 @@ export function MathesisPanel({ onInsertCode }: MathesisPanelProps): React.JSX.E
               <button
                 onClick={handleCopy}
                 className="p-1 text-slate-400 hover:text-slate-200 rounded"
-                title="Copy code"
+                title={copied ? 'Copied' : 'Copy code'}
+                aria-label="Copy synthesized Lean code"
               >
-                <Copy className="w-3.5 h-3.5" />
+                {copied ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
               </button>
             </div>
           </div>

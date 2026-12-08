@@ -35,7 +35,7 @@ interface AsyncLocalStorageLike<T> {
 }
 
 function initTraceStorage(): AsyncLocalStorageLike<TraceContext> | null {
-  if (typeof window !== 'undefined' || typeof process === 'undefined' || !process.versions?.node) {
+  if ((typeof globalThis !== 'undefined' && 'window' in globalThis) || typeof process === 'undefined' || !process.versions?.node) {
     return null;
   }
   try {
@@ -131,7 +131,7 @@ export class StructuredLogger {
   private readonly serviceName: string;
   private readonly buffer: LogEntry[] = [];
   private static globalCorrelationId = '00000000-0000-4000-8000-000000000000';
-  private static activeTraceContext?: TraceContext;
+  private static activeTraceContext: TraceContext | undefined;
 
   constructor(serviceName: string) {
     this.serviceName = serviceName;

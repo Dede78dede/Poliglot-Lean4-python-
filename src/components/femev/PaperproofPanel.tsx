@@ -13,12 +13,11 @@ import {
   ChevronLeft,
   AlertTriangle,
   ChevronDown,
-  Layers,
   CheckCircle2,
   GitBranch,
 } from 'lucide-react';
 import { featureFlagRegistry } from '../../services/flags/feature-flag-registry';
-import { paperproofClient, type PaperproofTree } from '../../services/femev/paperproof-client';
+import { paperproofClient, type PaperproofTree } from '../../services/femev/paperproof-http-client';
 import { ERROR_REGISTRY, createProblemDetails } from '../../services/errors/error-registry';
 
 export interface PaperproofPanelProps {

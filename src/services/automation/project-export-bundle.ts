@@ -14,7 +14,7 @@
 
 import * as fflate from 'fflate';
 import { computeSha256 } from '../storage/hash-utils';
-import { EXCLUDED_ARCHIVE_PATHS } from './auto-archive';
+import { EXCLUDED_ARCHIVE_PATHS } from '../../../shared/constants/archive-paths';
 
 export interface ProjectBundleInput {
   readonly projectId: string;
@@ -41,14 +41,12 @@ export async function createProjectExportBundle(
   const zipObj: Record<string, Uint8Array> = {};
 
   // 1. Pack VFS files excluding transient paths
-  let fileCount = 0;
   for (const [path, content] of Object.entries(input.vfsFiles)) {
     const isExcluded = EXCLUDED_ARCHIVE_PATHS.some(
       (exc) => path.startsWith(exc) || path.includes(`/${exc}/`)
     );
     if (!isExcluded) {
       zipObj[`vfs/${path.replace(/^\//, '')}`] = fflate.strToU8(content);
-      fileCount++;
     }
   }
 

@@ -10,6 +10,8 @@
  * (exitCode === 0 ∧ contains_proof_obligation ∧ ¬hasSorry ∧ ¬hasError ∧ ¬simulated).
  */
 
+import { TOOLCHAIN_VERSIONS } from '../../../shared/config/toolchain-policy';
+
 export interface PreflightSyntaxInput {
   readonly code: string;
   readonly toolchainHint?: string;
@@ -54,7 +56,7 @@ export function evaluatePreflightSyntax(input: PreflightSyntaxInput): PreflightS
   if (!syntaxValid) rejectedTerms.push('T_syntax');
 
   // Term 4: Toolchain alignment hint
-  const toolchain = input.toolchainHint ?? 'v4.34.0';
+  const toolchain = input.toolchainHint ?? TOOLCHAIN_VERSIONS.preflightDefault;
   const toolchainHint = QUALIFIED_TOOLCHAIN_PREFIXES.some(
     prefix => toolchain === prefix || toolchain.startsWith(prefix) || toolchain.includes(prefix)
   );
@@ -66,6 +68,6 @@ export function evaluatePreflightSyntax(input: PreflightSyntaxInput): PreflightS
     syntaxValid,
     toolchainHint,
     rejectedTerms: Object.freeze(rejectedTerms),
-    reason: rejectedTerms.length === 0 ? undefined : `Preflight rejected by terms: ${rejectedTerms.join(', ')}`,
+    ...(rejectedTerms.length > 0 ? { reason: `Preflight rejected by terms: ${rejectedTerms.join(', ')}` } : {}),
   };
 }

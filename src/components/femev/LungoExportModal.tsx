@@ -14,8 +14,6 @@ import {
   Check,
   Copy,
   Terminal,
-  Layers,
-  Sparkles,
 } from 'lucide-react';
 import {
   lungoBridge,
@@ -24,6 +22,11 @@ import {
   type LungoCodegenFile,
   type LungoCheckedClaim,
 } from '../../../server/src/services/lungo/lungo-bridge';
+import { TOOLCHAIN_VERSIONS } from '../../../shared/config/toolchain-policy';
+import { createLogger } from '../../services/logging/logger';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
+
+const logger = createLogger('lungo-export-modal');
 
 export interface LungoExportModalProps {
   readonly isOpen: boolean;
@@ -58,8 +61,8 @@ export function LungoExportModal({
       setClaims(res.checkedClaims);
       setDigest(res.runtimeDigestSha256);
       setHasCompiled(true);
-    } catch (err) {
-      console.error('[LungoExportModal] Error compiling', err);
+    } catch (err: unknown) {
+      logger.error('Error compiling multi-target bundle', undefined, { error: getErrorMessage(err) });
     } finally {
       setIsExporting(false);
     }
@@ -84,8 +87,8 @@ export function LungoExportModal({
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-    } catch (err) {
-      console.error('[LungoExportModal] Download failed', err);
+    } catch (err: unknown) {
+      logger.error('Bundle download failed', undefined, { error: getErrorMessage(err) });
     } finally {
       setIsExporting(false);
     }
@@ -117,7 +120,7 @@ export function LungoExportModal({
                   CLI v1.86.160
                 </span>
                 <span className="text-[10px] font-mono text-emerald-400 border border-emerald-800/60 bg-emerald-950/40 px-1.5 py-0.2">
-                  Lean v4.34.1
+                  Lean {TOOLCHAIN_VERSIONS.lungo}
                 </span>
               </div>
               <p className="text-[11px] text-slate-400">

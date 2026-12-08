@@ -10,12 +10,16 @@ import {
   AlertTriangle,
   CheckCircle2,
 } from 'lucide-react';
-import type { BlueprintNode, BlueprintEdge } from '../../types/blueprint';
+import type { BlueprintNode, BlueprintEdge } from '../../../shared/types/blueprint';
 import { LeanAtlasViewer } from './LeanAtlasViewer';
 import {
   blueprintStubGenerator,
   type BlueprintStubResult,
 } from '../../services/blueprint/blueprint-stub-generator';
+import { createLogger } from '../../services/logging/logger';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
+
+const logger = createLogger('blueprint-canvas');
 
 export interface BlueprintCanvasProps {
   readonly nodes: readonly BlueprintNode[];
@@ -57,8 +61,8 @@ export function BlueprintCanvas({
         { moduleName: 'Blueprint.Main' }
       );
       setStubResult(result);
-    } catch (err) {
-      console.error('Failed to generate blueprint stubs:', err);
+    } catch (err: unknown) {
+      logger.error('Failed to generate blueprint stubs', undefined, { error: getErrorMessage(err) });
     } finally {
       setIsGenerating(false);
     }
@@ -70,8 +74,8 @@ export function BlueprintCanvas({
       await navigator.clipboard.writeText(stubResult.content);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy to clipboard:', err);
+    } catch (err: unknown) {
+      logger.error('Failed to copy to clipboard', undefined, { error: getErrorMessage(err) });
     }
   };
 

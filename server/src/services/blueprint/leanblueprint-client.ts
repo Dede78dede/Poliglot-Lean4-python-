@@ -6,7 +6,7 @@
  * Exports Phase 7 Blueprint DAG to color-coded interactive HTML dependency graph using \uses macros.
  */
 
-import type { BlueprintNode, BlueprintEdge } from '../../../../src/types/blueprint';
+import type { BlueprintNode, BlueprintEdge } from '../../../../shared/types/blueprint';
 
 export interface LeanBlueprintRenderOptions {
   readonly title?: string;

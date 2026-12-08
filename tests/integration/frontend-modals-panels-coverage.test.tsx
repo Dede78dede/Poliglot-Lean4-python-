@@ -37,7 +37,7 @@ import { setSessionBearerToken } from '../../src/services/auth/api-client';
 import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
 import { pyodideBuildService } from '../../src/services/discovery/pyodide-build-service';
 import { discoveryEngine } from '../../src/services/discovery/DiscoveryEngine';
-import type { BlueprintNode, BlueprintEdge } from '../../src/types/blueprint';
+import type { BlueprintNode, BlueprintEdge } from '../../shared/types/blueprint';
 import type { Project } from '../../src/types/projects';
 
 class FakeResizeObserver {

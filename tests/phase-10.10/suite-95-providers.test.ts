@@ -7,7 +7,7 @@ import { AI_PROVIDERS } from '../../src/services/ai/ai-provider-registry';
 import { DeepSeekProvider } from '../../src/services/ai/providers/deepseek-provider';
 import { KimiProvider } from '../../src/services/ai/providers/kimi-provider';
 import { MiniMaxProvider } from '../../src/services/ai/providers/minimax-provider';
-import { tokenVault } from '../../src/services/storage/token-vault';
+import { tokenVault } from '../../src/services/storage/webcrypto-keystore';
 
 export async function runSuite95(): Promise<void> {
   console.log('\n--- Test Suite 95: Extended Provider Registry & Capability Matrix ---');

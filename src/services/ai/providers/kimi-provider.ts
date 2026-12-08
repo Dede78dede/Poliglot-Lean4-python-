@@ -24,7 +24,7 @@ export class KimiProvider extends BaseFreeLlmProvider {
     defaultModel: 'moonshot-v1-auto',
   };
 
-  public async suggest(request: AiSuggestionRequest, modelOverride?: string): Promise<StorageResult<AiSuggestion[]>> {
+  public async suggest(_request: AiSuggestionRequest, modelOverride?: string): Promise<StorageResult<AiSuggestion[]>> {
     if (!(await this.isAvailable())) {
       return {
         success: false,

@@ -11,15 +11,9 @@
 import React, { useState } from 'react';
 import {
   X,
-  Sparkles,
   FileCode,
   FolderPlus,
   Check,
-  ChevronRight,
-  Code,
-  Layers,
-  GraduationCap,
-  Terminal,
 } from 'lucide-react';
 import { SCAFFOLD_TEMPLATES, type ProjectTemplate } from '../../services/automation/scaffold-templates';
 import { useProjectContext } from '../../context/ProjectContext';
@@ -114,10 +108,11 @@ export function NewProjectModal({
             {filteredTemplates.map((tpl) => {
               const isSelected = selectedTemplate.id === tpl.id;
               return (
-                <div
+                <button
                   key={tpl.id}
+                  type="button"
                   onClick={() => setSelectedTemplate(tpl)}
-                  className={`p-3 rounded-lg border cursor-pointer transition-all ${
+                  className={`w-full text-left p-3 rounded-lg border cursor-pointer transition-all ${
                     isSelected
                       ? 'bg-blue-600/15 border-blue-500/60 shadow-sm'
                       : 'bg-neutral-900/60 border-neutral-800 hover:bg-neutral-900 hover:border-neutral-700'
@@ -142,7 +137,7 @@ export function NewProjectModal({
                       </span>
                     ))}
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -168,10 +163,11 @@ export function NewProjectModal({
 
             <div className="mt-4 pt-4 border-t border-neutral-800 space-y-3 shrink-0">
               <div>
-                <label className="block text-[11px] font-medium text-slate-300 mb-1">
+                <label htmlFor="new-project-name" className="block text-[11px] font-medium text-slate-300 mb-1">
                   Project Name
                 </label>
                 <input
+                  id="new-project-name"
                   type="text"
                   value={projectName}
                   onChange={(e) => setProjectName(e.target.value)}

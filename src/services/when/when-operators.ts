@@ -29,7 +29,7 @@ function handleMatch(left: ContextValue, right: ContextValue): boolean {
   const regexLiteral = String(right ?? '');
   const match = regexLiteral.match(/^\/(.*)\/([a-z]*)$/);
   if (match) {
-    const reg = new RegExp(match[1], match[2] || '');
+    const reg = new RegExp(match[1] ?? '', match[2] ?? '');
     return reg.test(str);
   }
   const reg = new RegExp(regexLiteral);

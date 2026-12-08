@@ -82,14 +82,14 @@ export class BibliographyService {
     let match: RegExpExecArray | null = entryRegex.exec(bibtex);
 
     while (match) {
-      const typeStr = match[1].toLowerCase();
-      const id = match[2].trim();
-      const body = match[3];
+      const typeStr = (match[1] ?? 'misc').toLowerCase();
+      const id = (match[2] ?? '').trim();
+      const body = match[3] ?? '';
 
       const getField = (field: string): string | undefined => {
         const fieldRegex = new RegExp(`${field}\\s*=\\s*[{"]([^}"]+)[}"]`, 'i');
         const m = fieldRegex.exec(body);
-        return m ? m[1].trim() : undefined;
+        return m?.[1] ? m[1].trim() : undefined;
       };
 
       const title = getField('title') ?? 'Untitled';

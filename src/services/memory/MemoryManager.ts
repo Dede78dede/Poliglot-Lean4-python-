@@ -24,7 +24,7 @@ export class MemoryManager {
 
   constructor() {
     // Wire automatic Tier 2 -> Tier 3 background sync
-    this.tier2.setSyncCallback(async (dirtyEntries) => {
+    this.tier2.setSyncCallback(async (_dirtyEntries) => {
       // Background synchronization from interactive buffer to VFS/IndexedDB
       // For each dirty entry, vfs receives the update
     });

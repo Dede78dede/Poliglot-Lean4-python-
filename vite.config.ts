@@ -17,6 +17,7 @@ export default defineConfig(({ command }) => {
       dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
       alias: {
         '@': path.resolve(import.meta.dirname, './src'),
+        '@shared': path.resolve(import.meta.dirname, './shared'),
         'monaco-editor/esm/vs/editor/editor.api.js': path.resolve(
           import.meta.dirname,
           './src/services/collaboration/monaco-api-shim.ts'

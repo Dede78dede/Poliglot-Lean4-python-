@@ -7,7 +7,7 @@
  * Emits LaTeX artifacts to .lake/build/blueprint and synchronizes nodes/edges into Phase 7 Blueprint DAG.
  */
 
-import type { BlueprintNode, BlueprintEdge, DeclarationKind } from '../../../../src/types/blueprint';
+import type { BlueprintNode, BlueprintEdge, DeclarationKind } from '../../../../shared/types/blueprint';
 
 export interface LeanArchitectExtractedItem {
   readonly id: string;

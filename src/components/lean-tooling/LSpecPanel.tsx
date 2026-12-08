@@ -10,7 +10,6 @@ import {
   AlertTriangle,
   Sparkles,
   GitBranch,
-  Clock,
   Layers,
 } from 'lucide-react';
 import {
@@ -18,10 +17,16 @@ import {
   type LSpecResult,
 } from '../../services/lean-tooling/lspec-runner';
 import {
-  lspecCiTemplateGenerator,
+  renderLSpecWorkflowTemplate,
   type LSpecCiTemplateResult,
-} from '../../services/lean-tooling/lspec-ci-template-generator';
-import { featureFlagRegistry } from '../../services/flags/feature-flag-registry';
+} from '../../../shared/lean-tooling/lspec-ci-template';
+import { authorizedFetch } from '../../services/auth/api-client';
+import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
+import { TOOLCHAIN_VERSIONS } from '../../../shared/config/toolchain-policy';
+import { createLogger } from '../../services/logging/logger';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
+
+const logger = createLogger('lspec-panel');
 
 export interface LSpecPanelProps {
   readonly projectPath?: string;
@@ -43,15 +48,13 @@ export function LSpecPanel({
   const [copied, setCopied] = useState(false);
   const [applied, setApplied] = useState(false);
 
-  const isCiEnabled = featureFlagRegistry.isEnabled('ENABLE_LSPEC_CI_TEMPLATE');
-
   const handleRunTests = async () => {
     setIsRunning(true);
     try {
       const res = await runner.runTests(projectPath);
       setTestResult(res);
-    } catch (err) {
-      console.error('Failed to run LSpec tests:', err);
+    } catch (err: unknown) {
+      logger.error('Failed to run LSpec tests', undefined, { error: getErrorMessage(err) });
     } finally {
       setIsRunning(false);
     }
@@ -60,14 +63,38 @@ export function LSpecPanel({
   const handleGenerateCi = async () => {
     setIsGeneratingCi(true);
     try {
-      const res = await lspecCiTemplateGenerator.generateTemplate(projectPath, {
-        projectName,
-        leanVersion: 'v4.35.0',
+      const safeProjectId = projectName.replace(/[^a-zA-Z0-9_-]/g, '_') || 'default';
+      try {
+        const response = await authorizedFetch(API_ENDPOINTS.projects.lspecCiTemplate(safeProjectId), {
+          method: 'POST',
+          body: JSON.stringify({
+            projectName,
+            leanVersion: TOOLCHAIN_VERSIONS.lspecDefault,
+            includeCache: true,
+          }),
+        });
+        if (response.ok) {
+          const data = (await response.json()) as Partial<LSpecCiTemplateResult>;
+          if (typeof data.content === 'string') {
+            setCiResult({
+              fileName: data.fileName ?? '.github/workflows/lspec.yml',
+              content: data.content,
+              warnings: Array.isArray(data.warnings) ? data.warnings : [],
+            });
+            return;
+          }
+        }
+      } catch {
+        // Offline / jsdom fallback uses pure browser-safe workflow renderer below
+      }
+      const res = renderLSpecWorkflowTemplate({
+        leanVersion: TOOLCHAIN_VERSIONS.lspecDefault,
         includeCache: true,
+        warnings: ['LSpec not found in lakefile.toml'],
       });
       setCiResult(res);
-    } catch (err) {
-      console.error('Failed to generate LSpec CI template:', err);
+    } catch (err: unknown) {
+      logger.error('Failed to generate LSpec CI template', undefined, { error: getErrorMessage(err) });
     } finally {
       setIsGeneratingCi(false);
     }
@@ -221,11 +248,11 @@ export function LSpecPanel({
             </div>
 
             {/* Warnings notice if any */}
-            {ciResult.warnings.length > 0 && (
+            {(ciResult.warnings?.length ?? 0) > 0 && (
               <div className="px-4 py-2 bg-amber-500/10 border-b border-amber-500/20 text-xs text-amber-300 flex items-center gap-2">
                 <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                 <span>
-                  Notice: {ciResult.warnings.join(', ')}. Ensure argumentcomputer/LSpec is added to your Lake manifest.
+                  Notice: {(ciResult.warnings ?? []).join(', ')}. Ensure argumentcomputer/LSpec is added to your Lake manifest.
                 </span>
               </div>
             )}

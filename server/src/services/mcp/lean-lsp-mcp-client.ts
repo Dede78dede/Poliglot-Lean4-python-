@@ -9,15 +9,13 @@ import { createMcpTransport, type McpTransport } from './mcp-transports';
 import { mcpExternalSearchRateLimiter } from './mcp-rate-limiter';
 import { validateProofSearchQuery } from '../../../../src/services/proof/proof-search-validator';
 import { hybridAdjudicator } from '../verification/hybrid-adjudicator';
-import type { ProofOutcome } from '../../types/proof-outcome';
+import type { ProofOutcome } from '../../../../shared/types/proof-outcome';
 
 export class LeanLspMcpClient {
-  private readonly config: McpClientConfig;
   private readonly transport: McpTransport;
   private readonly tools = new Map<string, McpToolDeclaration>();
 
   constructor(config: McpClientConfig) {
-    this.config = config;
     this.transport = createMcpTransport(config);
 
     for (const tool of LEAN_LSP_MCP_TOOLS) {

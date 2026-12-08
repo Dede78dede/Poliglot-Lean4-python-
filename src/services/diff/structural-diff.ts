@@ -65,10 +65,6 @@ export class StructuralDiffEngine {
     const decls: LeanDeclarationAst[] = [];
     const lines = source.split('\n');
 
-    // Regex matching Lean 4 theorem/lemma/def/axiom declarations
-    // e.g.: theorem add_comm (a b : Nat) : a + b = b + a := by ring
-    const declHeaderRegex = /^(theorem|lemma|def|axiom)\s+([a-zA-Z0-9_'.]+)([\s\S]*?)(?::\s*([\s\S]*?))?(?::=|\s+by|\s+where|$)/;
-
     let currentDecl: {
       kind: 'theorem' | 'lemma' | 'def' | 'axiom';
       name: string;
@@ -77,10 +73,10 @@ export class StructuralDiffEngine {
     } | null = null;
 
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
+      const line = lines[i] ?? '';
       const match = line.match(/^(theorem|lemma|def|axiom)\s+([a-zA-Z0-9_'.]+)/);
 
-      if (match) {
+      if (match && match[1] && match[2]) {
         if (currentDecl) {
           decls.push(this.finalizeDeclaration(currentDecl, i - 1));
         }
@@ -202,8 +198,6 @@ export class StructuralDiffEngine {
       }
 
       // Check binders
-      const beforeBinders = before.binders.join(' ');
-      const afterBinders = after.binders.join(' ');
       if (before.binders.length < after.binders.length) {
         items.push({
           declarationName: name,

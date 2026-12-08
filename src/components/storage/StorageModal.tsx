@@ -9,9 +9,7 @@ import {
   Check,
   AlertCircle,
   Copy,
-  ExternalLink,
   RefreshCw,
-  Upload,
   ArrowUpRight,
   Shield,
   Key,
@@ -28,7 +26,6 @@ export function StorageModal(): React.JSX.Element | null {
     syncStatus,
     isSyncing,
     syncMessage,
-    fileDiffs,
     lastSyncedAt,
     isModalOpen,
     closeStorageModal,
@@ -544,8 +541,9 @@ export function StorageModal(): React.JSX.Element | null {
                   {/* Repository and branch selectors */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <label className="text-xs font-medium text-neutral-400">Target Repository</label>
+                      <label htmlFor="storage-repo-select" className="text-xs font-medium text-neutral-400">Target Repository</label>
                       <select
+                        id="storage-repo-select"
                         value={selectedRepoFullName}
                         onChange={(e) => handleSelectRepo(e.target.value)}
                         className="w-full px-3 py-2 rounded-lg bg-neutral-950 border border-neutral-700 text-white text-xs"
@@ -560,8 +558,9 @@ export function StorageModal(): React.JSX.Element | null {
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-xs font-medium text-neutral-400">Branch</label>
+                      <label htmlFor="storage-branch-input" className="text-xs font-medium text-neutral-400">Branch</label>
                       <input
+                        id="storage-branch-input"
                         type="text"
                         value={branchInput}
                         onChange={(e) => {
@@ -578,8 +577,9 @@ export function StorageModal(): React.JSX.Element | null {
 
                   {/* Commit message */}
                   <div className="space-y-1">
-                    <label className="text-xs font-medium text-neutral-400">Commit Message</label>
+                    <label htmlFor="storage-commit-message" className="text-xs font-medium text-neutral-400">Commit Message</label>
                     <input
+                      id="storage-commit-message"
                       type="text"
                       value={commitMessage}
                       onChange={(e) => setCommitMessage(e.target.value)}

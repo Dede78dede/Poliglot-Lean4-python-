@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {
   validateZipEntries,
   type ZipValidationEntry,
-} from '../../src/services/zip-validator';
+} from '../../shared/archive/zip-validator';
 import { ZIP_LIMITS } from '../../src/registries/constants';
 
 export async function runSuite79(): Promise<void> {

@@ -49,15 +49,15 @@ import {
   AiProviderRegistry,
   resolveDefaultProvider,
 } from '../../server/src/services/ai/ai-provider';
-import { tokenVault } from '../../src/services/auth/token-vault';
-import type { AuthenticatedRequest } from '../../src/middleware/auth';
+import { tokenVault } from '../../server/src/services/auth/token-vault';
+import type { AuthenticatedRequest } from '../../server/src/middleware/auth';
 import { APP_ROLES, type AppRole } from '../../src/services/auth/roles';
 import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
-import { lspecCiTemplateGenerator } from '../../src/services/lean-tooling/lspec-ci-template-generator';
+import { lspecCiTemplateGenerator } from '../../server/src/services/lean-tooling/lspec-ci-template-generator';
 import { BridgeError } from '../../src/services/errors/bridge-error';
-import { workspaceArchiveService } from '../../src/services/workspace/workspace-archive-service';
+import { workspaceArchiveService } from '../../server/src/services/workspace/workspace-archive-service';
 import { defaultLeanBeamClient } from '../../src/services/mcp/lean-beam-client';
-import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-client';
+import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-mcp-client';
 import { ENGINE_MODES } from '../../src/types/verification-ui';
 import type { EngineEvidence, VerificationRequestV1 } from '../../server/src/types/verification-contracts';
 

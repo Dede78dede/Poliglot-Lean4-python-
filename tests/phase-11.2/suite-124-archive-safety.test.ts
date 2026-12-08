@@ -11,8 +11,8 @@ import {
   exportWorkspace,
   inspectArchive,
   restoreWorkspace,
-} from '../../src/services/workspace/workspace-archive-service';
-import { MAX_WORKSPACE_ARCHIVE_SIZE_BYTES } from '../../src/services/workspace/workspace-archive-format';
+} from '../../server/src/services/workspace/workspace-archive-service';
+import { MAX_WORKSPACE_ARCHIVE_SIZE_BYTES } from '../../shared/types/workspace-archive-format';
 
 export async function runSuite124(): Promise<void> {
   console.log('\n--- Test Suite 124: Workspace Archive Safety & Determinism ---');

@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ExecutionResult } from '../types/execution';
 import { ExecutionError } from '../types/execution';
+import { createLogger } from '../services/logging/logger';
+import { getErrorMessage } from '../../shared/errors/error-utils';
+
+const logger = createLogger('use-pyodide');
 
 export type PyodideReadyStatus = 'loading' | 'ready' | 'error';
 
@@ -19,22 +23,43 @@ interface PendingExecution {
   timeoutId: ReturnType<typeof setTimeout>;
 }
 
-export function usePyodide(): UsePyodideReturn {
-  const [status, setStatus] = useState<PyodideReadyStatus>('loading');
-  const [error, setError] = useState<string | null>(null);
+interface PyodideSnapshot {
+  readonly status: PyodideReadyStatus;
+  readonly error: string | null;
+}
 
-  const workerRef = useRef<Worker | null>(null);
-  const pendingRef = useRef<PendingExecution | null>(null);
+class PyodideWorkerController {
+  private snapshot: PyodideSnapshot = { status: 'loading', error: null };
+  private readonly listeners = new Set<() => void>();
+  private worker: Worker | null = null;
+  private pending: PendingExecution | null = null;
 
-  const initWorker = useCallback(() => {
-    // Terminate existing worker if any
-    if (workerRef.current) {
-      workerRef.current.terminate();
-      workerRef.current = null;
+  public subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  public getSnapshot = (): PyodideSnapshot => this.snapshot;
+
+  private updateSnapshot(next: PyodideSnapshot): void {
+    if (this.snapshot.status === next.status && this.snapshot.error === next.error) {
+      return;
+    }
+    this.snapshot = next;
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+
+  public initWorker = (): void => {
+    if (this.worker) {
+      this.worker.terminate();
+      this.worker = null;
     }
 
-    setStatus('loading');
-    setError(null);
+    this.updateSnapshot({ status: 'loading', error: null });
 
     let worker: Worker;
     try {
@@ -43,9 +68,11 @@ export function usePyodide(): UsePyodideReturn {
         { type: 'module' },
       );
     } catch (err: unknown) {
-      console.warn('[usePyodide] Failed to start Web Worker:', err);
-      setStatus('error');
-      setError('Web Workers or Module Workers are not permitted in this browser context.');
+      logger.warn('Failed to start Web Worker', undefined, { error: getErrorMessage(err) });
+      this.updateSnapshot({
+        status: 'error',
+        error: 'Web Workers or Module Workers are not permitted in this browser context.',
+      });
       return;
     }
 
@@ -55,117 +82,113 @@ export function usePyodide(): UsePyodideReturn {
 
       switch (data.type) {
         case 'PYODIDE_READY':
-          setStatus('ready');
-          setError(null);
+          this.updateSnapshot({ status: 'ready', error: null });
           break;
         case 'PYODIDE_ERROR':
-          setStatus('error');
-          setError(String(data.payload));
-          if (pendingRef.current) {
-            clearTimeout(pendingRef.current.timeoutId);
-            pendingRef.current.reject(
+          this.updateSnapshot({ status: 'error', error: String(data.payload) });
+          if (this.pending) {
+            clearTimeout(this.pending.timeoutId);
+            this.pending.reject(
               new ExecutionError('PYODIDE_LOAD_FAILED', String(data.payload)),
             );
-            pendingRef.current = null;
+            this.pending = null;
           }
           break;
         case 'EXECUTION_RESULT':
-          if (pendingRef.current) {
-            clearTimeout(pendingRef.current.timeoutId);
-            pendingRef.current.resolve(data.payload as ExecutionResult);
-            pendingRef.current = null;
+          if (this.pending) {
+            clearTimeout(this.pending.timeoutId);
+            this.pending.resolve(data.payload as ExecutionResult);
+            this.pending = null;
           }
           break;
         case 'EXECUTION_ERROR':
-          if (pendingRef.current) {
-            clearTimeout(pendingRef.current.timeoutId);
-            pendingRef.current.reject(
+          if (this.pending) {
+            clearTimeout(this.pending.timeoutId);
+            this.pending.reject(
               new ExecutionError('PYODIDE_EXECUTION_FAILED', String(data.payload)),
             );
-            pendingRef.current = null;
+            this.pending = null;
           }
           break;
       }
     };
 
     worker.onerror = (evt) => {
-      setStatus('error');
-      setError(evt.message || 'Worker thread execution error');
-      if (pendingRef.current) {
-        clearTimeout(pendingRef.current.timeoutId);
-        pendingRef.current.reject(
+      this.updateSnapshot({
+        status: 'error',
+        error: evt.message || 'Worker thread execution error',
+      });
+      if (this.pending) {
+        clearTimeout(this.pending.timeoutId);
+        this.pending.reject(
           new ExecutionError('PYODIDE_EXECUTION_FAILED', evt.message || 'Worker encountered fatal error'),
         );
-        pendingRef.current = null;
+        this.pending = null;
       }
     };
 
-    workerRef.current = worker;
-    return worker;
-  }, []);
+    this.worker = worker;
+  };
 
-  useEffect(() => {
-    initWorker();
+  public dispose = (): void => {
+    if (this.pending) {
+      clearTimeout(this.pending.timeoutId);
+      this.pending = null;
+    }
+    if (this.worker) {
+      this.worker.terminate();
+      this.worker = null;
+    }
+  };
 
-    return () => {
-      if (pendingRef.current) {
-        clearTimeout(pendingRef.current.timeoutId);
-        pendingRef.current = null;
+  public execute = (code: string, timeoutMs: number): Promise<ExecutionResult> => {
+    return new Promise<ExecutionResult>((resolve, reject) => {
+      const worker = this.worker;
+      if (!worker) {
+        reject(new ExecutionError('PYODIDE_LOAD_FAILED', 'Pyodide worker is not initialized.'));
+        return;
       }
-      if (workerRef.current) {
-        workerRef.current.terminate();
-        workerRef.current = null;
-      }
-    };
-  }, [initWorker]);
 
-  const execute = useCallback(
-    (code: string, timeoutMs: number): Promise<ExecutionResult> => {
-      return new Promise<ExecutionResult>((resolve, reject) => {
-        const worker = workerRef.current;
-        if (!worker) {
-          reject(new ExecutionError('PYODIDE_LOAD_FAILED', 'Pyodide worker is not initialized.'));
-          return;
+      // Enforce hard timeout by terminating and recreating the worker
+      const timeoutId = setTimeout(() => {
+        logger.warn(
+          `Execution timeout (${timeoutMs}ms) reached. Terminating Web Worker.`,
+          undefined,
+          {
+            timeoutMs,
+            decision:
+              'Worker termination avoids setInterruptBuffer so iframes without COOP/COEP stay unblocked.',
+          },
+        );
+
+        worker.terminate();
+
+        if (this.pending) {
+          this.pending.reject(
+            new ExecutionError(
+              'PYODIDE_TIMEOUT',
+              `Python execution timed out after ${timeoutMs}ms. Worker was terminated to protect browser thread.`,
+            ),
+          );
+          this.pending = null;
         }
 
-        // Enforce hard timeout by terminating and recreating the worker
-        const timeoutId = setTimeout(() => {
-          console.warn(
-            `[usePyodide] Execution timeout (${timeoutMs}ms) reached. Terminating Web Worker. ` +
-              `Architectural Decision: Worker termination is utilized over setInterruptBuffer ` +
-              `to guarantee unblocking in browser iframes without COOP/COEP isolation headers.`,
-          );
+        // Spawn a fresh replacement worker
+        this.initWorker();
+      }, timeoutMs);
 
-          worker.terminate();
+      this.pending = { resolve, reject, timeoutId };
 
-          if (pendingRef.current) {
-            pendingRef.current.reject(
-              new ExecutionError(
-                'PYODIDE_TIMEOUT',
-                `Python execution timed out after ${timeoutMs}ms. Worker was terminated to protect browser thread.`,
-              ),
-            );
-            pendingRef.current = null;
-          }
-
-          // Spawn a fresh replacement worker
-          initWorker();
-        }, timeoutMs);
-
-        pendingRef.current = { resolve, reject, timeoutId };
-
-        worker.postMessage({
-          type: 'EXECUTE',
-          payload: { code, timeoutMs },
-        });
+      worker.postMessage({
+        type: 'EXECUTE',
+        payload: { code, timeoutMs },
       });
-    },
-    [initWorker],
-  );
+    });
+  };
 
-  const mountZip = useCallback((buffer: ArrayBuffer): Promise<void> => {
+  public mountZip = (buffer: ArrayBuffer): Promise<void> => {
     return new Promise<void>((resolve, reject) => {
-      const worker = workerRef.current;
+      const worker = this.worker;
       if (!worker) {
         reject(new Error('Pyodide worker is not initialized.'));
         return;
@@ -184,37 +207,69 @@ export function usePyodide(): UsePyodideReturn {
       worker.addEventListener('message', handler);
       worker.postMessage({ type: 'MOUNT_ZIP', payload: { buffer } }, [buffer]);
     });
-  }, []);
+  };
 
-  const syncFiles = useCallback(
-    (files: readonly { path: string; content: string }[]): Promise<void> => {
-      return new Promise<void>((resolve, reject) => {
-        const worker = workerRef.current;
-        if (!worker) {
-          reject(new Error('Pyodide worker is not initialized.'));
-          return;
+  public syncFiles = (files: readonly { path: string; content: string }[]): Promise<void> => {
+    return new Promise<void>((resolve, reject) => {
+      const worker = this.worker;
+      if (!worker) {
+        reject(new Error('Pyodide worker is not initialized.'));
+        return;
+      }
+
+      const handler = (event: MessageEvent) => {
+        if (event.data?.type === 'FILES_WRITTEN_SUCCESS') {
+          worker.removeEventListener('message', handler);
+          resolve();
+        } else if (event.data?.type === 'FILES_WRITTEN_ERROR') {
+          worker.removeEventListener('message', handler);
+          reject(new Error(String(event.data.payload)));
         }
+      };
 
-        const handler = (event: MessageEvent) => {
-          if (event.data?.type === 'FILES_WRITTEN_SUCCESS') {
-            worker.removeEventListener('message', handler);
-            resolve();
-          } else if (event.data?.type === 'FILES_WRITTEN_ERROR') {
-            worker.removeEventListener('message', handler);
-            reject(new Error(String(event.data.payload)));
-          }
-        };
+      worker.addEventListener('message', handler);
+      worker.postMessage({ type: 'WRITE_FILES', payload: { files } });
+    });
+  };
+}
 
-        worker.addEventListener('message', handler);
-        worker.postMessage({ type: 'WRITE_FILES', payload: { files } });
-      });
-    },
-    [],
+export function usePyodide(): UsePyodideReturn {
+  const [controller] = useState(() => new PyodideWorkerController());
+  const snapshot = useSyncExternalStore(
+    controller.subscribe,
+    controller.getSnapshot,
+    controller.getSnapshot,
   );
 
-  const resetWorker = useCallback(() => {
-    initWorker();
-  }, [initWorker]);
+  useEffect(() => {
+    controller.initWorker();
+    return () => {
+      controller.dispose();
+    };
+  }, [controller]);
 
-  return { status, error, execute, mountZip, syncFiles, resetWorker };
+  const execute = useCallback(
+    (code: string, timeoutMs: number) => controller.execute(code, timeoutMs),
+    [controller],
+  );
+  const mountZip = useCallback(
+    (buffer: ArrayBuffer) => controller.mountZip(buffer),
+    [controller],
+  );
+  const syncFiles = useCallback(
+    (files: readonly { path: string; content: string }[]) => controller.syncFiles(files),
+    [controller],
+  );
+  const resetWorker = useCallback(() => {
+    controller.initWorker();
+  }, [controller]);
+
+  return {
+    status: snapshot.status,
+    error: snapshot.error,
+    execute,
+    mountZip,
+    syncFiles,
+    resetWorker,
+  };
 }

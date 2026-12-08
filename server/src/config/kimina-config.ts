@@ -69,12 +69,14 @@ export function resolveKiminaConfig(env: Record<string, string | undefined> = pr
     throw new Error(`KIMINA_MODE="real" requires KIMINA_BASE_URL (or KIMINA_URL) to be set.`);
   }
 
+  const authPart = authToken !== undefined ? { authToken } : {};
+
   switch (rawMode) {
     case 'real':
-      return { mode: 'real', baseUrl: baseUrl!, timeoutMs, authToken };
+      return { mode: 'real', baseUrl: baseUrl!, timeoutMs, ...authPart };
     case 'simulator':
-      return { mode: 'simulator', timeoutMs, authToken };
+      return { mode: 'simulator', timeoutMs, ...authPart };
     case 'auto':
-      return { mode: 'auto', baseUrl: baseUrl ?? 'http://localhost:8000', timeoutMs, authToken };
+      return { mode: 'auto', baseUrl: baseUrl ?? 'http://localhost:8000', timeoutMs, ...authPart };
   }
 }

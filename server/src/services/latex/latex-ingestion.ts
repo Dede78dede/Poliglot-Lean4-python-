@@ -191,7 +191,7 @@ export class LatexIngestionService {
    * Translates LaTeX mathematical formulas into SymPy-compatible symbolic expressions (latex2sympy2).
    */
   public translateLatexToSympy(latex: string): SymPyTranslationResult {
-    let expr = latex.trim();
+    const expr = latex.trim();
 
     // Check for equation
     let isEquation = false;
@@ -206,7 +206,7 @@ export class LatexIngestionService {
     }
 
     // Clean common LaTeX syntax
-    let sympyExpr = expr
+    const sympyExpr = expr
       .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1)/($2)')
       .replace(/\\sqrt\{([^}]+)\}/g, 'sqrt($1)')
       .replace(/\\cdot/g, '*')
@@ -259,10 +259,10 @@ export class LatexIngestionService {
   public parseNablaOperator(latex: string, coords: readonly string[] = ['x', 'y', 'z']): NablaOperatorResult {
     const raw = latex.trim();
 
-    let operatorType: NablaOperatorResult['operatorType'] = 'gradient';
-    let targetFunction = 'f';
-    let symbolicForm = '';
-    let pythonExecutable = '';
+    let operatorType: NablaOperatorResult['operatorType'];
+    let targetFunction: string;
+    let symbolicForm: string;
+    let pythonExecutable: string;
 
     if (raw.includes('\\nabla \\cdot') || raw.includes('\\nabla\\cdot') || raw.includes('\\text{div}')) {
       operatorType = 'divergence';

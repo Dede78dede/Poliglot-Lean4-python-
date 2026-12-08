@@ -21,6 +21,9 @@ import {
   fetchPyodideAssetWithFallback,
   PYODIDE_VERSION,
 } from './pyodide-opfs-cache';
+import { createLogger } from '../services/logging/logger';
+
+const logger = createLogger('pyodide-worker');
 
 let isInitializing = false;
 
@@ -39,9 +42,11 @@ async function loadPyodideRuntime(): Promise<void> {
       PYODIDE_VERSION,
     );
 
-    console.log(
-      `[Pyodide Worker] WASM binary loaded from ${assetResult.source} in ${assetResult.durationMs}ms (Version ${PYODIDE_VERSION})`,
-    );
+    logger.info('Pyodide WASM binary loaded', undefined, {
+      source: assetResult.source,
+      durationMs: assetResult.durationMs,
+      version: PYODIDE_VERSION,
+    });
 
     // 2. Dynamic import Pyodide module
     const cdnUrl = `${cdnBase}pyodide.mjs`;

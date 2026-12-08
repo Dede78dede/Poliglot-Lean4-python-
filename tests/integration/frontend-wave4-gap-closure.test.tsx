@@ -19,7 +19,7 @@ import { chatStore } from '../../src/services/chat/chat-store';
 import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
 import { evidenceTimelineService } from '../../src/services/femev/evidence-timeline';
 import { localFsProvider } from '../../src/services/storage/local-fs-provider';
-import { tokenVault } from '../../src/services/storage/token-vault';
+import { tokenVault } from '../../src/services/storage/webcrypto-keystore';
 import type { Project } from '../../src/types/projects';
 
 vi.mock('@monaco-editor/react', () => ({

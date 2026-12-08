@@ -41,9 +41,9 @@ import {
   exportWorkspace,
   inspectArchive,
   restoreWorkspace,
-} from '../../src/services/workspace/workspace-archive-service';
+} from '../../server/src/services/workspace/workspace-archive-service';
 import { BackendOtelEngine } from '../../src/services/telemetry/otel-backend';
-import { HocuspocusServer } from '../../src/services/collaboration/hocuspocus-server';
+import { HocuspocusServer } from '../../server/src/services/collaboration/hocuspocus-server';
 import { MiniMaxProvider } from '../../src/services/ai/providers/minimax-provider';
 import { GracefulShutdownManager } from '../../src/services/lifecycle/graceful-shutdown';
 import { CommandRegistry } from '../../src/services/navigation/command-registry';
@@ -52,7 +52,7 @@ import { dispatchOperator } from '../../src/services/when/when-operators';
 import { EditorTabsStore } from '../../src/services/shell/editor-tabs-store';
 import { Tier2InteractiveBuffer } from '../../src/services/memory/tier2-interactive-buffer';
 import { McpClientRegistry } from '../../src/services/mcp/mcp-client-registry';
-import { securityEvents } from '../../src/services/auth/security-events';
+import { securityEvents } from '../../server/src/services/auth/auth-security-events';
 import { BlueprintWorkspaceClient } from '../../src/services/collaboration/blueprint-workspace-client';
 import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
 import { lp2Adapter } from '../../src/services/translation/lp2-adapter';

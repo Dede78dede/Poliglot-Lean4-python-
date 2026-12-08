@@ -1,20 +1,17 @@
+import {
+  AVAILABLE_LEAN_TOOLCHAINS,
+  DEFAULT_LEAN_TOOLCHAIN,
+  type AvailableLeanToolchain,
+} from '../../../shared/config/toolchain-policy';
+
 export const LEAN_RUNNER_MODES = ['real', 'auto', 'simulator'] as const;
 export type LeanRunnerMode = (typeof LEAN_RUNNER_MODES)[number];
 
-export const AVAILABLE_LEAN_TOOLCHAINS = Object.freeze([
-  'v4.28.0',
-  'v4.31.0',
-  'v4.31.0-rc2',
-  'v4.32.2',
-  'v4.33.1',
-  'v4.34.1',
-  'v4.35.0-rc4',
-  'v4.35.0',
-] as const);
-
-export type AvailableLeanToolchain = (typeof AVAILABLE_LEAN_TOOLCHAINS)[number];
-
-export const DEFAULT_LEAN_TOOLCHAIN: AvailableLeanToolchain = 'v4.35.0-rc4';
+export {
+  AVAILABLE_LEAN_TOOLCHAINS,
+  DEFAULT_LEAN_TOOLCHAIN,
+  type AvailableLeanToolchain,
+};
 
 export interface LeanRunnerConfig {
   readonly mode: LeanRunnerMode;
@@ -60,6 +57,6 @@ export function resolveLeanRunnerConfig(
     mode: rawMode,
     runnerUrl,
     timeoutMs,
-    authToken,
+    ...(authToken !== undefined ? { authToken } : {}),
   };
 }

@@ -11,11 +11,9 @@ import { ExternalStoreBase } from '../stores/external-store-base';
 import {
   type EpistemicStatus,
   type EpistemicTransition,
-  canTransition,
   validateTransition,
 } from '../../types/epistemic-status';
 import { BridgeError } from '../errors/bridge-error';
-import { femevEngine } from './femev-engine';
 
 export interface EpistemicDeclaration {
   readonly id: string;

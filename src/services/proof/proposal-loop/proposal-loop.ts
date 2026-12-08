@@ -11,7 +11,7 @@
  * - Targeted repair (K=1) fixes the individual rejected step instead of blind resampling.
  */
 
-import { createHash } from 'node:crypto';
+import { sha256SyncHex } from '../../../../shared/utils/sha256-sync';
 import { retrievalMemory } from './retrieval-memory';
 import { proofReuseService } from '../reuse/proof-reuse-service';
 
@@ -117,15 +117,12 @@ export class DefaultProposalLoop {
         minSimilarity: config.minSimilarityForReuse,
       });
 
-      if (reuseHits.length > 0 && reuseHits[0].similarity >= config.minSimilarityForReuse) {
-        const candidate = reuseHits[0];
+      const candidate = reuseHits[0];
+      if (candidate && candidate.similarity >= config.minSimilarityForReuse) {
         // Fast check if reused candidate is valid on this goal
         if (!candidate.proof.includes('sorry') && !candidate.proof.includes('native_decide')) {
-          proved = true;
           finalProof = candidate.proof;
-          certificateSha256 = createHash('sha256')
-            .update(`${declarationId}:${candidate.proof}:${Date.now()}`)
-            .digest('hex');
+          certificateSha256 = sha256SyncHex(`${declarationId}:${candidate.proof}:${Date.now()}`);
 
           nodes.push({
             node: 'reviewer',
@@ -258,9 +255,7 @@ export class DefaultProposalLoop {
         // Preflight syntactic review passed; formal certification still requires dual-engine kernel consensus
         proved = true;
         finalProof = generatedProof;
-        certificateSha256 = createHash('sha256')
-          .update(`${declarationId}:${generatedProof}:${Date.now()}`)
-          .digest('hex');
+        certificateSha256 = sha256SyncHex(`${declarationId}:${generatedProof}:${Date.now()}`);
 
         nodes.push({
           node: 'reviewer',

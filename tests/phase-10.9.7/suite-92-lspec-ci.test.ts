@@ -8,7 +8,7 @@ import * as path from 'node:path';
 import {
   lspecCiTemplateGenerator,
   validateYamlSyntax,
-} from '../../src/services/lean-tooling/lspec-ci-template-generator';
+} from '../../server/src/services/lean-tooling/lspec-ci-template-generator';
 import { BridgeError } from '../../src/services/errors/bridge-error';
 
 export async function runSuite92(): Promise<void> {

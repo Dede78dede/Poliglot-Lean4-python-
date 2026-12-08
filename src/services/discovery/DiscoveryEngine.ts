@@ -6,6 +6,7 @@ import type {
 } from '../../types/discovery';
 import { evaluateLeanCompatibility, STUDIO_LEAN_DEFAULT_VERSION } from './LeanDependencyResolver';
 import { evaluatePythonCompatibility } from './PythonDependencyResolver';
+import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
 
 /**
  * Curated Library of Seminal Open Source Projects for Lean 4 & Python
@@ -467,10 +468,11 @@ export class DiscoveryEngine {
     pkg: PackageMetadata,
     currentLeanVersion: string = STUDIO_LEAN_DEFAULT_VERSION,
   ): ToolchainCompatibilityReport {
+    const safeFiles = Array.isArray(pkg.files) ? pkg.files : [];
     if (pkg.ecosystem === 'lean4') {
-      return evaluateLeanCompatibility(pkg.files, currentLeanVersion);
+      return evaluateLeanCompatibility(safeFiles, currentLeanVersion);
     }
-    return evaluatePythonCompatibility(pkg.files);
+    return evaluatePythonCompatibility(safeFiles);
   }
 
   /**
@@ -490,16 +492,45 @@ export class DiscoveryEngine {
 
     // 1. Try server live discovery proxy
     try {
-      const url = `/api/v1/discovery/search?q=${encodeURIComponent(normalizedQuery)}&ecosystem=${ecosystem}`;
+      const url = API_ENDPOINTS.discovery.search(normalizedQuery, ecosystem);
       const res = await fetch(url);
       if (res.ok) {
-        const data = (await res.json()) as DiscoverySearchResult;
-        if (data.packages && data.packages.length > 0) {
+        const raw = (await res.json()) as {
+          packages?: readonly Partial<PackageMetadata & { summary?: string }>[];
+          total?: number;
+          source?: DiscoverySearchResult['source'];
+          warning?: DiscoverySearchResult['warning'];
+          resetAt?: string;
+        };
+        if (Array.isArray(raw.packages) && raw.packages.length > 0) {
+          const normalizedPackages: PackageMetadata[] = raw.packages.map((p, index) => ({
+            id: p.id ?? `${p.ecosystem ?? 'python'}-${p.name ?? 'pkg'}-${index}`,
+            name: p.name ?? 'unknown-package',
+            description: p.description ?? p.summary ?? 'External package metadata',
+            author: p.author ?? 'community',
+            repositoryUrl: p.repositoryUrl ?? '#',
+            homepageUrl: p.homepageUrl,
+            stars: typeof p.stars === 'number' ? p.stars : 0,
+            license: p.license ?? 'MIT',
+            ecosystem: p.ecosystem === 'lean4' ? 'lean4' : 'python',
+            version: p.version ?? '0.0.0',
+            tags: Array.isArray(p.tags) ? p.tags : [],
+            category: p.category ?? 'algorithms',
+            toolchain: p.toolchain ?? {},
+            files: Array.isArray(p.files) ? p.files : [],
+          }));
+          const normalized: DiscoverySearchResult = {
+            packages: normalizedPackages,
+            total: typeof raw.total === 'number' ? raw.total : normalizedPackages.length,
+            source: raw.source ?? 'pypi',
+            warning: raw.warning,
+            resetAt: raw.resetAt,
+          };
           this.searchCache.set(cacheKey, {
-            result: data,
+            result: normalized,
             expiresAt: Date.now() + this.cacheTtlMs,
           });
-          return data;
+          return normalized;
         }
       }
     } catch {
@@ -507,7 +538,7 @@ export class DiscoveryEngine {
     }
 
     // 2. Filter from curated package library
-    let filtered = CURATED_PACKAGES.filter((pkg) => {
+    const filtered = CURATED_PACKAGES.filter((pkg) => {
       if (ecosystem !== 'all' && pkg.ecosystem !== ecosystem) {
         return false;
       }

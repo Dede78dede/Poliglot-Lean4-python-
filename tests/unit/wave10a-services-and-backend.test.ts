@@ -34,19 +34,19 @@ import {
   getToolchainBinding,
   isToolchainSupported,
   listSupportedToolchains,
-} from '../../src/services/toolchains/toolchain-policy';
+} from '../../shared/config/toolchain-policy';
 import {
   WorkspaceArchiveService,
   exportWorkspace as exportWorkspaceFn,
   inspectArchive as inspectArchiveFn,
   restoreWorkspace as restoreWorkspaceFn,
-} from '../../src/services/workspace/workspace-archive-service';
+} from '../../server/src/services/workspace/workspace-archive-service';
 import {
   DefaultLeanBeamClient,
   defaultLeanBeamClient,
   toLeanBeamProofOutcome,
 } from '../../src/services/mcp/lean-beam-client';
-import { HocuspocusServer } from '../../src/services/collaboration/hocuspocus-server';
+import { HocuspocusServer } from '../../server/src/services/collaboration/hocuspocus-server';
 import { TreeThinkProvider } from '../../src/services/proof/treethink/treethink-provider';
 import { ChatStore } from '../../src/services/chat/chat-store';
 import { LocalFileSystemProvider } from '../../src/services/storage/local-fs-provider';
@@ -368,7 +368,7 @@ describe('Wave 10A — Backend Routes, Config & Services Branch Coverage', () =>
         expect((await fetch(`${base}/speculative`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tactics: ['rfl'] }) })).status).toBe(200);
 
         // Paperproof
-        const { defaultPaperproofClient } = await import('../../src/services/mcp/paperproof-client');
+        const { defaultPaperproofClient } = await import('../../src/services/mcp/paperproof-mcp-client');
         vi.spyOn(defaultPaperproofClient, 'callTool').mockResolvedValueOnce({
           success: true,
           toolName: 'lean_proof_steps',

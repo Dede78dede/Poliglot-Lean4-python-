@@ -124,7 +124,7 @@ export class ClawContainerSandbox {
   public async execute(
     command: string,
     args: readonly string[] = [],
-    env: Record<string, string> = {},
+    _env: Record<string, string> = {},
   ): Promise<SandboxExecutionResult> {
     const startTime = Date.now();
     const id = `audit_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;

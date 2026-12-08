@@ -126,7 +126,6 @@ export class KiminaSimulator {
     try {
       if (/^[\d\s+\-*/()]+$/.test(expr)) {
         // Safe evaluation of simple integer arithmetic
-        // eslint-disable-next-line no-eval
         const result = Function(`"use strict"; return (${expr})`)();
         return String(result);
       }

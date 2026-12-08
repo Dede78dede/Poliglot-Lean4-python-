@@ -103,7 +103,7 @@ import { pyodideBuildService } from '../../src/services/discovery/pyodide-build-
 import { discoveryEngine } from '../../src/services/discovery/DiscoveryEngine';
 import { localFsProvider } from '../../src/services/storage/local-fs-provider';
 import { githubProvider } from '../../src/services/storage/github-provider';
-import { tokenVault } from '../../src/services/storage/token-vault';
+import { tokenVault } from '../../src/services/storage/webcrypto-keystore';
 import { projectRepository } from '../../src/services/project-repository';
 import { MonacoYjsAdapter } from '../../src/services/collaboration/monaco-yjs-adapter';
 import { contextKeyService } from '../../src/services/navigation/context-key-service';

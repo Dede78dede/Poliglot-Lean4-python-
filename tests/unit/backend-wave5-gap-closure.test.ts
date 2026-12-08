@@ -30,14 +30,14 @@ import { createFilesRouter } from '../../server/src/routes/files';
 import { createWorkspaceArchiveRouter } from '../../server/src/routes/workspace';
 import { createProjectsRouter } from '../../server/src/routes/projects';
 import { createPublicAuthRouter, createProtectedAuthRouter } from '../../server/src/routes/auth';
-import { authMiddleware } from '../../src/middleware/auth';
+import { authMiddleware } from '../../server/src/middleware/auth';
 import { ProofCoordinator } from '../../server/src/services/proof/proof-coordinator';
 import { AxleAdvancedService } from '../../server/src/services/proof/axle-advanced';
 import { BlueprintSyncService } from '../../server/src/services/proof/blueprint-sync';
 import { WorkspaceStore } from '../../server/src/services/collaboration/workspace-store';
 import { defaultLeanBeamClient } from '../../src/services/mcp/lean-beam-client';
 import { BridgeError } from '../../src/services/errors/bridge-error';
-import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-client';
+import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-mcp-client';
 import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
 import {
   CANONICAL_VERIFICATION_PROTOCOL,

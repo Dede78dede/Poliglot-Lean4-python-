@@ -43,14 +43,15 @@ import { ProofCoordinator } from './services/proof/proof-coordinator';
 import { AxleAdvancedService } from './services/proof/axle-advanced';
 import { BlueprintSyncService } from './services/proof/blueprint-sync';
 import { WorkspaceStore } from './services/collaboration/workspace-store';
-import { authMiddleware, requireRole } from '../../src/middleware/auth';
-import { standardRateLimiter, mcpRateLimiter } from '../../src/middleware/rate-limit';
+import { authMiddleware, requireRole } from './middleware/auth';
+import { standardRateLimiter, mcpRateLimiter } from './middleware/rate-limit';
 import { APP_ROLES, type AppRole } from '../../src/services/auth/roles';
-import { tokenVault } from '../../src/services/auth/token-vault';
+import { tokenVault } from './services/auth/token-vault';
 import { automationMetrics } from '../../src/services/proof/metrics/automation-metrics';
 import { backendOtelEngine } from '../../src/services/telemetry/otel-backend';
 import { runWithTraceContext } from '../../src/services/logging/logger';
 import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { centralErrorHandler } from './middleware/error-handler';
 
 export interface CreateAppOptions {
   readonly kiminaProxy?: KiminaClientProxy;
@@ -304,6 +305,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
   );
   app.use('/api/v1/workspaces', contributeGuard, createWorkspacesRouter(workspaceStore));
   app.use('/api/v1', contributeGuard, createInteractRouter(kiminaProxy));
+
+  app.use(centralErrorHandler);
 
   return app;
 }

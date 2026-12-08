@@ -13,14 +13,13 @@ import type {
   GitHubDeviceCodeResponse,
   GitHubCommitResult,
 } from '../types/storage';
-import type { Project } from '../types/projects';
 import { localFsProvider } from '../services/storage/local-fs-provider';
 import {
   githubProvider,
   type GitHubUserProfile,
   type GitHubRepoSummary,
 } from '../services/storage/github-provider';
-import { tokenVault } from '../services/storage/token-vault';
+import { tokenVault } from '../services/storage/webcrypto-keystore';
 import { useProjectContext } from './ProjectContext';
 
 export interface StorageContextValue {
@@ -143,7 +142,14 @@ export function StorageProvider({
   }, [currentProject, target]);
 
   useEffect(() => {
-    void refreshSyncStatus();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return refreshSyncStatus();
+      return undefined;
+    });
+    return () => {
+      active = false;
+    };
   }, [refreshSyncStatus]);
 
   // Local folder selection

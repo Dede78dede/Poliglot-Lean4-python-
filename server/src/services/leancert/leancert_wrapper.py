@@ -4,7 +4,7 @@ Provides certified numerical verification interfaces utilizing the leancert
 library, emitting certified interval bounds and Taylor model approximations
 for machine-checked Lean 4 verification.
 
-Conforms to PEP 8, PEP 257, PEP 484, PEP 585, and PEP 604.
+Conforms to PEP 8, PEP 257, PEP 484, PEP 561, PEP 585, PEP 589, and PEP 604.
 """
 
 from __future__ import annotations
@@ -12,9 +12,45 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
-from typing import Literal, TypeAlias, TypeVar
+from typing import Literal, Protocol, TypeAlias, TypedDict, TypeVar
 
 MethodKind: TypeAlias = Literal["interval", "taylor-model", "solver"]
+
+_VALID_METHODS: tuple[MethodKind, ...] = ("interval", "taylor-model", "solver")
+
+
+class CertificateDict(TypedDict):
+    """Typed dictionary representing a certified numerical bound result."""
+
+    claim: str
+    lower: float
+    upper: float
+    method: MethodKind
+    certificate: str
+    verified: Literal[True]
+
+
+class RefutedClaimDict(TypedDict):
+    """Typed dictionary representing a refuted numerical claim."""
+
+    verified: Literal[False]
+    error: str
+    certificate: None
+
+
+ClaimResultDict: TypeAlias = CertificateDict | RefutedClaimDict
+
+
+class ClaimEvaluator(Protocol):
+    """Structural protocol for numerical claim evaluators."""
+
+    def __call__(
+        self,
+        claim: str,
+        method: MethodKind = "interval",
+    ) -> ClaimResultDict:
+        """Evaluate a mathematical claim using the requested verification method."""
+        ...
 
 
 class NumericalCertificate:
@@ -47,8 +83,8 @@ class NumericalCertificate:
             else hashlib.sha256(f"{claim}:{lower}:{upper}".encode()).hexdigest()
         )
 
-    def to_dict(self) -> dict[str, str | float | bool]:
-        """Serialize the certificate to a JSON-compatible dictionary.
+    def to_dict(self) -> CertificateDict:
+        """Serialize the certificate to a JSON-compatible typed dictionary.
 
         Returns:
             Dictionary containing certificate fields and verification status.
@@ -84,10 +120,27 @@ def verify_scalar_bound(
     return lower_bound <= val <= upper_bound
 
 
+def parse_method_kind(raw: object) -> MethodKind:
+    """Validate and narrow a raw method specifier to MethodKind.
+
+    Raises:
+        ValueError: If raw is not one of interval, taylor-model, or solver.
+    """
+    if raw == "interval":
+        return "interval"
+    if raw == "taylor-model":
+        return "taylor-model"
+    if raw == "solver":
+        return "solver"
+    raise ValueError(
+        f"Unsupported verification method {raw!r}; expected one of {_VALID_METHODS}"
+    )
+
+
 def evaluate_claim(
     claim: str,
     method: MethodKind = "interval",
-) -> dict[str, str | float | bool | None]:
+) -> ClaimResultDict:
     """Evaluate a mathematical claim and generate a certificate.
 
     Args:
@@ -111,25 +164,29 @@ def evaluate_claim(
         upper=0.9093,
         method=method,
     )
-    payload: dict[str, str | float | bool | None] = {**cert.to_dict()}
-    return payload
+    return cert.to_dict()
 
 
 def main() -> None:
     """CLI entrypoint for subprocess invocation from LeanCertBridge."""
-    if len(sys.argv) > 1:
-        raw_input = sys.argv[1]
-        try:
-            payload: dict[str, str] = json.loads(raw_input)
-            res = evaluate_claim(
-                payload.get("claim", ""),
-                method=payload.get("method", "interval"),  # type: ignore[arg-type]
-            )
-            print(json.dumps(res))
-        except Exception as exc:
-            print(json.dumps({"verified": False, "error": str(exc)}))
-    else:
+    if len(sys.argv) <= 1:
         print(json.dumps({"verified": False, "error": "MISSING_PAYLOAD"}))
+        return
+
+    raw_input = sys.argv[1]
+    try:
+        parsed_raw: object = json.loads(raw_input)
+        if not isinstance(parsed_raw, dict):
+            raise ValueError("Payload JSON must be an object")
+        raw_claim = parsed_raw.get("claim", "")
+        if not isinstance(raw_claim, str):
+            raise ValueError("Field 'claim' must be a string")
+        raw_method = parsed_raw.get("method", "interval")
+        method = parse_method_kind(raw_method)
+        res = evaluate_claim(raw_claim, method=method)
+        print(json.dumps(res))
+    except Exception as exc:
+        print(json.dumps({"verified": False, "error": str(exc)}))
 
 
 if __name__ == "__main__":

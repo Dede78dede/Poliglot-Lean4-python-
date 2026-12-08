@@ -7,6 +7,8 @@ Validates bi-directional contract parity between TypeScript Zod and Pydantic v2:
 4. Rejection of unmapped fields via extra='forbid'
 """
 
+from __future__ import annotations
+
 import unittest
 from typing import Any
 
@@ -20,14 +22,14 @@ from schemas.generated_contracts import (
     ResultEnvelope,
 )
 
-GOLDEN_SUCCESS_FIXTURE = {
+GOLDEN_SUCCESS_FIXTURE: dict[str, Any] = {
     "ok": True,
     "value": {"declarations": 4, "kernel": "leanchecker"},
     "correlationId": "golden-corr-101",
     "timestamp": "2026-11-07T12:00:00Z",
 }
 
-GOLDEN_FAILURE_FIXTURE = {
+GOLDEN_FAILURE_FIXTURE: dict[str, Any] = {
     "ok": False,
     "error": {
         "code": "FALLBACK_DEGRADED",
@@ -45,14 +47,16 @@ class TestContractParityGolden(unittest.TestCase):
     """Test suite for contract parity golden fixtures."""
 
     def test_golden_success_roundtrip(self) -> None:
-        """Verifies that Pydantic v2 accepts the golden success envelope."""
+        """Verify that Pydantic v2 accepts and roundtrips golden success envelope."""
         adapter: TypeAdapter[Any] = TypeAdapter(ResultEnvelope)
         model = adapter.validate_python(GOLDEN_SUCCESS_FIXTURE)
         self.assertTrue(model.ok)
         self.assertEqual(model.correlationId, "golden-corr-101")
+        roundtripped = adapter.validate_json(model.model_dump_json())
+        self.assertEqual(roundtripped.correlationId, "golden-corr-101")
 
     def test_golden_failure_roundtrip(self) -> None:
-        """Verifies that Pydantic v2 accepts the golden failure envelope."""
+        """Verify that Pydantic v2 accepts golden failure envelope."""
         adapter: TypeAdapter[Any] = TypeAdapter(ResultEnvelope)
         model = adapter.validate_python(GOLDEN_FAILURE_FIXTURE)
         self.assertFalse(model.ok)
@@ -60,7 +64,7 @@ class TestContractParityGolden(unittest.TestCase):
         self.assertEqual(model.error.code, "FALLBACK_DEGRADED")
 
     def test_lean_execute_parity(self) -> None:
-        """Verifies Lean execution request and response parity."""
+        """Verify Lean execution request and response parity."""
         req = LeanExecuteRequest(code="def x := 1", timeoutMs=5000)
         self.assertEqual(req.code, "def x := 1")
         self.assertEqual(req.timeoutMs, 5000)
@@ -76,7 +80,7 @@ class TestContractParityGolden(unittest.TestCase):
         self.assertTrue(resp.verified)
 
     def test_proof_reuse_parity(self) -> None:
-        """Verifies ProofReuseQuery and ProofReuseResult strict validation."""
+        """Verify ProofReuseQuery and ProofReuseResult strict validation."""
         query = ProofReuseQuery(goal="a + b = b + a", leanToolchain="v4.34.0")
         self.assertEqual(query.leanToolchain, "v4.34.0")
         res = ProofReuseResult(
@@ -90,9 +94,9 @@ class TestContractParityGolden(unittest.TestCase):
         self.assertEqual(res.similarity, 0.95)
 
     def test_strict_boundary_extra_forbidden(self) -> None:
-        """Asserts that unknown fields are strictly forbidden."""
+        """Assert that unknown fields are strictly forbidden."""
         adapter: TypeAdapter[Any] = TypeAdapter(ResultEnvelope)
-        payload_with_extra = {
+        payload_with_extra: dict[str, Any] = {
             **GOLDEN_SUCCESS_FIXTURE,
             "unknown_injected_field": "exploit",
         }

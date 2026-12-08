@@ -136,13 +136,20 @@ export function AuthProvider({ children }: { readonly children: React.ReactNode 
   }, [clearSessionState, syncSettingsFromServer]);
 
   useEffect(() => {
-    void refreshStatus();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return refreshStatus();
+      return undefined;
+    });
     const unsubscribe = registerUnauthorizedHandler(() => {
       clearSessionState();
       setIsAuthModalOpen(true);
       setError('Sessione scaduta o non autorizzata. Effettua nuovamente l’accesso.');
     });
-    return unsubscribe;
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, [refreshStatus, clearSessionState]);
 
   const bootstrapAdmin = useCallback(

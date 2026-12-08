@@ -10,6 +10,8 @@
  * 6. Aliases: autoformalize = formalize, autoprove = prove (C3)
  */
 
+import { TOOLCHAIN_VERSIONS } from '../../../../shared/config/toolchain-policy';
+
 export interface LeanFlowFormalizeRequest {
   readonly sourcePath: string;                      // Path to LaTeX / TeX / PDF source
   readonly projectName: string;                     // Target Lean project name
@@ -64,26 +66,15 @@ export interface LeanFlowStatus {
 }
 
 export class LeanFlowBridge {
-  public readonly defaultProvider: 'lemex' = 'lemex';
+  public readonly defaultProvider = 'lemex' as const;
   public readonly defaultAgentCallsLimit = 250;
   public readonly defaultProverCallsLimit = 200;
   public readonly defaultOrchestrationCallsLimit = 50;
   public readonly defaultWallTimeLimitS = 86400; // 24h
 
-  private readonly lemexBaseUrl: string;
-  private readonly lemexApiKey: string;
   private readonly runs = new Map<string, LeanFlowStatus>();
 
-  constructor() {
-    this.lemexBaseUrl =
-      typeof process !== 'undefined'
-        ? process.env?.['LEMEX_BASE_URL'] ?? 'http://localhost:8000/v1'
-        : 'http://localhost:8000/v1';
-    this.lemexApiKey =
-      typeof process !== 'undefined'
-        ? process.env?.['LEMEX_API_KEY'] ?? 'mock-lemex-key'
-        : 'mock-lemex-key';
-  }
+  constructor() {}
 
   /**
    * Drafts source-linked Lean 4 statements from a LaTeX document with intentional sorry holes.
@@ -91,9 +82,8 @@ export class LeanFlowBridge {
    */
   public async formalize(request: LeanFlowFormalizeRequest): Promise<LeanFlowFormalizeResult> {
     const startTime = Date.now();
-    const provider = request.provider ?? this.defaultProvider;
     const projectPath = `/workspace/projects/${request.projectName}`;
-    const toolchain = request.toolchain ?? 'v4.35.0';
+    const toolchain = request.toolchain ?? TOOLCHAIN_VERSIONS.leanflowDefault;
 
     const sourceContent = request.latexSource ?? this.loadSourceMock(request.sourcePath);
 
@@ -175,7 +165,6 @@ export class LeanFlowBridge {
   public async prove(request: LeanFlowProveRequest): Promise<LeanFlowProveResult> {
     const startTime = Date.now();
     const maxAgentCalls = request.maxAgentCalls ?? this.defaultAgentCallsLimit;
-    const maxProverCalls = request.maxProverCalls ?? this.defaultProverCallsLimit;
     const workers = Math.min(Math.max(request.researchWorkers ?? 1, 1), 3);
 
     const runId = `run-${Date.now()}`;
@@ -242,7 +231,7 @@ export class LeanFlowBridge {
     };
   }
 
-  private loadSourceMock(sourcePath: string): string {
+  private loadSourceMock(_sourcePath: string): string {
     return [
       '\\documentclass{article}',
       '\\begin{document}',

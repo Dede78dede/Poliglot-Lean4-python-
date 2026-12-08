@@ -46,9 +46,9 @@ function buildUnavailableEvidence(
     outcome: 'unavailable',
     requestId: req.requestId,
     sourceDigest: req.sourceDigest,
-    contextDigest: req.contextDigest,
-    manifestDigest: req.environment.manifestDigest,
-    targetIds: req.targetIds,
+    ...(req.contextDigest !== undefined ? { contextDigest: req.contextDigest } : {}),
+    ...(req.environment.manifestDigest !== undefined ? { manifestDigest: req.environment.manifestDigest } : {}),
+    ...(req.targetIds !== undefined ? { targetIds: req.targetIds } : {}),
     toolchain: req.environment.leanToolchain,
     durationMs: null,
     exitCode: null,
@@ -130,7 +130,7 @@ function attachPrivateServerProvenance(
 
 export class ConsensusExecutionOrchestrator {
   private readonly proxy: KiminaClientProxy;
-  private readonly runner?: LeanProjectRunner;
+  private readonly runner: LeanProjectRunner | undefined;
 
   constructor(proxy: KiminaClientProxy, runner?: LeanProjectRunner) {
     this.proxy = proxy;

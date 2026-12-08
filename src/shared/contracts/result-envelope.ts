@@ -58,7 +58,7 @@ export type VoidEnvelope =
  */
 export function serializeBridgeError(
   error: unknown,
-  fallbackCorrelationId: string
+  _fallbackCorrelationId: string
 ): SerializedBridgeError {
   if (error instanceof BridgeError) {
     return {

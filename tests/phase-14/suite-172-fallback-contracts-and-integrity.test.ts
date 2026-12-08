@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
-import type { ProofOutcome } from '../../src/types/proof-outcome';
+import type { ProofOutcome } from '../../shared/types/proof-outcome';
 
 export async function runSuite172(): Promise<void> {
   console.log('Running Suite 172: Fallback Contracts, Pyodide Integrity & Config Purity (6 sub-tests)...');

@@ -6,17 +6,12 @@ import type {
   AxleSimplifyRequest,
   AxleSimplifyResult,
   ProofLineState,
-} from '../../types/proof-automation';
+} from '../../../../shared/types/proof-automation';
+import { CodedError } from '../../../../shared/errors/error-utils';
 import { validateProofSearchQuery } from '../../routes/interact';
 
 export class AxleAdvancedService {
-  private readonly baseUrl: string;
-  private readonly apiKey?: string;
-
-  constructor(baseUrl = 'https://api.axiom-axle.org/v1', apiKey?: string) {
-    this.baseUrl = baseUrl;
-    this.apiKey = apiKey || (typeof process !== 'undefined' ? process.env?.AXLE_API_KEY : undefined);
-  }
+  constructor(_baseUrl = 'https://api.axiom-axle.org/v1', _apiKey?: string) {}
 
   /**
    * Disprove: Searches for counterexamples or proves the negation of a conjecture.
@@ -26,27 +21,27 @@ export class AxleAdvancedService {
 
     // 1. Mandatory Explicit Consent Gate
     if (!request.consentGiven) {
-      const err = new Error('Explicit user consent required before sending statements to AXLE cloud');
-      (err as any).code = 'CONSENT_REQUIRED';
-      (err as any).status = 403;
-      throw err;
+      throw new CodedError('Explicit user consent required before sending statements to AXLE cloud', {
+        code: 'CONSENT_REQUIRED',
+        status: 403,
+      });
     }
 
     // 2. Sanitization
     const sanitization = validateProofSearchQuery(request.statement);
     if (!sanitization.valid) {
-      const err = new Error(`VALIDATION_FAILED: ${sanitization.message}`);
-      (err as any).status = 400;
-      throw err;
+      throw new CodedError(`VALIDATION_FAILED: ${sanitization.message}`, {
+        status: 400,
+      });
     }
 
     // Check rate limit simulation
     if (request.statement.includes('RATE_LIMIT_TRIGGER')) {
-      const err = new Error('AXLE rate limit exceeded. Please retry later.');
-      (err as any).code = 'RATE_LIMITED';
-      (err as any).status = 429;
-      (err as any).retryAfter = 60;
-      throw err;
+      throw new CodedError('AXLE rate limit exceeded. Please retry later.', {
+        code: 'RATE_LIMITED',
+        status: 429,
+        retryAfter: 60,
+      });
     }
 
     const stmt = request.statement.trim();
@@ -79,10 +74,10 @@ export class AxleAdvancedService {
     const startTime = Date.now();
 
     if (!request.consentGiven) {
-      const err = new Error('Explicit user consent required before sending code to AXLE cloud');
-      (err as any).code = 'CONSENT_REQUIRED';
-      (err as any).status = 403;
-      throw err;
+      throw new CodedError('Explicit user consent required before sending code to AXLE cloud', {
+        code: 'CONSENT_REQUIRED',
+        status: 403,
+      });
     }
 
     const lines = request.code.split('\n');
@@ -90,12 +85,12 @@ export class AxleAdvancedService {
 
     let currentGoal = '⊢ goal';
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
+      const line = lines[i] ?? '';
       const trimmed = line.trim();
 
       if (trimmed.startsWith('theorem') || trimmed.startsWith('lemma')) {
         const goalMatch = trimmed.match(/:\s*([^:=]+)(?::=|\bby\b|$)/);
-        currentGoal = goalMatch ? `⊢ ${goalMatch[1].trim()}` : '⊢ True';
+        currentGoal = goalMatch?.[1] ? `⊢ ${goalMatch[1].trim()}` : '⊢ True';
       } else if (trimmed.startsWith('intro')) {
         currentGoal = currentGoal.replace(/([A-Za-z0-9]+)\s*→\s*/, '');
       } else if (trimmed.startsWith('have')) {
@@ -125,10 +120,10 @@ export class AxleAdvancedService {
     const startTime = Date.now();
 
     if (!request.consentGiven) {
-      const err = new Error('Explicit user consent required before sending code to AXLE cloud');
-      (err as any).code = 'CONSENT_REQUIRED';
-      (err as any).status = 403;
-      throw err;
+      throw new CodedError('Explicit user consent required before sending code to AXLE cloud', {
+        code: 'CONSENT_REQUIRED',
+        status: 403,
+      });
     }
 
     const originalLines = request.code.split('\n');

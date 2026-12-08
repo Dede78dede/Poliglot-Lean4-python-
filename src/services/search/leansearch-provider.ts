@@ -29,7 +29,7 @@ export class LeanSearchProvider implements SemanticSearchProvider {
   }
 
   public async search(
-    query: string,
+    _query: string,
     options?: { limit?: number; mode?: 'standard' | 'reasoning' }
   ): Promise<readonly LeanDeclarationResult[]> {
     if (!this.available) {

@@ -2,12 +2,7 @@ import React, { useState } from 'react';
 import {
   Workflow,
   AlertTriangle,
-  ShieldCheck,
-  CheckCircle2,
-  DollarSign,
-  Play,
 } from 'lucide-react';
-import { archonHorizonService } from '../../services/archon/archon-horizon';
 
 export const ESTIMATED_ARCHON_COST_WEEKLY = 600; // $600/week (3 accounts @ $200/mo)
 

@@ -1,20 +1,15 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import {
   Layers,
   Filter,
   Eye,
   EyeOff,
-  Maximize2,
-  Minimize2,
   ZoomIn,
   ZoomOut,
   RotateCcw,
   ShieldCheck,
-  CheckCircle2,
-  AlertCircle,
-  FileCode,
 } from 'lucide-react';
-import type { BlueprintNode, BlueprintEdge } from '../../types/blueprint';
+import type { BlueprintNode, BlueprintEdge } from '../../../shared/types/blueprint';
 
 export type AtlasEdgeKind =
   | 'forward_strict_proven'
@@ -134,17 +129,18 @@ export function LeanAtlasViewer({
       <div className="flex flex-1 overflow-hidden">
         {/* Interactive Canvas Stage */}
         <div className="flex-1 relative overflow-auto p-6 bg-[#03060A] flex flex-wrap gap-4 items-start content-start">
-          {nodes.map((node, index) => {
+          {nodes.map((node) => {
             const isSelected = selectedNodeId === node.id;
             const isProven = node.status === 'kernel_verified';
             const isClaimed = node.status === 'claimed';
 
             return (
-              <div
+              <button
                 key={node.id}
+                type="button"
                 onClick={() => handleNodeClick(node.id)}
                 style={{ transform: `scale(${zoomLevel})`, transformOrigin: 'top left' }}
-                className={`p-3 border transition-colors cursor-pointer w-56 font-mono text-xs ${
+                className={`p-3 border transition-colors cursor-pointer w-56 font-mono text-xs text-left ${
                   isSelected
                     ? 'border-cyan-400 bg-cyan-950/40 shadow-lg'
                     : isProven
@@ -168,7 +164,7 @@ export function LeanAtlasViewer({
                     <span>SEAL TIER 5</span>
                   </div>
                 )}
-              </div>
+              </button>
             );
           })}
         </div>

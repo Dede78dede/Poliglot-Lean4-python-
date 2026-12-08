@@ -13,10 +13,10 @@
  */
 
 import assert from 'node:assert/strict';
-import { tokenVault } from '../../src/services/auth/token-vault';
-import { authMiddleware } from '../../src/middleware/auth';
-import { createRateLimitMiddleware } from '../../src/middleware/rate-limit';
-import { securityEvents } from '../../src/services/auth/security-events';
+import { tokenVault } from '../../server/src/services/auth/token-vault';
+import { authMiddleware } from '../../server/src/middleware/auth';
+import { createRateLimitMiddleware } from '../../server/src/middleware/rate-limit';
+import { securityEvents } from '../../server/src/services/auth/auth-security-events';
 import type { Request, Response, NextFunction } from 'express';
 
 function createMockReqRes(options: {

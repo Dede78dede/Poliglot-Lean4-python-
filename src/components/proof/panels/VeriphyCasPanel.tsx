@@ -5,6 +5,10 @@ import {
   type VeriphyFactorResult,
   type VeriphyCoeffResult,
 } from '../../../../server/src/services/autocorrect/veriphy-client';
+import { createLogger } from '../../../services/logging/logger';
+import { getErrorMessage } from '../../../../shared/errors/error-utils';
+
+const logger = createLogger('veriphy-cas-panel');
 
 export const VeriphyCasPanel: React.FC = () => {
   const [casPoly, setCasPoly] = useState<string>('x^2 - y^2');
@@ -22,8 +26,8 @@ export const VeriphyCasPanel: React.FC = () => {
         const res = await veriphyClient.computeCoefficients(casPoly);
         setCasCoeffResult(res);
       }
-    } catch (err: any) {
-      console.error('CAS failed', err);
+    } catch (err: unknown) {
+      logger.error('CAS failed', undefined, { op, error: getErrorMessage(err) });
     } finally {
       setIsCasRunning(false);
     }

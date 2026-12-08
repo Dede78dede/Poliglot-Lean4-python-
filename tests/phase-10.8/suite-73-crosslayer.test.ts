@@ -3,7 +3,7 @@ import { femevEngine } from '../../src/services/femev/femev-engine';
 import { cramfBridge } from '../../server/src/services/cramf/cramf-bridge';
 import { defaultLeanLspClient } from '../../src/services/mcp/lean-lsp-client';
 import { leanArchitectBridge } from '../../server/src/services/blueprint/leanarchitect-bridge';
-import type { BlueprintNode, BlueprintEdge } from '../../src/types/blueprint';
+import type { BlueprintNode, BlueprintEdge } from '../../shared/types/blueprint';
 
 export async function runSuite73(): Promise<void> {
   console.log('\n--- Test Suite 73: Cross-Layer Automation & Best Practices ---');

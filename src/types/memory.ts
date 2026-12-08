@@ -1,6 +1,3 @@
-import { z } from 'zod';
-import type { Project, ProjectFile } from './projects';
-
 export interface Tier1CacheStats {
   readonly entries: number;
   readonly totalBytes: number;

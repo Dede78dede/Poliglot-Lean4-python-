@@ -1,5 +1,5 @@
 /**
- * Automation API Routes (Sprint 11.0.2, Task A4)
+ * Automation API Routes (Sprint 11.0.2 -> Sprint 4 Zod Middleware & RFC 9457)
  *
  * Implements:
  * - POST /api/v1/automation/archive (trigger auto-archive)
@@ -13,6 +13,9 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { SCAFFOLD_TEMPLATES } from '../../../src/services/automation/scaffold-templates';
 import { createProjectExportBundle } from '../../../src/services/automation/project-export-bundle';
+import { validateRequest, getValidated } from '../middleware/validate-request';
+import { sendProblemCode } from '../middleware/error-handler';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
 
 const ArchiveBodySchema = z.object({
   files: z.record(z.string(), z.string()).optional().default({}),
@@ -33,12 +36,19 @@ const ExportBundleBodySchema = z.object({
   blueprintDag: z.record(z.string(), z.unknown()).optional(),
 });
 
+const ScheduledWorkflowIdParamSchema = z.object({
+  id: z.string().trim().min(1).max(128),
+});
+
 // Shared handler for POST /api/v1/projects/:id/export-bundle & /api/v1/automation/projects/:id/export-bundle
 export async function exportProjectBundleHandler(req: Request, res: Response): Promise<void> {
   const id = String(req.params.id || 'project').replace(/[^a-zA-Z0-9_-]/g, '_');
   const parsed = ExportBundleBodySchema.safeParse(req.body ?? {});
   if (!parsed.success) {
-    res.status(400).json({ error: 'VALIDATION_FAILED', message: 'Invalid export-bundle payload.' });
+    sendProblemCode(req, res, 'INVALID_JSON_INPUT', {
+      detail: 'Invalid export-bundle payload.',
+      validationErrors: parsed.error.issues,
+    });
     return;
   }
 
@@ -63,11 +73,9 @@ export async function exportProjectBundleHandler(req: Request, res: Response): P
     res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}.polyglot"`);
     res.status(200).send(Buffer.from(bundle.zipBytes));
   } catch (err: unknown) {
-    res.status(500).json({
-      type: 'https://polyglot.dev/errors/bundle-export-failed',
-      title: 'BUNDLE_EXPORT_FAILED',
-      status: 500,
-      detail: err instanceof Error ? err.message : String(err),
+    sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', {
+      error: 'BUNDLE_EXPORT_FAILED',
+      detail: getErrorMessage(err),
     });
   }
 }
@@ -76,59 +84,64 @@ export function createAutomationRouter(): Router {
   const router = Router();
 
   // POST /api/v1/automation/archive
-  router.post('/archive', async (req: Request, res: Response): Promise<void> => {
-    const parsed = ArchiveBodySchema.safeParse(req.body ?? {});
-    if (!parsed.success) {
-      res.status(400).json({ error: 'VALIDATION_FAILED', message: 'files must be a string-to-string record.' });
-      return;
+  router.post(
+    '/archive',
+    validateRequest({ body: ArchiveBodySchema }),
+    async (_req: Request, res: Response): Promise<void> => {
+      const { body } = getValidated<
+        Record<string, string>,
+        Record<string, unknown>,
+        z.infer<typeof ArchiveBodySchema>
+      >(res);
+
+      const bundle = await createProjectExportBundle({
+        projectId: 'auto-archive-workspace',
+        projectName: 'Workspace Auto-Archive',
+        vfsFiles: body.files,
+      });
+
+      res.status(200).json({
+        success: true,
+        sha256: bundle.sha256,
+        sizeBytes: bundle.sizeBytes,
+        fileCount: bundle.fileCount,
+      });
     }
-
-    const bundle = await createProjectExportBundle({
-      projectId: 'auto-archive-workspace',
-      projectName: 'Workspace Auto-Archive',
-      vfsFiles: parsed.data.files,
-    });
-
-    res.status(200).json({
-      success: true,
-      sha256: bundle.sha256,
-      sizeBytes: bundle.sizeBytes,
-      fileCount: bundle.fileCount,
-    });
-  });
+  );
 
   // POST /api/v1/automation/scaffold
-  router.post('/scaffold', (req: Request, res: Response): void => {
-    const parsed = ScaffoldBodySchema.safeParse(req.body ?? {});
-    if (!parsed.success) {
-      res.status(400).json({ error: 'VALIDATION_FAILED', message: 'templateId string is required.' });
-      return;
-    }
+  router.post(
+    '/scaffold',
+    validateRequest({ body: ScaffoldBodySchema }),
+    (req: Request, res: Response): void => {
+      const { body } = getValidated<
+        Record<string, string>,
+        Record<string, unknown>,
+        z.infer<typeof ScaffoldBodySchema>
+      >(res);
 
-    const { templateId, projectName } = parsed.data;
-    const template = SCAFFOLD_TEMPLATES.find((t) => t.id === templateId);
+      const { templateId, projectName } = body;
+      const template = SCAFFOLD_TEMPLATES.find((t) => t.id === templateId);
 
-    if (!template) {
-      res.status(404).json({
-        type: 'https://polyglot.dev/errors/scaffold-template-not-found',
-        title: 'SCAFFOLD_TEMPLATE_NOT_FOUND',
-        status: 404,
-        detail: `Template '${templateId}' was not found in the registry.`,
+      if (!template) {
+        sendProblemCode(req, res, 'SCAFFOLD_TEMPLATE_NOT_FOUND', {
+          detail: `Template '${templateId}' was not found in the registry.`,
+        });
+        return;
+      }
+
+      res.status(200).json({
+        success: true,
+        projectName,
+        template: {
+          id: template.id,
+          name: template.name,
+          category: template.category,
+          files: template.files,
+        },
       });
-      return;
     }
-
-    res.status(200).json({
-      success: true,
-      projectName,
-      template: {
-        id: template.id,
-        name: template.name,
-        category: template.category,
-        files: template.files,
-      },
-    });
-  });
+  );
 
   // GET /api/v1/automation/scheduled
   router.get('/scheduled', (_req: Request, res: Response) => {
@@ -157,22 +170,30 @@ export function createAutomationRouter(): Router {
   });
 
   // POST /api/v1/automation/scheduled/:id/enable
-  router.post('/scheduled/:id/enable', (req: Request, res: Response) => {
-    res.status(200).json({
-      success: true,
-      workflowId: req.params.id,
-      enabled: true,
-    });
-  });
+  router.post(
+    '/scheduled/:id/enable',
+    validateRequest({ params: ScheduledWorkflowIdParamSchema }),
+    (req: Request, res: Response) => {
+      res.status(200).json({
+        success: true,
+        workflowId: req.params.id,
+        enabled: true,
+      });
+    }
+  );
 
   // POST /api/v1/automation/scheduled/:id/disable
-  router.post('/scheduled/:id/disable', (req: Request, res: Response) => {
-    res.status(200).json({
-      success: true,
-      workflowId: req.params.id,
-      enabled: false,
-    });
-  });
+  router.post(
+    '/scheduled/:id/disable',
+    validateRequest({ params: ScheduledWorkflowIdParamSchema }),
+    (req: Request, res: Response) => {
+      res.status(200).json({
+        success: true,
+        workflowId: req.params.id,
+        enabled: false,
+      });
+    }
+  );
 
   router.post('/projects/:id/export-bundle', exportProjectBundleHandler);
   router.post('/export-bundle/:id', exportProjectBundleHandler);

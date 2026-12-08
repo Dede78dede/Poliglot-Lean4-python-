@@ -41,6 +41,7 @@ export class DefaultRetrievalMemory {
     // Filter by errorClass or tacticAttempted
     for (let i = this.lessons.length - 1; i >= 0; i--) {
       const lesson = this.lessons[i];
+      if (!lesson) continue;
       const key = `${lesson.errorClass}:${lesson.tacticAttempted}`;
 
       if (seenKeys.has(key)) continue;
@@ -60,6 +61,7 @@ export class DefaultRetrievalMemory {
     if (matched.length < limit) {
       for (let i = this.lessons.length - 1; i >= 0; i--) {
         const lesson = this.lessons[i];
+        if (!lesson) continue;
         const key = `${lesson.errorClass}:${lesson.tacticAttempted}`;
         if (!seenKeys.has(key)) {
           seenKeys.add(key);

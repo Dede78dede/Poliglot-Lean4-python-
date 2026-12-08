@@ -45,6 +45,7 @@ export function CollaborationPanel({
     (flags) => Boolean(flags.ENABLE_YJS_COLLABORATION)
   );
 
+  const [prevDocId, setPrevDocId] = useState(activeDocId);
   const [roomId, setRoomId] = useState(activeDocId);
   const [token, setToken] = useState('polyglot-collab-token-default');
   const [userName, setUserName] = useState('Researcher');
@@ -53,11 +54,13 @@ export function CollaborationPanel({
   );
   const [statusDetail, setStatusDetail] = useState<string | null>(null);
   const [peers, setPeers] = useState<readonly LiveCollabPeer[]>([]);
+  const [hasActiveSession, setHasActiveSession] = useState(false);
   const sessionRef = useRef<LiveCollabSession | null>(null);
 
-  useEffect(() => {
+  if (activeDocId !== prevDocId) {
+    setPrevDocId(activeDocId);
     setRoomId(activeDocId);
-  }, [activeDocId]);
+  }
 
   // Propagate local editor buffer mutations into connected Y.Doc session
   useEffect(() => {
@@ -67,16 +70,21 @@ export function CollaborationPanel({
   }, [bufferContent]);
 
   useEffect(() => {
-    if (!isEnabled) {
-      sessionRef.current?.destroy();
+    if (!isEnabled && sessionRef.current) {
+      sessionRef.current.destroy();
       sessionRef.current = null;
-      setPeers([]);
-      setStatus('disabled');
-      setStatusDetail(null);
-    } else if (status === 'disabled') {
-      setStatus('offline_queue');
+      let active = true;
+      void Promise.resolve().then(() => {
+        if (!active) return;
+        setHasActiveSession(false);
+        setPeers([]);
+        setStatusDetail(null);
+      });
+      return () => {
+        active = false;
+      };
     }
-  }, [isEnabled, status]);
+  }, [isEnabled]);
 
   useEffect(() => {
     return () => {
@@ -115,7 +123,9 @@ export function CollaborationPanel({
         onPeersChange: (nextPeers) => setPeers(nextPeers),
       });
       sessionRef.current = session;
+      setHasActiveSession(true);
     } catch (err) {
+      setHasActiveSession(false);
       setStatus('auth_error');
       setStatusDetail(
         err instanceof Error ? err.message : 'Unable to start collaboration session'
@@ -126,19 +136,27 @@ export function CollaborationPanel({
   const handleDisconnect = () => {
     sessionRef.current?.destroy();
     sessionRef.current = null;
+    setHasActiveSession(false);
     setPeers([]);
     setStatus(isEnabled ? 'offline_queue' : 'disabled');
     setStatusDetail('Disconnected from collaboration server.');
   };
 
+  const effectiveStatus: CollabConnectionStatus = !isEnabled
+    ? 'disabled'
+    : status === 'disabled'
+      ? 'offline_queue'
+      : status;
+  const effectivePeers = isEnabled ? peers : [];
+
   const renderStatusText = () => {
-    switch (status) {
+    switch (effectiveStatus) {
       case 'disabled':
         return 'Disabled';
       case 'connecting':
         return 'Connecting...';
       case 'connected':
-        return `Connected · ${peers.length} ${peers.length === 1 ? 'peer' : 'peers'}`;
+        return `Connected · ${effectivePeers.length} ${effectivePeers.length === 1 ? 'peer' : 'peers'}`;
       case 'offline_queue':
         return 'Offline Queue';
       case 'auth_error':
@@ -148,8 +166,8 @@ export function CollaborationPanel({
     }
   };
 
-  const isLiveSession = sessionRef.current !== null && (status === 'connected' || status === 'connecting');
-  const isErrorStatus = status === 'auth_error' || status === 'protocol_error';
+  const isLiveSession = isEnabled && hasActiveSession && (effectiveStatus === 'connected' || effectiveStatus === 'connecting');
+  const isErrorStatus = effectiveStatus === 'auth_error' || effectiveStatus === 'protocol_error';
 
   return (
     <div className="flex flex-col h-full p-4 bg-slate-900 text-slate-100 overflow-y-auto space-y-4">

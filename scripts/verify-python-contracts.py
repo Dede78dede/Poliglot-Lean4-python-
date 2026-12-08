@@ -88,6 +88,47 @@ class TestPythonSyntaxAndAST(unittest.TestCase):
         parsed = ast.parse(content, filename=str(leancert_file))
         self.assertIsInstance(parsed, ast.Module)
 
+    def test_pep561_markers_and_no_type_ignores(self) -> None:
+        """Validate PEP 561 py.typed markers and zero type-ignore suppressions."""
+        py_typed_targets = [
+            WORKSPACE_ROOT / "schemas" / "py.typed",
+            WORKSPACE_ROOT
+            / "server"
+            / "src"
+            / "services"
+            / "leancert"
+            / "py.typed",
+        ]
+        for marker in py_typed_targets:
+            self.assertTrue(marker.exists(), f"{marker} PEP 561 marker must exist")
+
+        forbidden_marker = "# type" + ": ignore"
+        core_sources = [
+            WORKSPACE_ROOT / "schemas" / "generated_contracts.py",
+            WORKSPACE_ROOT / "schemas" / "__init__.py",
+            WORKSPACE_ROOT / "scripts" / "generate-pydantic.py",
+            WORKSPACE_ROOT / "scripts" / "verify-python-contracts.py",
+            WORKSPACE_ROOT
+            / "server"
+            / "src"
+            / "services"
+            / "leancert"
+            / "leancert_wrapper.py",
+            WORKSPACE_ROOT / "tests" / "phase-14" / "python" / "test_parity.py",
+            WORKSPACE_ROOT
+            / "tests"
+            / "phase-14"
+            / "python"
+            / "test_generated_contracts.py",
+        ]
+        for py_path in core_sources:
+            content = py_path.read_text(encoding="utf-8")
+            self.assertNotIn(
+                forbidden_marker,
+                content,
+                f"{py_path.name} must not contain type-ignore suppressions",
+            )
+
     def test_archived_scripts_ast_validity(self) -> None:
         """Validate that archived scripts in scripts/archive parse cleanly."""
         archive_dir = WORKSPACE_ROOT / "scripts" / "archive"
@@ -166,10 +207,12 @@ class TestPythonContractsAutonomous(unittest.TestCase):
             self.assertFalse(schemas["LeanExecuteRequest"]["additionalProperties"])
             return
         with self.assertRaises(ValidationError) as ctx:
-            LeanExecuteRequest(
-                code="theorem t : True := trivial",
-                timeoutMs=5000,
-                unauthorized_extra="injected_payload",  # type: ignore[call-arg]
+            LeanExecuteRequest.model_validate(
+                {
+                    "code": "theorem t : True := trivial",
+                    "timeoutMs": 5000,
+                    "unauthorized_extra": "injected_payload",
+                }
             )
         self.assertIn("extra_forbidden", str(ctx.exception))
 

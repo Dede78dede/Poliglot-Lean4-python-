@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import {
   serverSecurityEvents,
   redactSensitiveData,
-} from '../../server/src/services/telemetry/security-events';
+} from '../../server/src/services/telemetry/telemetry-security-events';
 
 export async function runSuite194(): Promise<void> {
   console.log('Running Suite 194: Redaction and Sensitive Logging Tests (5 sub-tests)...');

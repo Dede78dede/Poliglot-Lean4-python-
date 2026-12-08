@@ -4,7 +4,7 @@ import {
   TOOLCHAIN_POLICY,
   listSupportedToolchains,
   isToolchainSupported,
-} from '../../src/services/toolchains/toolchain-policy';
+} from '../../shared/config/toolchain-policy';
 
 export async function runSuite78(): Promise<void> {
   console.log('\n--- Test Suite 78: Unified Toolchain Policy ---');

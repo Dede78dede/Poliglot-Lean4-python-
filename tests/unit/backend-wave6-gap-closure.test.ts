@@ -45,14 +45,14 @@ import {
 
 import { proposalLoop } from '../../src/services/proof/proposal-loop/proposal-loop';
 import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
-import { paperproofClient } from '../../src/services/femev/paperproof-client';
+import { paperproofClient } from '../../src/services/femev/paperproof-http-client';
 import { lp2Adapter } from '../../src/services/translation/lp2-adapter';
 import { translationFidelityGate } from '../../src/services/translation/fidelity-gate';
 import { BridgeError } from '../../src/services/errors/bridge-error';
 import { archiveService } from '../../src/services/files/archive-service';
 import { previewService } from '../../src/services/files/preview-service';
 import { trashService } from '../../src/services/files/trash-service';
-import { workspaceArchiveService } from '../../src/services/workspace/workspace-archive-service';
+import { workspaceArchiveService } from '../../server/src/services/workspace/workspace-archive-service';
 import { leanProbeClient } from '../../server/src/services/autocorrect/leanprobe-client';
 import { leanstralRepairService } from '../../server/src/services/autocorrect/leanstral-repair';
 import { axleRepairService } from '../../server/src/services/autocorrect/axle-repair';
@@ -383,7 +383,7 @@ describe('Backend Wave 6 Gap Closure', () => {
     vi.stubEnv('ENABLE_PAPERPROOF_PLAYBACK', 'false');
     expect((await request(app).post('/api/v1/proof/paperproof').send({})).status).toBe(503);
     vi.unstubAllEnvs();
-    const { defaultPaperproofClient } = await import('../../src/services/mcp/paperproof-client');
+    const { defaultPaperproofClient } = await import('../../src/services/mcp/paperproof-mcp-client');
     vi.spyOn(defaultPaperproofClient, 'callTool')
       .mockResolvedValueOnce({ success: false, toolName: 'lean_proof_steps', error: 'no steps', durationMs: 1 })
       .mockResolvedValueOnce({ success: true, toolName: 'lean_proof_steps', data: { steps: [] }, durationMs: 1 })

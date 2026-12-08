@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Cpu, HardDrive, AlertTriangle, Check, Shield } from 'lucide-react';
+import { Cpu, AlertTriangle, Check, Shield } from 'lucide-react';
 import {
   type AiProfile,
   AI_PROFILES,
@@ -64,10 +64,11 @@ export function AiProfileSelector({
           const isRec = recommended === prof;
 
           return (
-            <div
+            <button
               key={prof}
+              type="button"
               onClick={() => onSelectProfile(prof)}
-              className={`p-3.5 border transition-all cursor-pointer flex flex-col justify-between ${
+              className={`p-3.5 border transition-all cursor-pointer flex flex-col justify-between text-left w-full ${
                 isSelected
                   ? 'border-cyan-500 bg-cyan-950/20'
                   : isSupported
@@ -136,7 +137,7 @@ export function AiProfileSelector({
                   </div>
                 )}
               </div>
-            </div>
+            </button>
           );
         })}
       </div>

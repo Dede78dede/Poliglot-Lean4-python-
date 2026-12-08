@@ -12,8 +12,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { assertNever } from '../../src/utils/assert-never';
-import type { ProofOutcome } from '../../src/types/proof-outcome';
+import { assertNever } from '../../shared/utils/assert-never';
+import type { ProofOutcome } from '../../shared/types/proof-outcome';
 
 export async function runSuite174(): Promise<void> {
   console.log('Running Suite 174: TypeScript Strict Completeness (4 sub-tests)...');
@@ -33,7 +33,7 @@ export async function runSuite174(): Promise<void> {
   console.log('  ✓ 174.1 strict options (strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes, noImplicitOverride) enabled');
 
   // 174.2: ProofOutcome discriminated union has 5 canonical variants
-  const proofOutcomeTypePath = path.join(rootDir, 'src/types/proof-outcome.ts');
+  const proofOutcomeTypePath = path.join(rootDir, 'shared/types/proof-outcome.ts');
   const typeCode = fs.readFileSync(proofOutcomeTypePath, 'utf-8');
   const kinds = ['certified', 'transport', 'preflight', 'unavailable', 'metadata'];
   for (const k of kinds) {
@@ -86,7 +86,7 @@ if (process.env.VITEST) {
     });
 
     it('174.2: ProofOutcome has 5 variants', () => {
-      const typeCode = fs.readFileSync(path.join(process.cwd(), 'src/types/proof-outcome.ts'), 'utf-8');
+      const typeCode = fs.readFileSync(path.join(process.cwd(), 'shared/types/proof-outcome.ts'), 'utf-8');
       const kindMatches = typeCode.match(/readonly kind:\s*'[a-z]+'/g);
       expect(kindMatches?.length).toBe(5);
     });

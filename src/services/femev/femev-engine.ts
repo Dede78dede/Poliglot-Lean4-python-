@@ -22,6 +22,10 @@ import type {
 } from '../../types/femev';
 import { multiKernelVerifier } from '../verification/multi-kernel-verifier';
 import { leanCertBridge, type LeanCertVerifyRequest } from '../../../server/src/services/leancert/leancert-bridge';
+import { createLogger } from '../logging/logger';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
+
+const logger = createLogger('femev-engine');
 
 export interface FemevPhaseDescriptor {
   readonly id: FemevPhaseId;
@@ -189,8 +193,8 @@ export class FemevEngine {
     for (const l of this.listeners) {
       try {
         l();
-      } catch (err) {
-        console.error('[FemevEngine] Listener error', err);
+      } catch (err: unknown) {
+        logger.error('Listener error', undefined, { error: getErrorMessage(err) });
       }
     }
   }

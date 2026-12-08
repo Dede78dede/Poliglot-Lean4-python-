@@ -5,9 +5,7 @@ import {
   Plus,
   Circle,
   Columns2,
-  Rows2,
   Copy,
-  ChevronRight,
 } from 'lucide-react';
 import { useProjectContext } from '../../context/ProjectContext';
 import { editorTabsStore } from '../../services/shell/editor-tabs-store';

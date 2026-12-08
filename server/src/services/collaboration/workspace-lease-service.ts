@@ -2,7 +2,7 @@ import type {
   ArchonWorkspace,
   BlueprintNode,
   AgentType,
-} from '../../types/blueprint';
+} from '../../../../shared/types/blueprint';
 import type { ClaimResult } from './workspace-store.types';
 import { WorkspaceLedgerService } from './workspace-ledger-service';
 
@@ -37,6 +37,9 @@ export class WorkspaceLeaseService {
     }
 
     const existingNode = ws.nodes[nodeIndex];
+    if (!existingNode) {
+      return { result: { success: false, code: 'NODE_NOT_FOUND', message: 'Node not found in workspace' } };
+    }
     const now = Date.now();
 
     if (existingNode.status === 'kernel_verified') {
@@ -118,6 +121,9 @@ export class WorkspaceLeaseService {
     }
 
     const existingNode = ws.nodes[nodeIndex];
+    if (!existingNode) {
+      return { result: { success: false, code: 'NODE_NOT_FOUND', message: 'Node not found' } };
+    }
     if (existingNode.status === 'kernel_verified') {
       return { result: { success: false, code: 'CONFLICT_ALREADY_CLAIMED', message: 'Cannot release verified node' } };
     }

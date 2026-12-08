@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Project, ProjectFile } from './projects';
+import type { ProjectFile } from './projects';
 
 /**
  * Storage provider target discriminated union.

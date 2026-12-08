@@ -4,11 +4,11 @@ import {
   type NotebookCell,
   exportToIpynb,
   exportToPolyglotNotebook,
-  importFromIpynb,
 } from '../../types/notebook';
 import { notebookKernel } from '../../workers/notebook.worker';
 import { Play, RotateCcw, Plus, Download, Trash2, CheckCircle2, Clock } from 'lucide-react';
 import { authorizedFetch } from '../../services/auth/api-client';
+import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
 
 const INITIAL_NOTEBOOK: Notebook = {
   id: 'nb-initial',
@@ -46,12 +46,15 @@ export const NotebookPanel: React.FC = () => {
 
   useEffect(() => {
     // Sync initial cell 1 variables into kernel on mount
-    notebookKernel.executeCell(notebook.cells[0].id, notebook.cells[0].code).catch(() => {});
+    const firstCell = INITIAL_NOTEBOOK.cells[0];
+    if (firstCell) {
+      notebookKernel.executeCell(firstCell.id, firstCell.code).catch(() => {});
+    }
   }, []);
 
   const syncNotebookSession = async (action: 'run' | 'restart', cellId?: string) => {
     try {
-      await authorizedFetch('/api/v1/notebook/session', {
+      await authorizedFetch(API_ENDPOINTS.notebook.session, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -265,7 +268,7 @@ export const NotebookPanel: React.FC = () => {
           return (
             <div
               key={cell.id}
-              onClick={() => setActiveCellId(cell.id)}
+              onFocusCapture={() => setActiveCellId(cell.id)}
               className={`rounded-lg border transition-all ${
                 isActive
                   ? 'border-indigo-500/50 bg-slate-900/90 shadow-sm'
@@ -275,7 +278,13 @@ export const NotebookPanel: React.FC = () => {
               {/* Cell Header */}
               <div className="flex items-center justify-between px-4 py-2 border-b border-slate-800/80 bg-slate-950/40 text-xs">
                 <div className="flex items-center gap-2 font-mono text-slate-400">
-                  <span className="text-indigo-400 font-semibold">[In {index + 1}]</span>
+                  <button
+                    type="button"
+                    onClick={() => setActiveCellId(cell.id)}
+                    className="text-indigo-400 font-semibold hover:underline"
+                  >
+                    [In {index + 1}]
+                  </button>
                   <span>cell_id: {cell.id}</span>
                   {cell.durationMs !== null && (
                     <span className="flex items-center gap-1 text-slate-500">

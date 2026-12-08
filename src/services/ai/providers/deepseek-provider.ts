@@ -24,7 +24,7 @@ export class DeepSeekProvider extends BaseFreeLlmProvider {
     defaultModel: 'deepseek-chat',
   };
 
-  public async suggest(request: AiSuggestionRequest, modelOverride?: string): Promise<StorageResult<AiSuggestion[]>> {
+  public async suggest(_request: AiSuggestionRequest, modelOverride?: string): Promise<StorageResult<AiSuggestion[]>> {
     if (!(await this.isAvailable())) {
       return {
         success: false,

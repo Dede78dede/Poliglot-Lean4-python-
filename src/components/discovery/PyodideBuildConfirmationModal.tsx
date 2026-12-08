@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Hammer, X, AlertTriangle, ShieldCheck, Terminal, CheckCircle2 } from 'lucide-react';
+import { Hammer, X, AlertTriangle, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { pyodideBuildService, type PyodideBuildResult } from '../../services/discovery/pyodide-build-service';
 
 export interface PyodideBuildConfirmationModalProps {
@@ -92,7 +92,7 @@ export function PyodideBuildConfirmationModal({
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-slate-300 font-medium">Build Toolchain Selection</label>
+            <div className="text-slate-300 font-medium">Build Toolchain Selection</div>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -125,8 +125,9 @@ export function PyodideBuildConfirmationModal({
           {toolchain === 'cibuildwheel' && (
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <label className="text-slate-400 text-[11px]">cibuildwheel version:</label>
+                <label htmlFor="cibuildwheel-version" className="text-slate-400 text-[11px]">cibuildwheel version:</label>
                 <input
+                  id="cibuildwheel-version"
                   type="text"
                   value={cibuildwheelVersion}
                   onChange={(e) => setCibuildwheelVersion(e.target.value)}

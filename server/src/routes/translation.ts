@@ -1,75 +1,119 @@
 /**
- * Translation Express Routes (Phase 12, Sprint 12.3, Task TF3)
+ * Translation Express Routes (Phase 12, Sprint 12.3 -> Sprint 4 Zod Middleware & RFC 9457)
  */
 
-import { Router } from 'express';
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import { z } from 'zod';
 import { translationFidelityGate, type FidelityCheckRequest } from '../../../src/services/translation/fidelity-gate';
 import { lp2Adapter } from '../../../src/services/translation/lp2-adapter';
 import { automationMetrics } from '../../../src/services/proof/metrics/automation-metrics';
+import { FidelityCheckRequestSchema, Lp2TranslationRequestSchema } from '../../../src/types/contracts';
+import { BridgeError } from '../../../src/services/errors/bridge-error';
+import { validateRequest, getValidated, extractCorrelationId } from '../middleware/validate-request';
+import { sendProblem, sendProblemCode } from '../middleware/error-handler';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
 
 export const translationRouter = Router();
 
-translationRouter.post('/fidelity-check', async (req, res) => {
-  try {
-    const request = req.body as FidelityCheckRequest;
-    if (!request.direction || !request.source || !request.target) {
-      return res.status(400).json({
-        type: 'https://polyglot.dev/errors/invalid-json-input',
-        title: 'INVALID_JSON_INPUT',
-        status: 400,
-        detail: 'direction, source, and target are required fields.',
-      });
-    }
-
-    const result = await translationFidelityGate.check(request);
-    automationMetrics.recordTranslation(result.passed);
-    return res.json(result);
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : String(err);
-    return res.status(500).json({
-      type: 'https://polyglot.dev/errors/internal-server-error',
-      title: 'INTERNAL_SERVER_ERROR',
-      status: 500,
-      detail: message,
-    });
-  }
-});
-
-translationRouter.post('/lp2', async (req, res) => {
+function ensureLp2Enabled(req: Request, res: Response, next: NextFunction): void {
   if (!lp2Adapter.isEnabled()) {
-    return res.status(503).json({
-      type: 'https://polyglot.dev/errors/feature-disabled',
-      title: 'FEATURE_DISABLED',
-      status: 503,
+    sendProblemCode(req, res, 'FEATURE_DISABLED', {
       detail: 'LP² adapter is disabled by feature flag ENABLE_LP2=false.',
     });
+    return;
   }
+  next();
+}
 
-  try {
-    const { direction, source } = req.body as { direction: 'py2lean' | 'lean2py'; source: string };
-    if (!direction || !source) {
-      return res.status(400).json({
-        type: 'https://polyglot.dev/errors/invalid-json-input',
-        title: 'INVALID_JSON_INPUT',
-        status: 400,
-        detail: 'direction and source are required.',
-      });
-    }
-
-    const result = direction === 'py2lean'
-      ? await lp2Adapter.pyToLean(source)
-      : await lp2Adapter.leanToPy(source);
-
-    return res.json(result);
-  } catch (err: unknown) {
-    const anyErr = err as { httpStatus?: number; code?: string; message?: string };
-    const status = typeof anyErr?.httpStatus === 'number' ? anyErr.httpStatus : 500;
-    const message = err instanceof Error ? err.message : String(err);
-    return res.status(status).json({
-      type: `https://polyglot.dev/errors/${String(anyErr?.code ?? 'internal-server-error').toLowerCase().replace(/_/g, '-')}`,
-      title: anyErr?.code ?? 'INTERNAL_SERVER_ERROR',
-      status,
-      detail: message,
-    });
-  }
+const FidelityCheckRouteBodySchema = FidelityCheckRequestSchema.extend({
+  direction: z.enum(['python-to-lean', 'lean-to-python', 'py2lean', 'lean2py']),
+  tests: z.array(z.object({ input: z.unknown(), expectedOutput: z.unknown().optional() })).optional(),
+  assuranceData: z
+    .object({
+      claims: z.array(z.string()).optional(),
+      assumptions: z.array(z.string()).optional(),
+    })
+    .optional(),
 });
+
+type FidelityCheckRouteBody = z.infer<typeof FidelityCheckRouteBodySchema>;
+
+function normalizeFidelityDirection(direction: FidelityCheckRouteBody['direction']): FidelityCheckRequest['direction'] {
+  if (direction === 'py2lean') return 'python-to-lean';
+  if (direction === 'lean2py') return 'lean-to-python';
+  return direction;
+}
+
+translationRouter.post(
+  '/fidelity-check',
+  validateRequest({ body: FidelityCheckRouteBodySchema }),
+  async (req, res) => {
+    try {
+      const { body } = getValidated<Record<string, string>, Record<string, unknown>, FidelityCheckRouteBody>(res);
+      const direction = normalizeFidelityDirection(body.direction);
+      const request: FidelityCheckRequest = {
+        direction,
+        source: body.source,
+        target: body.target,
+        sourceLanguage:
+          body.sourceLanguage === 'python' || body.sourceLanguage === 'lean4'
+            ? body.sourceLanguage
+            : direction === 'python-to-lean'
+              ? 'python'
+              : 'lean4',
+        ...(body.tests !== undefined ? { tests: body.tests } : {}),
+        ...(body.assuranceData !== undefined ? { assuranceData: body.assuranceData } : {}),
+      };
+      const result = await translationFidelityGate.check(request);
+      automationMetrics.recordTranslation(result.passed);
+      return res.json(result);
+    } catch (err: unknown) {
+      sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', { detail: getErrorMessage(err) });
+      return;
+    }
+  }
+);
+
+translationRouter.post(
+  '/lp2',
+  ensureLp2Enabled,
+  validateRequest({ body: Lp2TranslationRequestSchema }),
+  async (req, res) => {
+    try {
+      const { body } = getValidated<
+        Record<string, string>,
+        Record<string, unknown>,
+        z.infer<typeof Lp2TranslationRequestSchema>
+      >(res);
+
+      const result =
+        body.direction === 'py2lean'
+          ? await lp2Adapter.pyToLean(body.source)
+          : await lp2Adapter.leanToPy(body.source);
+
+      return res.json(result);
+    } catch (err: unknown) {
+      if (err instanceof BridgeError) {
+        sendProblem(res, err.toProblemDetails());
+        return;
+      }
+      const anyErr = err as { httpStatus?: number; code?: string };
+      if (typeof anyErr?.httpStatus === 'number' && typeof anyErr?.code === 'string') {
+        const correlationId = extractCorrelationId(req);
+        sendProblem(res, {
+          type: `https://polyglot.dev/errors/${anyErr.code.toLowerCase().replace(/_/g, '-')}`,
+          title: anyErr.code,
+          status: anyErr.httpStatus,
+          detail: getErrorMessage(err),
+          code: anyErr.code,
+          correlationId,
+          retryable: false,
+          category: 'bridge',
+        });
+        return;
+      }
+      sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', { detail: getErrorMessage(err) });
+      return;
+    }
+  }
+);

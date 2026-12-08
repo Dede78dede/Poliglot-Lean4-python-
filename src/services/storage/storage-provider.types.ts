@@ -1,4 +1,4 @@
-import type { Project, ProjectFile } from '../../types/projects';
+import type { Project } from '../../types/projects';
 import type { StorageResult, StorageTarget, SyncStatusResult } from '../../types/storage';
 
 export interface StorageProjectSummary {

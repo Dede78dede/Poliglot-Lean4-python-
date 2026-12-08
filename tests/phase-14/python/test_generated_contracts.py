@@ -4,10 +4,14 @@ Validates:
 1. ResultEnvelope discriminated union validates success and failure branches
 2. Extra unknown fields raise ValidationError (extra='forbid')
 3. Frozen semantics prevent attribute mutation
-4. Hypothesis property-based fuzzing across ProofOutcome, LeanExecuteRequest,
-   and leancert_wrapper numerical certificate invariants
+4. Hypothesis property-based fuzzing across ProofOutcome, ResultEnvelope,
+   ProofReuseQuery, LeanExecuteRequest, and leancert_wrapper invariants
 """
 
+from __future__ import annotations
+
+import json
+import sys
 from typing import Any
 
 import pytest
@@ -20,10 +24,13 @@ from schemas.generated_contracts import (
     NumericBounds,
     ProblemDetails,
     ProofOutcome,
+    ProofReuseQuery,
     ResultEnvelope,
 )
 from server.src.services.leancert.leancert_wrapper import (
+    NumericalCertificate,
     evaluate_claim,
+    parse_method_kind,
     verify_scalar_bound,
 )
 
@@ -31,7 +38,7 @@ from server.src.services.leancert.leancert_wrapper import (
 def test_result_envelope_success_branch() -> None:
     """Validates that ResultEnvelope accepts valid ok: True branch."""
     adapter: TypeAdapter[Any] = TypeAdapter(ResultEnvelope)
-    payload = {
+    payload: dict[str, Any] = {
         "ok": True,
         "value": {"theorem": "nat_add_zero", "proof": "by rfl"},
         "correlationId": "corr-py-001",
@@ -46,7 +53,7 @@ def test_result_envelope_success_branch() -> None:
 def test_result_envelope_failure_branch() -> None:
     """Validates ResultEnvelope accepts ok: False branch with SerializedBridgeError."""
     adapter: TypeAdapter[Any] = TypeAdapter(ResultEnvelope)
-    payload = {
+    payload: dict[str, Any] = {
         "ok": False,
         "error": {
             "code": "FEATURE_DISABLED",
@@ -67,10 +74,12 @@ def test_result_envelope_failure_branch() -> None:
 def test_extra_forbidden_raises_validation_error() -> None:
     """Validates that extra='forbid' rejects unexpected fields."""
     with pytest.raises(ValidationError) as exc_info:
-        LeanExecuteRequest(
-            code="theorem t : True := trivial",
-            timeoutMs=5000,
-            unrecognized_field="illegal_payload",  # type: ignore[call-arg]
+        LeanExecuteRequest.model_validate(
+            {
+                "code": "theorem t : True := trivial",
+                "timeoutMs": 5000,
+                "unrecognized_field": "illegal_payload",
+            }
         )
     assert "extra_forbidden" in str(exc_info.value)
 
@@ -89,10 +98,12 @@ def test_frozen_semantics_prevent_mutation() -> None:
 def test_property_lean_execute_request_roundtrip(
     code: str, timeout_ms: int
 ) -> None:
-    """Property: valid LeanExecuteRequest preserves fields and rejects mutation."""
+    """Property: valid LeanExecuteRequest preserves fields and JSON roundtrip."""
     req = LeanExecuteRequest(code=code, timeoutMs=timeout_ms)
     assert req.code == code
     assert req.timeoutMs == timeout_ms
+    restored = LeanExecuteRequest.model_validate_json(req.model_dump_json())
+    assert restored == req
 
 
 @given(
@@ -111,6 +122,8 @@ def test_property_numeric_bounds_and_scalar_check(
     bounds = NumericBounds(lower=lo, upper=hi)
     assert bounds.lower == lo
     assert bounds.upper == hi
+    assert verify_scalar_bound(lo, lo, hi) is True
+    assert verify_scalar_bound(hi, lo, hi) is True
     mid = (lo + hi) / 2.0
     if lo <= mid <= hi:
         assert verify_scalar_bound(mid, lo, hi) is True
@@ -152,20 +165,100 @@ def test_property_problem_details_and_proof_outcome_discrimination(
     assert refuted["verified"] is False
 
 
+@given(
+    ok=st.booleans(),
+    corr=st.text(min_size=1, max_size=40),
+    ts=st.text(min_size=1, max_size=32),
+    msg=st.text(min_size=1, max_size=80),
+)
+def test_property_result_envelope_discriminated_roundtrip(
+    ok: bool, corr: str, ts: str, msg: str
+) -> None:
+    """Property: ResultEnvelope discriminates on 'ok' and roundtrips via JSON."""
+    adapter: TypeAdapter[Any] = TypeAdapter(ResultEnvelope)
+    payload: dict[str, Any] = (
+        {"ok": True, "value": {"msg": msg}, "correlationId": corr, "timestamp": ts}
+        if ok
+        else {
+            "ok": False,
+            "error": {
+                "code": "INTERNAL_SERVER_ERROR",
+                "problemType": "https://polyglot.dev/errors/internal-server-error",
+                "httpStatus": 500,
+                "message": msg,
+                "details": {},
+            },
+            "correlationId": corr,
+            "timestamp": ts,
+        }
+    )
+    parsed = adapter.validate_python(payload)
+    assert parsed.ok is ok
+    assert parsed.correlationId == corr
+    roundtripped = adapter.validate_json(parsed.model_dump_json())
+    assert roundtripped.ok is ok
+    assert roundtripped.correlationId == corr
+
+
+@given(
+    goal=st.text(min_size=1, max_size=120),
+    toolchain=st.text(min_size=1, max_size=32),
+    similarity=st.floats(
+        allow_nan=False, allow_infinity=False, min_value=0.0, max_value=1.0
+    ),
+)
+def test_property_proof_reuse_query_similarity_bounds(
+    goal: str, toolchain: str, similarity: float
+) -> None:
+    """Property: ProofReuseQuery enforces [0, 1] similarity bounds."""
+    query = ProofReuseQuery(
+        goal=goal,
+        leanToolchain=toolchain,
+        minSimilarity=similarity,
+    )
+    assert query.minSimilarity == similarity
+    with pytest.raises(ValidationError):
+        ProofReuseQuery(
+            goal=goal,
+            leanToolchain=toolchain,
+            minSimilarity=1.01,
+        )
+
+
+@given(
+    claim=st.text(min_size=1, max_size=100),
+    method=st.sampled_from(["interval", "taylor-model", "solver"]),
+)
+def test_property_numerical_certificate_deterministic_digest(
+    claim: str, method: str
+) -> None:
+    """Property: NumericalCertificate emits deterministic 64-char SHA-256."""
+    parsed_method = parse_method_kind(method)
+    cert_a = NumericalCertificate(claim, 0.0, 1.0, parsed_method)
+    cert_b = NumericalCertificate(claim, 0.0, 1.0, parsed_method)
+    assert cert_a.certificate_hash == cert_b.certificate_hash
+    assert len(cert_a.certificate_hash) == 64
+
+
 def test_leancert_wrapper_cli_main(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Exercise leancert_wrapper.main() across valid, invalid, and missing inputs."""
-    import json
-    import sys
-
+    monkeypatch.setattr(sys, "argv", ["leancert_wrapper.py"])
     from server.src.services.leancert.leancert_wrapper import main
 
-    monkeypatch.setattr(sys, "argv", ["leancert_wrapper.py"])
     main()
     assert json.loads(capsys.readouterr().out)["error"] == "MISSING_PAYLOAD"
 
     monkeypatch.setattr(sys, "argv", ["leancert_wrapper.py", "{not-json"])
+    main()
+    assert json.loads(capsys.readouterr().out)["verified"] is False
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["leancert_wrapper.py", json.dumps({"claim": "x^2 >= 0", "method": "bad"})],
+    )
     main()
     assert json.loads(capsys.readouterr().out)["verified"] is False
 

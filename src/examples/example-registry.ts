@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import type { SupportedLanguage } from '../types/language';
 
 export const EXAMPLE_DIFFICULTIES = ['beginner', 'intermediate', 'advanced'] as const;
 export type ExampleDifficulty = (typeof EXAMPLE_DIFFICULTIES)[number];

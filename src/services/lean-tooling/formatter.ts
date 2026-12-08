@@ -44,7 +44,7 @@ export class LeanFormatterService {
    */
   public async formatLean(
     code: string,
-    mode: 'document' | 'selection' = 'document'
+    _mode: 'document' | 'selection' = 'document'
   ): Promise<string> {
     if (!this.enabled && !this.isToolVerifiedAtBuildTime) {
       throw new Error('FORMATTER_UNAVAILABLE: lean-fmt repository is not verified at build time. Use pretty-lean fallback or enable ENABLE_LEAN_FMT.');
