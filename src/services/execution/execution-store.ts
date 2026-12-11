@@ -1,4 +1,4 @@
-import { ExternalStoreBase } from '../stores/external-store-base';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
 import type { ExecutionState, ExecutionResult, ExecutionError } from '../../types/execution';
 import type { SupportedLanguage } from '../../types/language';
 

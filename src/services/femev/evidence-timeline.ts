@@ -18,8 +18,8 @@ import {
   type EpistemicStatus,
   canTransition,
 } from '../../types/epistemic-status';
-import { BridgeError } from '../errors/bridge-error';
-import { createLogger, StructuredLogger } from '../logging/logger';
+import { BridgeError } from '../../../shared/errors/bridge-error';
+import { createLogger, StructuredLogger } from '../../../shared/logging/logger';
 import { femevEngine } from './femev-engine';
 import { femevOrchestrator } from './femev-orchestrator';
 

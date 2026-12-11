@@ -8,10 +8,10 @@ import type { Express } from 'express';
 import { createApp } from '../../server/src/app';
 import { UserStore } from '../../server/src/services/auth/user-store';
 import { TokenVault } from '../../server/src/services/auth/token-vault';
-import { APP_ROLES } from '../../src/services/auth/roles';
+import { APP_ROLES } from '../../shared/auth/roles';
 import { DEFAULT_SETTINGS } from '../../src/services/settings/settings-store';
 import { backendOtelEngine } from '../../src/services/telemetry/otel-backend';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { sha256Hex } from '../../server/src/services/verification/server-provenance';
 
 describe('Backend Auth, RBAC & Full Router Integration (Supertest)', () => {

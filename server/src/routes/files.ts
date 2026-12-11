@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { archiveService } from '../../../src/services/files/archive-service';
 import { trashService } from '../../../src/services/files/trash-service';
 import { previewService } from '../../../src/services/files/preview-service';
-import { BridgeError } from '../../../src/services/errors/bridge-error';
+import { BridgeError } from '../../../shared/errors/bridge-error';
 import { validateRequest, getValidated } from '../middleware/validate-request';
 import { sendProblem, sendProblemCode } from '../middleware/error-handler';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
@@ -26,6 +26,13 @@ const ArchivePayloadSchema = z.object({
 const SoftDeleteBodySchema = z.object({
   content: z.string().optional().default(''),
 });
+
+function extractWildcardPath(param: string | readonly string[] | undefined): string {
+  if (Array.isArray(param)) {
+    return param.join('/');
+  }
+  return typeof param === 'string' ? param : '';
+}
 
 export function createFilesRouter(): Router {
   const router = Router();
@@ -135,9 +142,9 @@ export function createFilesRouter(): Router {
     res.status(200).json({ items });
   });
 
-  // POST /api/v1/files/:path(*)/restore - Restore a trashed file
-  router.post('/:path(*)/restore', (req: Request, res: Response): void => {
-    const targetPath = req.params['path'] ?? '';
+  // POST /api/v1/files/*path/restore - Restore a trashed file
+  router.post('/*path/restore', (req: Request, res: Response): void => {
+    const targetPath = extractWildcardPath(req.params['path']);
     try {
       const restored = trashService.restoreFromTrash(targetPath);
       res.status(200).json({
@@ -156,12 +163,12 @@ export function createFilesRouter(): Router {
     }
   });
 
-  // DELETE /api/v1/files/:path(*) - Soft delete file to trash
+  // DELETE /api/v1/files/*path - Soft delete file to trash
   router.delete(
-    '/:path(*)',
+    '/*path',
     validateRequest({ body: SoftDeleteBodySchema }),
     (req: Request, res: Response): void => {
-      const targetPath = req.params['path'] ?? '';
+      const targetPath = extractWildcardPath(req.params['path']);
       const { body } = getValidated<
         Record<string, string>,
         Record<string, unknown>,

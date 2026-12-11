@@ -25,7 +25,7 @@ export const DEFAULT_BUDGETS: Record<string, { daily: number; monthly: number }>
   'axle': { daily: 200_000, monthly: 4_000_000 },
 };
 
-import { ExternalStoreBase } from '../stores/external-store-base';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
 
 export class TokenBudgetManager extends ExternalStoreBase<readonly TokenBudget[]> {
   private readonly budgets = new Map<string, { usedToday: number; usedThisMonth: number; lastResetDate: string; lastResetMonth: string }>();

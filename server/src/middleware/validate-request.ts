@@ -12,7 +12,7 @@ import {
   ERROR_REGISTRY,
   createProblemDetails,
   type ProblemDetails,
-} from '../../../src/services/errors/error-registry';
+} from '../../../shared/errors/error-registry';
 
 export interface RequestValidationSchemas<
   TParams extends z.ZodTypeAny = z.ZodTypeAny,

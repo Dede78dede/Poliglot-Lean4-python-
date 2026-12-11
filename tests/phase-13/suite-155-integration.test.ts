@@ -10,7 +10,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { withEnvelope } from '../../src/shared/contracts/with-envelope';
+import { withEnvelope } from '../../shared/contracts/with-envelope';
 import { PersistentNotebookKernel } from '../../src/workers/notebook.worker';
 import { exportToIpynb } from '../../src/types/notebook';
 import { ConfigManager } from '../../src/services/config/config-manager';

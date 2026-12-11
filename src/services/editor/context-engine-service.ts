@@ -7,7 +7,7 @@
  * - Generates Lean 4 code lenses (exact?, simp?, omega?) and parameter inlay hints
  */
 
-import { FEATURE_FLAGS, featureFlagRegistry } from '../flags/feature-flag-registry';
+import { FEATURE_FLAGS, featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import { PYTHON_SNIPPETS, LEAN4_SNIPPETS } from './snippet-registry';
 
 export const CONTEXT_ENGINE_LANGUAGES = [

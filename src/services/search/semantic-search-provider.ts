@@ -28,7 +28,7 @@ export interface SemanticSearchProvider {
   isAvailable(): Promise<boolean>;
 }
 
-import { ExternalStoreBase } from '../stores/external-store-base';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
 
 export class SemanticSearchRegistry extends ExternalStoreBase<readonly SemanticSearchProvider[]> {
   private readonly providers = new Map<string, SemanticSearchProvider>();

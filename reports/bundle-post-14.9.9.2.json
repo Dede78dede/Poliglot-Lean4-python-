@@ -1,10 +1,10 @@
 {
-  "timestamp": "2026-12-08T20:03:47.988Z",
+  "timestamp": "2026-12-11T12:31:01.870Z",
   "phase": "2.3.0-rc",
   "provenance": {
     "gitSha": "UNAVAILABLE_NO_GIT",
     "nodeVersion": "v22.23.5",
-    "lockfileSha256": "c763a8c0847d5699aca6599ebb1f515416372bca662e90aaa3652cc0e2915b99",
+    "lockfileSha256": "6843e357b05b00e8011bbcf43f1879e09f7e7eec6db4a1488a7ee4661c4868c7",
     "command": "npm run build && npm run bundle:measure"
   },
   "methodology": {
@@ -23,21 +23,21 @@
     "maxAccountingDiscrepancyKb": 0.5
   },
   "measured": {
-    "mainEntryGzipKb": 59.45,
-    "totalJsGzipKb": 456.71,
-    "totalJsRawKb": 1637.29,
-    "cssGzipKb": 16.71,
+    "mainEntryGzipKb": 60.06,
+    "totalJsGzipKb": 459.26,
+    "totalJsRawKb": 1645.98,
+    "cssGzipKb": 16.75,
     "htmlGzipKb": 1.8,
-    "initialLoadGzipKb": 211.91,
-    "maxSingleChunkGzipKb": 59.45,
-    "accountingDiscrepancyKb": 0.02
+    "initialLoadGzipKb": 212.92,
+    "maxSingleChunkGzipKb": 60.06,
+    "accountingDiscrepancyKb": 0.01
   },
   "initialLoadChunks": [
-    "index-BANqU73r.js",
+    "index-DPlrg2Us.js",
     "rolldown-runtime-XKyaHtl9.js",
     "react-vendor-WVuSS3nR.js",
     "aria-vendor-wQ71rXuA.js",
-    "error-utils-CoHvV9iG.js",
+    "error-utils-BLxYAB9J.js",
     "icons-vendor-BXC1ohAd.js",
     "external-store-base-CKq9KhT4.js",
     "api-endpoints-DpT-uiDi.js",
@@ -45,14 +45,14 @@
     "provider-capabilities-BQkHbMJw.js",
     "preload-helper-7y9sWmk5.js",
     "zod-vendor-CrPT3OgE.js",
-    "PyodideContext-CLGhTuJj.js",
+    "PyodideContext-BWMYbfnL.js",
     "browser-C8cc1i9H.js",
     "project-repository-ipiUtM8f.js"
   ],
   "chunks": [
     {
-      "name": "index-BANqU73r.js",
-      "gzipKb": 59.45
+      "name": "index-DPlrg2Us.js",
+      "gzipKb": 60.06
     },
     {
       "name": "react-vendor-WVuSS3nR.js",
@@ -63,7 +63,7 @@
       "gzipKb": 47.66
     },
     {
-      "name": "yjs-runtime-BqaOiwpr.js",
+      "name": "yjs-runtime-C_H6bMCr.js",
       "gzipKb": 25.14
     },
     {
@@ -71,11 +71,11 @@
       "gzipKb": 24.71
     },
     {
-      "name": "FemevDrawer-0VOA4zvf.js",
+      "name": "FemevDrawer-C9yUZSOc.js",
       "gzipKb": 20.27
     },
     {
-      "name": "CommandPalette-fzYX_tim.js",
+      "name": "CommandPalette-BMDFiQTV.js",
       "gzipKb": 19.59
     },
     {
@@ -83,31 +83,31 @@
       "gzipKb": 18.35
     },
     {
-      "name": "PaperproofPanel-32ZtXjo3.js",
+      "name": "PaperproofPanel-DnH3bzDp.js",
       "gzipKb": 11.09
     },
     {
-      "name": "ChatPanel-BBDqx0Tu.js",
+      "name": "ChatPanel-DWDazhWz.js",
       "gzipKb": 10.12
     },
     {
-      "name": "BlueprintWorkspaceModal-BRSDGoqv.js",
+      "name": "BlueprintWorkspaceModal-BtncI9fx.js",
       "gzipKb": 9.2
     },
     {
-      "name": "ProofAutomationPanel-BHC1T-XZ.js",
+      "name": "ProofAutomationPanel-BiV-Swr4.js",
       "gzipKb": 9.12
     },
     {
-      "name": "FileExplorer-BXluMb9I.js",
+      "name": "FileExplorer-BcRot82_.js",
       "gzipKb": 8.97
     },
     {
-      "name": "AutoCorrectionPanel-B82bJgcO.js",
-      "gzipKb": 8.43
+      "name": "AutoCorrectionPanel-CsEsc4kq.js",
+      "gzipKb": 8.45
     },
     {
-      "name": "FEMEVView-DSMbaaMR.js",
+      "name": "FEMEVView-Dp6W1daT.js",
       "gzipKb": 8.03
     },
     {
@@ -115,7 +115,7 @@
       "gzipKb": 7.86
     },
     {
-      "name": "SecretsManager-BXp7V0Zk.js",
+      "name": "SecretsManager-BmjP3WXX.js",
       "gzipKb": 7.66
     },
     {
@@ -123,7 +123,7 @@
       "gzipKb": 6.63
     },
     {
-      "name": "FiveTierMemoryDrawer-7b7cPEix.js",
+      "name": "FiveTierMemoryDrawer-Cd02_Yn5.js",
       "gzipKb": 6.61
     },
     {
@@ -131,23 +131,23 @@
       "gzipKb": 5.94
     },
     {
-      "name": "StorageModal-vsKIqv_i.js",
+      "name": "StorageModal-SBmdcQav.js",
       "gzipKb": 5.82
     },
     {
-      "name": "InteractionPanel-2FhZI8in.js",
+      "name": "InteractionPanel-BiUD0Vu5.js",
       "gzipKb": 5.74
     },
     {
-      "name": "SettingsModal-BgE0DHR8.js",
+      "name": "SettingsModal-CYy2oxYZ.js",
       "gzipKb": 5.59
     },
     {
-      "name": "EditorPane-CZnETxlO.js",
+      "name": "EditorPane-D07A1WGH.js",
       "gzipKb": 5.21
     },
     {
-      "name": "BlueprintCanvas-Dav4pG__.js",
+      "name": "BlueprintCanvas-BTCRy8k3.js",
       "gzipKb": 4.94
     },
     {
@@ -155,11 +155,15 @@
       "gzipKb": 4.64
     },
     {
-      "name": "AuthModal-DCTBqHv_.js",
+      "name": "AuthModal-7iqL4QHZ.js",
       "gzipKb": 4.56
     },
     {
-      "name": "RecommendationsPanel-DmRQySs1.js",
+      "name": "pyodide.worker-IEAEChXF.js",
+      "gzipKb": 4.35
+    },
+    {
+      "name": "RecommendationsPanel-BNx6JfQL.js",
       "gzipKb": 4.23
     },
     {
@@ -167,55 +171,51 @@
       "gzipKb": 3.95
     },
     {
-      "name": "NewProjectModal-DIJL9Lnx.js",
+      "name": "NewProjectModal-Cs6AnvZ5.js",
       "gzipKb": 3.85
     },
     {
-      "name": "showcase-CxYkeIuT.js",
-      "gzipKb": 3.63
+      "name": "showcase-DE8pE-Ei.js",
+      "gzipKb": 3.62
     },
     {
-      "name": "LSpecPanel-hfHQ2udC.js",
+      "name": "LSpecPanel-BqtDqfXC.js",
       "gzipKb": 3.49
     },
     {
-      "name": "lean-beam-client-Cttox2DB.js",
+      "name": "lean-beam-client-BkWbMomQ.js",
       "gzipKb": 3.42
     },
     {
-      "name": "CollaborationPanel-CHO1wHfZ.js",
+      "name": "CollaborationPanel-O94Bl_md.js",
       "gzipKb": 3.17
-    },
-    {
-      "name": "ProjectDrawer-BXeKAQM2.js",
-      "gzipKb": 3.05
     },
     {
       "name": "project-repository-ipiUtM8f.js",
       "gzipKb": 3.05
     },
     {
-      "name": "pyodide.worker-DC-ZiYi6.js",
-      "gzipKb": 2.82
+      "name": "ProjectDrawer-DtJqJvxV.js",
+      "gzipKb": 3.04
+    },
+    {
+      "name": "PyodideContext-BWMYbfnL.js",
+      "gzipKb": 2.01
     },
     {
       "name": "DiffViewer-Dqx6lm2_.js",
       "gzipKb": 1.68
     },
     {
-      "name": "PyodideContext-CLGhTuJj.js",
-      "gzipKb": 1.63
-    },
-    {
-      "name": "error-utils-CoHvV9iG.js",
-      "gzipKb": 1.6
+      "name": "error-utils-BLxYAB9J.js",
+      "gzipKb": 1.62
     },
     {
       "name": "ArchonPanel-yVlaxtUT.js",
       "gzipKb": 1.56
     },
     {
-      "name": "y-monaco-dVGELCFj.js",
+      "name": "y-monaco-CmkX0n0I.js",
       "gzipKb": 1.48
     },
     {
@@ -239,7 +239,7 @@
       "gzipKb": 0.73
     },
     {
-      "name": "tabs-DiCMZiRa.js",
+      "name": "tabs-8VS6QENm.js",
       "gzipKb": 0.66
     },
     {
@@ -269,39 +269,39 @@
       "gzipBytes": 1600,
       "gzipKb": 1.56
     },
-    "AuthModal-DCTBqHv_.js": {
+    "AuthModal-7iqL4QHZ.js": {
       "rawBytes": 24644,
-      "gzipBytes": 4668,
+      "gzipBytes": 4667,
       "gzipKb": 4.56
     },
-    "AutoCorrectionPanel-B82bJgcO.js": {
-      "rawBytes": 36116,
-      "gzipBytes": 8629,
-      "gzipKb": 8.43
+    "AutoCorrectionPanel-CsEsc4kq.js": {
+      "rawBytes": 36154,
+      "gzipBytes": 8652,
+      "gzipKb": 8.45
     },
-    "BlueprintCanvas-Dav4pG__.js": {
+    "BlueprintCanvas-BTCRy8k3.js": {
       "rawBytes": 19669,
-      "gzipBytes": 5061,
+      "gzipBytes": 5062,
       "gzipKb": 4.94
     },
-    "BlueprintWorkspaceModal-BRSDGoqv.js": {
+    "BlueprintWorkspaceModal-BtncI9fx.js": {
       "rawBytes": 45588,
-      "gzipBytes": 9422,
+      "gzipBytes": 9423,
       "gzipKb": 9.2
     },
-    "ChatPanel-BBDqx0Tu.js": {
+    "ChatPanel-DWDazhWz.js": {
       "rawBytes": 38240,
-      "gzipBytes": 10358,
+      "gzipBytes": 10360,
       "gzipKb": 10.12
     },
-    "CollaborationPanel-CHO1wHfZ.js": {
+    "CollaborationPanel-O94Bl_md.js": {
       "rawBytes": 11650,
-      "gzipBytes": 3247,
+      "gzipBytes": 3249,
       "gzipKb": 3.17
     },
-    "CommandPalette-fzYX_tim.js": {
+    "CommandPalette-BMDFiQTV.js": {
       "rawBytes": 61304,
-      "gzipBytes": 20057,
+      "gzipBytes": 20056,
       "gzipKb": 19.59
     },
     "DiffViewer-Dqx6lm2_.js": {
@@ -309,39 +309,39 @@
       "gzipBytes": 1718,
       "gzipKb": 1.68
     },
-    "EditorPane-CZnETxlO.js": {
+    "EditorPane-D07A1WGH.js": {
       "rawBytes": 13344,
-      "gzipBytes": 5336,
+      "gzipBytes": 5334,
       "gzipKb": 5.21
     },
-    "FEMEVView-DSMbaaMR.js": {
+    "FEMEVView-Dp6W1daT.js": {
       "rawBytes": 35561,
-      "gzipBytes": 8222,
+      "gzipBytes": 8223,
       "gzipKb": 8.03
     },
-    "FemevDrawer-0VOA4zvf.js": {
+    "FemevDrawer-C9yUZSOc.js": {
       "rawBytes": 89450,
-      "gzipBytes": 20755,
+      "gzipBytes": 20756,
       "gzipKb": 20.27
     },
-    "FileExplorer-BXluMb9I.js": {
+    "FileExplorer-BcRot82_.js": {
       "rawBytes": 40776,
-      "gzipBytes": 9185,
+      "gzipBytes": 9183,
       "gzipKb": 8.97
     },
-    "FiveTierMemoryDrawer-7b7cPEix.js": {
+    "FiveTierMemoryDrawer-Cd02_Yn5.js": {
       "rawBytes": 29946,
-      "gzipBytes": 6766,
+      "gzipBytes": 6764,
       "gzipKb": 6.61
     },
-    "InteractionPanel-2FhZI8in.js": {
+    "InteractionPanel-BiUD0Vu5.js": {
       "rawBytes": 22249,
-      "gzipBytes": 5873,
+      "gzipBytes": 5874,
       "gzipKb": 5.74
     },
-    "LSpecPanel-hfHQ2udC.js": {
+    "LSpecPanel-BqtDqfXC.js": {
       "rawBytes": 12412,
-      "gzipBytes": 3572,
+      "gzipBytes": 3574,
       "gzipKb": 3.49
     },
     "McpToolsDrawer-zpok9FzL.js": {
@@ -349,9 +349,9 @@
       "gzipBytes": 6794,
       "gzipKb": 6.63
     },
-    "NewProjectModal-DIJL9Lnx.js": {
+    "NewProjectModal-Cs6AnvZ5.js": {
       "rawBytes": 13821,
-      "gzipBytes": 3942,
+      "gzipBytes": 3941,
       "gzipKb": 3.85
     },
     "NotebookPanel-BdPgc4gw.js": {
@@ -359,7 +359,7 @@
       "gzipBytes": 4048,
       "gzipKb": 3.95
     },
-    "PaperproofPanel-32ZtXjo3.js": {
+    "PaperproofPanel-DnH3bzDp.js": {
       "rawBytes": 40333,
       "gzipBytes": 11357,
       "gzipKb": 11.09
@@ -369,37 +369,37 @@
       "gzipBytes": 18787,
       "gzipKb": 18.35
     },
-    "ProjectDrawer-BXeKAQM2.js": {
+    "ProjectDrawer-DtJqJvxV.js": {
       "rawBytes": 12599,
-      "gzipBytes": 3119,
-      "gzipKb": 3.05
+      "gzipBytes": 3117,
+      "gzipKb": 3.04
     },
-    "ProofAutomationPanel-BHC1T-XZ.js": {
+    "ProofAutomationPanel-BiV-Swr4.js": {
       "rawBytes": 43585,
-      "gzipBytes": 9339,
+      "gzipBytes": 9341,
       "gzipKb": 9.12
     },
-    "PyodideContext-CLGhTuJj.js": {
-      "rawBytes": 4362,
-      "gzipBytes": 1665,
-      "gzipKb": 1.63
+    "PyodideContext-BWMYbfnL.js": {
+      "rawBytes": 5910,
+      "gzipBytes": 2062,
+      "gzipKb": 2.01
     },
-    "RecommendationsPanel-DmRQySs1.js": {
+    "RecommendationsPanel-BNx6JfQL.js": {
       "rawBytes": 15354,
-      "gzipBytes": 4331,
+      "gzipBytes": 4330,
       "gzipKb": 4.23
     },
-    "SecretsManager-BXp7V0Zk.js": {
+    "SecretsManager-BmjP3WXX.js": {
       "rawBytes": 33681,
-      "gzipBytes": 7840,
+      "gzipBytes": 7839,
       "gzipKb": 7.66
     },
-    "SettingsModal-BgE0DHR8.js": {
+    "SettingsModal-CYy2oxYZ.js": {
       "rawBytes": 26455,
-      "gzipBytes": 5722,
+      "gzipBytes": 5720,
       "gzipKb": 5.59
     },
-    "StorageModal-vsKIqv_i.js": {
+    "StorageModal-SBmdcQav.js": {
       "rawBytes": 30772,
       "gzipBytes": 5957,
       "gzipKb": 5.82
@@ -434,10 +434,10 @@
       "gzipBytes": 6086,
       "gzipKb": 5.94
     },
-    "error-utils-CoHvV9iG.js": {
-      "rawBytes": 3969,
-      "gzipBytes": 1642,
-      "gzipKb": 1.6
+    "error-utils-BLxYAB9J.js": {
+      "rawBytes": 4008,
+      "gzipBytes": 1655,
+      "gzipKb": 1.62
     },
     "external-store-base-CKq9KhT4.js": {
       "rawBytes": 967,
@@ -449,17 +449,17 @@
       "gzipBytes": 8052,
       "gzipKb": 7.86
     },
-    "index-BANqU73r.js": {
-      "rawBytes": 216548,
-      "gzipBytes": 60879,
-      "gzipKb": 59.45
+    "index-DKRTbo2Z.css": {
+      "rawBytes": 112850,
+      "gzipBytes": 17154,
+      "gzipKb": 16.75
     },
-    "index-DfZv5-_w.css": {
-      "rawBytes": 112398,
-      "gzipBytes": 17111,
-      "gzipKb": 16.71
+    "index-DPlrg2Us.js": {
+      "rawBytes": 219297,
+      "gzipBytes": 61498,
+      "gzipKb": 60.06
     },
-    "lean-beam-client-Cttox2DB.js": {
+    "lean-beam-client-BkWbMomQ.js": {
       "rawBytes": 13855,
       "gzipBytes": 3504,
       "gzipKb": 3.42
@@ -489,10 +489,10 @@
       "gzipBytes": 1096,
       "gzipKb": 1.07
     },
-    "pyodide.worker-DC-ZiYi6.js": {
-      "rawBytes": 7408,
-      "gzipBytes": 2884,
-      "gzipKb": 2.82
+    "pyodide.worker-IEAEChXF.js": {
+      "rawBytes": 11932,
+      "gzipBytes": 4452,
+      "gzipKb": 4.35
     },
     "react-vendor-WVuSS3nR.js": {
       "rawBytes": 181282,
@@ -504,14 +504,14 @@
       "gzipBytes": 429,
       "gzipKb": 0.42
     },
-    "showcase-CxYkeIuT.js": {
+    "showcase-DE8pE-Ei.js": {
       "rawBytes": 14675,
-      "gzipBytes": 3712,
-      "gzipKb": 3.63
+      "gzipBytes": 3711,
+      "gzipKb": 3.62
     },
-    "tabs-DiCMZiRa.js": {
+    "tabs-8VS6QENm.js": {
       "rawBytes": 1410,
-      "gzipBytes": 680,
+      "gzipBytes": 679,
       "gzipKb": 0.66
     },
     "toolchain-policy-BPMVJ0E2.js": {
@@ -519,14 +519,14 @@
       "gzipBytes": 277,
       "gzipKb": 0.27
     },
-    "y-monaco-dVGELCFj.js": {
+    "y-monaco-CmkX0n0I.js": {
       "rawBytes": 4488,
-      "gzipBytes": 1512,
+      "gzipBytes": 1514,
       "gzipKb": 1.48
     },
-    "yjs-runtime-BqaOiwpr.js": {
+    "yjs-runtime-C_H6bMCr.js": {
       "rawBytes": 85074,
-      "gzipBytes": 25748,
+      "gzipBytes": 25747,
       "gzipKb": 25.14
     },
     "zod-vendor-CrPT3OgE.js": {
@@ -536,7 +536,7 @@
     },
     "index.html": {
       "rawBytes": 5775,
-      "gzipBytes": 1844,
+      "gzipBytes": 1841,
       "gzipKb": 1.8
     }
   },
@@ -544,8 +544,8 @@
   "verdict": "PASS",
   "failureReasons": [],
   "advisoryWarnings": [
-    "Total JS 456.71 KB > 290 KB (ADR-017 legacy target)"
+    "Total JS 459.26 KB > 290 KB (ADR-017 legacy target)"
   ],
-  "marginMainKb": 120.55,
-  "marginTotalKb": -166.71
+  "marginMainKb": 119.94,
+  "marginTotalKb": -169.26
 }

@@ -12,7 +12,6 @@ import type { WorkspaceStore } from '../services/collaboration/workspace-store';
 import { extractBlueprintDAG, type SourceFilePayload } from '../../../shared/collaboration/blueprint-extractor';
 import { validateRequest, getValidated } from '../middleware/validate-request';
 import { sendProblemCode } from '../middleware/error-handler';
-import { getErrorMessage } from '../../../shared/errors/error-utils';
 
 const WorkspaceIdParamSchema = z.object({
   id: z.string().min(1),
@@ -100,35 +99,27 @@ export function createWorkspacesRouter(store: WorkspaceStore): Router {
   const router = Router();
 
   // List all workspaces
-  router.get('/', (req: Request, res: Response) => {
-    try {
-      const summaries = store.listWorkspaces();
-      res.status(200).json({ workspaces: summaries });
-    } catch (err: unknown) {
-      sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', { detail: getErrorMessage(err) });
-    }
+  router.get('/', (_req: Request, res: Response) => {
+    const summaries = store.listWorkspaces();
+    res.status(200).json({ workspaces: summaries });
   });
 
   // Create new workspace
   router.post(
     '/',
     validateRequest({ body: CreateWorkspaceBodySchema }),
-    (req: Request, res: Response) => {
-      try {
-        const { body } = getValidated<Record<string, string>, Record<string, unknown>, CreateWorkspaceBody>(res);
-        const ws = store.createWorkspace({
-          id: body.id,
-          name: body.name,
-          description: body.description ?? '',
-          toolchain: body.toolchain,
-          nodes: body.nodes as Parameters<WorkspaceStore['createWorkspace']>[0]['nodes'],
-          edges: body.edges as Parameters<WorkspaceStore['createWorkspace']>[0]['edges'],
-        });
+    (_req: Request, res: Response) => {
+      const { body } = getValidated<Record<string, string>, Record<string, unknown>, CreateWorkspaceBody>(res);
+      const ws = store.createWorkspace({
+        id: body.id,
+        name: body.name,
+        description: body.description ?? '',
+        toolchain: body.toolchain,
+        nodes: body.nodes as Parameters<WorkspaceStore['createWorkspace']>[0]['nodes'],
+        edges: body.edges as Parameters<WorkspaceStore['createWorkspace']>[0]['edges'],
+      });
 
-        res.status(201).json({ workspace: ws });
-      } catch (err: unknown) {
-        sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', { detail: getErrorMessage(err) });
-      }
+      res.status(201).json({ workspace: ws });
     }
   );
 
@@ -137,17 +128,13 @@ export function createWorkspacesRouter(store: WorkspaceStore): Router {
     '/:id',
     validateRequest({ params: WorkspaceIdParamSchema }),
     (req: Request, res: Response) => {
-      try {
-        const { params } = getValidated<WorkspaceIdParam, Record<string, unknown>, unknown>(res);
-        const ws = store.getWorkspace(params.id);
-        if (!ws) {
-          sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', { detail: 'Workspace not found' });
-          return;
-        }
-        res.status(200).json({ workspace: ws });
-      } catch (err: unknown) {
-        sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', { detail: getErrorMessage(err) });
+      const { params } = getValidated<WorkspaceIdParam, Record<string, unknown>, unknown>(res);
+      const ws = store.getWorkspace(params.id);
+      if (!ws) {
+        sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', { detail: 'Workspace not found' });
+        return;
       }
+      res.status(200).json({ workspace: ws });
     }
   );
 
@@ -156,22 +143,18 @@ export function createWorkspacesRouter(store: WorkspaceStore): Router {
     '/:id/blueprint',
     validateRequest({ params: WorkspaceIdParamSchema }),
     (req: Request, res: Response) => {
-      try {
-        const { params } = getValidated<WorkspaceIdParam, Record<string, unknown>, unknown>(res);
-        const ws = store.getWorkspace(params.id);
-        if (!ws) {
-          sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', { detail: 'Workspace not found' });
-          return;
-        }
-        res.status(200).json({
-          nodes: ws.nodes,
-          edges: ws.edges,
-          budget: ws.budget,
-          roadmap: ws.roadmap,
-        });
-      } catch (err: unknown) {
-        sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', { detail: getErrorMessage(err) });
+      const { params } = getValidated<WorkspaceIdParam, Record<string, unknown>, unknown>(res);
+      const ws = store.getWorkspace(params.id);
+      if (!ws) {
+        sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', { detail: 'Workspace not found' });
+        return;
       }
+      res.status(200).json({
+        nodes: ws.nodes,
+        edges: ws.edges,
+        budget: ws.budget,
+        roadmap: ws.roadmap,
+      });
     }
   );
 
@@ -179,14 +162,10 @@ export function createWorkspacesRouter(store: WorkspaceStore): Router {
   router.post(
     '/:id/blueprint/extract',
     validateRequest({ params: WorkspaceIdParamSchema, body: ExtractBlueprintBodySchema }),
-    (req: Request, res: Response) => {
-      try {
-        const { body } = getValidated<WorkspaceIdParam, Record<string, unknown>, ExtractBlueprintBody>(res);
-        const extracted = extractBlueprintDAG(body.files as SourceFilePayload[]);
-        res.status(200).json(extracted);
-      } catch (err: unknown) {
-        sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', { detail: getErrorMessage(err) });
-      }
+    (_req: Request, res: Response) => {
+      const { body } = getValidated<WorkspaceIdParam, Record<string, unknown>, ExtractBlueprintBody>(res);
+      const extracted = extractBlueprintDAG(body.files as SourceFilePayload[]);
+      res.status(200).json(extracted);
     }
   );
 
@@ -194,27 +173,23 @@ export function createWorkspacesRouter(store: WorkspaceStore): Router {
   router.post(
     '/:id/blueprint/claim',
     validateRequest({ params: WorkspaceIdParamSchema, body: ClaimNodeBodySchema }),
-    (req: Request, res: Response) => {
-      try {
-        const { params, body } = getValidated<WorkspaceIdParam, Record<string, unknown>, ClaimNodeBody>(res);
-        const result = store.claimNode(
-          params.id,
-          body.nodeId,
-          { id: body.userId, name: body.userName, color: body.userColor },
-          body.agentType,
-          body.notes
-        );
+    (_req: Request, res: Response) => {
+      const { params, body } = getValidated<WorkspaceIdParam, Record<string, unknown>, ClaimNodeBody>(res);
+      const result = store.claimNode(
+        params.id,
+        body.nodeId,
+        { id: body.userId, name: body.userName, color: body.userColor },
+        body.agentType,
+        body.notes
+      );
 
-        if (!result.success) {
-          const statusCode = result.code === 'CONFLICT_ALREADY_CLAIMED' ? 409 : 400;
-          res.status(statusCode).json(result);
-          return;
-        }
-
-        res.status(200).json(result);
-      } catch (err: unknown) {
-        sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', { detail: getErrorMessage(err) });
+      if (!result.success) {
+        const statusCode = result.code === 'CONFLICT_ALREADY_CLAIMED' ? 409 : 400;
+        res.status(statusCode).json(result);
+        return;
       }
+
+      res.status(200).json(result);
     }
   );
 
@@ -222,19 +197,15 @@ export function createWorkspacesRouter(store: WorkspaceStore): Router {
   router.post(
     '/:id/blueprint/release',
     validateRequest({ params: WorkspaceIdParamSchema, body: ReleaseNodeBodySchema }),
-    (req: Request, res: Response) => {
-      try {
-        const { params, body } = getValidated<WorkspaceIdParam, Record<string, unknown>, ReleaseNodeBody>(res);
-        const result = store.releaseNode(params.id, body.nodeId, body.userId);
-        if (!result.success) {
-          res.status(400).json(result);
-          return;
-        }
-
-        res.status(200).json(result);
-      } catch (err: unknown) {
-        sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', { detail: getErrorMessage(err) });
+    (_req: Request, res: Response) => {
+      const { params, body } = getValidated<WorkspaceIdParam, Record<string, unknown>, ReleaseNodeBody>(res);
+      const result = store.releaseNode(params.id, body.nodeId, body.userId);
+      if (!result.success) {
+        res.status(400).json(result);
+        return;
       }
+
+      res.status(200).json(result);
     }
   );
 
@@ -242,26 +213,22 @@ export function createWorkspacesRouter(store: WorkspaceStore): Router {
   router.post(
     '/:id/blueprint/verify',
     validateRequest({ params: WorkspaceIdParamSchema, body: VerifyNodeBodySchema }),
-    (req: Request, res: Response) => {
-      try {
-        const { params, body } = getValidated<WorkspaceIdParam, Record<string, unknown>, VerifyNodeBody>(res);
-        const result = store.verifyNode(
-          params.id,
-          body.nodeId,
-          body.proofCode,
-          body.userId && body.userName ? { id: body.userId, name: body.userName } : undefined
-        );
+    (_req: Request, res: Response) => {
+      const { params, body } = getValidated<WorkspaceIdParam, Record<string, unknown>, VerifyNodeBody>(res);
+      const result = store.verifyNode(
+        params.id,
+        body.nodeId,
+        body.proofCode,
+        body.userId && body.userName ? { id: body.userId, name: body.userName } : undefined
+      );
 
-        if (!result.success) {
-          const statusCode = result.code === 'HAS_SORRY' ? 422 : 400;
-          res.status(statusCode).json(result);
-          return;
-        }
-
-        res.status(200).json(result);
-      } catch (err: unknown) {
-        sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', { detail: getErrorMessage(err) });
+      if (!result.success) {
+        const statusCode = result.code === 'HAS_SORRY' ? 422 : 400;
+        res.status(statusCode).json(result);
+        return;
       }
+
+      res.status(200).json(result);
     }
   );
 
@@ -270,21 +237,17 @@ export function createWorkspacesRouter(store: WorkspaceStore): Router {
     '/:id/ledger',
     validateRequest({ params: WorkspaceIdParamSchema }),
     (req: Request, res: Response) => {
-      try {
-        const { params } = getValidated<WorkspaceIdParam, Record<string, unknown>, unknown>(res);
-        const ws = store.getWorkspace(params.id);
-        if (!ws) {
-          sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', { detail: 'Workspace not found' });
-          return;
-        }
-        res.status(200).json({
-          ledger: ws.ledger,
-          roadmap: ws.roadmap,
-          budget: ws.budget,
-        });
-      } catch (err: unknown) {
-        sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', { detail: getErrorMessage(err) });
+      const { params } = getValidated<WorkspaceIdParam, Record<string, unknown>, unknown>(res);
+      const ws = store.getWorkspace(params.id);
+      if (!ws) {
+        sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', { detail: 'Workspace not found' });
+        return;
       }
+      res.status(200).json({
+        ledger: ws.ledger,
+        roadmap: ws.roadmap,
+        budget: ws.budget,
+      });
     }
   );
 
@@ -293,38 +256,34 @@ export function createWorkspacesRouter(store: WorkspaceStore): Router {
     '/:id/ledger',
     validateRequest({ params: WorkspaceIdParamSchema, body: AppendLedgerBodySchema }),
     (req: Request, res: Response) => {
-      try {
-        const { params, body } = getValidated<WorkspaceIdParam, Record<string, unknown>, AppendLedgerBody>(res);
-        const rawRole = typeof body.author === 'string' ? undefined : body.author.role;
-        const normalizedRole: LedgerEntry['author']['role'] =
-          rawRole && VALID_ROLES.has(rawRole as LedgerEntry['author']['role'])
-            ? (rawRole as LedgerEntry['author']['role'])
-            : 'developer';
-        const normalizedAuthor: LedgerEntry['author'] =
-          typeof body.author === 'string'
-            ? { id: body.author, name: body.author, role: 'developer' }
-            : { id: body.author.id, name: body.author.name, role: normalizedRole };
-        const normalizedType: LedgerEntryType = VALID_LEDGER_TYPES.has(body.type as LedgerEntryType)
-          ? (body.type as LedgerEntryType)
-          : 'task_created';
-        const entry = store.appendLedgerEntry(params.id, {
-          id: `custom-${Date.now().toString(36)}`,
-          timestamp: Date.now(),
-          author: normalizedAuthor,
-          type: normalizedType,
-          nodeId: body.nodeId,
-          payload: body.payload ?? {},
-        });
+      const { params, body } = getValidated<WorkspaceIdParam, Record<string, unknown>, AppendLedgerBody>(res);
+      const rawRole = typeof body.author === 'string' ? undefined : body.author.role;
+      const normalizedRole: LedgerEntry['author']['role'] =
+        rawRole && VALID_ROLES.has(rawRole as LedgerEntry['author']['role'])
+          ? (rawRole as LedgerEntry['author']['role'])
+          : 'developer';
+      const normalizedAuthor: LedgerEntry['author'] =
+        typeof body.author === 'string'
+          ? { id: body.author, name: body.author, role: 'developer' }
+          : { id: body.author.id, name: body.author.name, role: normalizedRole };
+      const normalizedType: LedgerEntryType = VALID_LEDGER_TYPES.has(body.type as LedgerEntryType)
+        ? (body.type as LedgerEntryType)
+        : 'task_created';
+      const entry = store.appendLedgerEntry(params.id, {
+        id: `custom-${Date.now().toString(36)}`,
+        timestamp: Date.now(),
+        author: normalizedAuthor,
+        type: normalizedType,
+        nodeId: body.nodeId,
+        payload: body.payload ?? {},
+      });
 
-        if (!entry) {
-          sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', { detail: 'Workspace not found' });
-          return;
-        }
-
-        res.status(201).json({ entry });
-      } catch (err: unknown) {
-        sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', { detail: getErrorMessage(err) });
+      if (!entry) {
+        sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', { detail: 'Workspace not found' });
+        return;
       }
+
+      res.status(201).json({ entry });
     }
   );
 

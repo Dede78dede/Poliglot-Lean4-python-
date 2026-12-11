@@ -15,6 +15,7 @@ export default defineConfig({
     include: [
       'tests/unit/**/*.test.{ts,tsx}',
       'tests/integration/**/*.test.{ts,tsx}',
+      'tests/e2e/**/*.test.{ts,tsx}',
       'tests/property/**/*.test.{ts,tsx}',
       'tests/when-operators.test.ts',
       'tests/phase-14/suite-177-testing-discipline.test.ts',

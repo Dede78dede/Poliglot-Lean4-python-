@@ -88,7 +88,7 @@ import { DesignSystemShowcase } from '../../src/shared/ui/showcase';
 import { Tooltip } from '../../src/shared/ui/tooltip';
 
 import * as apiClient from '../../src/services/auth/api-client';
-import { APP_ROLES } from '../../src/services/auth/roles';
+import { APP_ROLES } from '../../shared/auth/roles';
 import { editorTabsStore } from '../../src/services/shell/editor-tabs-store';
 import { activityBarStore } from '../../src/services/shell/activity-bar-store';
 import { sidePanelStore } from '../../src/services/shell/side-panel-store';
@@ -96,7 +96,7 @@ import { executionStore } from '../../src/services/execution/execution-store';
 import { trashService } from '../../src/services/files/trash-service';
 import { archiveService } from '../../src/services/files/archive-service';
 import { chatStore } from '../../src/services/chat/chat-store';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { configManager } from '../../src/services/config/config-manager';
 import { proofAutomationClient } from '../../src/services/proof/proof-automation-client';
 import { pyodideBuildService } from '../../src/services/discovery/pyodide-build-service';

@@ -16,9 +16,9 @@ import {
   createSuccessEnvelope,
   createErrorEnvelope,
   unwrapEnvelope,
-} from '../../src/shared/contracts/result-envelope';
-import { withEnvelope } from '../../src/shared/contracts/with-envelope';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+} from '../../shared/contracts/result-envelope';
+import { withEnvelope } from '../../shared/contracts/with-envelope';
+import { BridgeError } from '../../shared/errors/bridge-error';
 import {
   bridgeAdapters,
   MIGRATED_BRIDGES,

@@ -20,7 +20,7 @@ import type {
 import { INTERACTION_TEMPLATES } from '../../examples/interaction-examples';
 import { PipelineOrchestrator } from '../../services/interaction/pipeline-orchestrator';
 import { usePyodideContext } from '../../context/PyodideContext';
-import { createLogger } from '../../services/logging/logger';
+import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 
 const logger = createLogger('interaction-panel');

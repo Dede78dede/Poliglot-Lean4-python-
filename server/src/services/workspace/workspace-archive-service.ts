@@ -20,8 +20,8 @@ import {
 } from '../../../../shared/types/workspace-archive-format';
 import { validateZipEntries, ZIP_LIMITS, type ZipValidationEntry } from '../../../../shared/archive/zip-validator';
 import { formatElanToolchain, TOOLCHAIN_VERSIONS } from '../../../../shared/config/toolchain-policy';
-import { BridgeError } from '../../../../src/services/errors/bridge-error';
-import { StructuredLogger } from '../../../../src/services/logging/logger';
+import { BridgeError } from '../../../../shared/errors/bridge-error';
+import { StructuredLogger } from '../../../../shared/logging/logger';
 
 export class WorkspaceArchiveService {
   private readonly logger = new StructuredLogger('WorkspaceArchiveService');
@@ -254,10 +254,11 @@ export class WorkspaceArchiveService {
       const sumsText = fflate.strFromU8(unzipped['SHA256SUMS']!);
       const lines = sumsText.split('\n').filter((l) => l.trim().length > 0);
       for (const line of lines) {
-        const parts = line.split(/\s+/);
+        const twoSpaceMatch = /^([0-9a-fA-F]{64})\s{2}(.+)$/.exec(line);
+        const parts = twoSpaceMatch ? [twoSpaceMatch[1]!, twoSpaceMatch[2]!] : line.split(/\s+/);
         if (parts.length >= 2) {
           const expectedSha = parts[0]!;
-          const filePath = parts.slice(1).join(' ');
+          const filePath = twoSpaceMatch ? parts[1]! : parts.slice(1).join(' ');
           const fileData = unzipped[filePath];
           if (!fileData) {
             errors.push(`File ${filePath} listed in SHA256SUMS is missing in archive`);

@@ -8,7 +8,7 @@ import {
   defaultPaperproofClient,
   PAPERPROOF_TOOLS,
 } from '../../src/services/mcp/paperproof-mcp-client';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { PaperproofClient as FemevPaperproofClient } from '../../src/services/femev/paperproof-http-client';
 
 export async function runSuite125(): Promise<void> {

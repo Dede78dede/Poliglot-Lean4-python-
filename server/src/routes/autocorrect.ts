@@ -64,22 +64,15 @@ export function createAutoCorrectRouter(): Router {
   router.post(
     '/deterministic',
     validateRequest({ body: DeterministicFixSchema }),
-    async (req: Request, res: Response): Promise<void> => {
+    async (_req: Request, res: Response): Promise<void> => {
       const { body } = getValidated<
         Record<string, string>,
         Record<string, unknown>,
         z.infer<typeof DeterministicFixSchema>
       >(res);
 
-      try {
-        const result = await fixPythonCode(body.code, { allowUnsafe: body.allowUnsafe });
-        res.status(200).json({ success: true, result });
-      } catch (err: unknown) {
-        sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', {
-          error: 'L1_FIX_FAILED',
-          detail: getErrorMessage(err),
-        });
-      }
+      const result = await fixPythonCode(body.code, { allowUnsafe: body.allowUnsafe });
+      res.status(200).json({ success: true, result });
     }
   );
 
@@ -87,29 +80,15 @@ export function createAutoCorrectRouter(): Router {
   router.post(
     '/feedback-loop',
     validateRequest({ body: FeedbackLoopSchema }),
-    async (req: Request, res: Response): Promise<void> => {
+    async (_req: Request, res: Response): Promise<void> => {
       const { body } = getValidated<
         Record<string, string>,
         Record<string, unknown>,
         z.infer<typeof FeedbackLoopSchema>
       >(res);
 
-      try {
-        const result = await leanProbeClient.repairLoop(body.code, body.maxAttempts ?? 3);
-        res.status(200).json({ success: true, result });
-      } catch (err: unknown) {
-        if ((err as { code?: string }).code === 'LEANPROBE_UNAVAILABLE') {
-          sendProblemCode(req, res, 'SERVICE_UNAVAILABLE', {
-            error: 'LEANPROBE_UNAVAILABLE',
-            detail: 'LeanProbe compiler daemon offline.',
-          });
-          return;
-        }
-        sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', {
-          error: 'L2_FEEDBACK_FAILED',
-          detail: getErrorMessage(err),
-        });
-      }
+      const result = await leanProbeClient.repairLoop(body.code, body.maxAttempts ?? 3);
+      res.status(200).json({ success: true, result });
     }
   );
 
@@ -207,11 +186,7 @@ export function createAutoCorrectRouter(): Router {
           (err as { code?: string }).code === 'CONSENT_REQUIRED' ||
           (err as { statusCode?: number }).statusCode === 403;
         if (isConsentErr) {
-          sendProblemCode(req, res, 'FORBIDDEN_OPERATION', {
-            error: 'CONSENT_REQUIRED',
-            detail: err instanceof Error ? err.message : 'User consent mandatory',
-          });
-          return;
+          throw err;
         }
         sendProblemCode(req, res, 'BAD_GATEWAY', {
           error: 'AXLE_REPAIR_FAILED',
@@ -225,32 +200,15 @@ export function createAutoCorrectRouter(): Router {
   router.post(
     '/certified-cas',
     validateRequest({ body: CertifiedCasSchema }),
-    async (req: Request, res: Response): Promise<void> => {
+    async (_req: Request, res: Response): Promise<void> => {
       const { body } = getValidated<
         Record<string, string>,
         Record<string, unknown>,
         z.infer<typeof CertifiedCasSchema>
       >(res);
 
-      try {
-        const result = await veriphyClient.certifyAlgebraicGoal(body.goal);
-        res.status(200).json({ success: true, result });
-      } catch (err: unknown) {
-        const isSageErr =
-          (err as { code?: string }).code === 'SAGE_UNAVAILABLE' ||
-          (err as { statusCode?: number }).statusCode === 503;
-        if (isSageErr) {
-          sendProblemCode(req, res, 'SERVICE_UNAVAILABLE', {
-            error: 'SAGE_UNAVAILABLE',
-            detail: 'SageMath 10.x binary not found on PATH.',
-          });
-          return;
-        }
-        sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', {
-          error: 'VERIPHY_CERTIFICATION_FAILED',
-          detail: getErrorMessage(err),
-        });
-      }
+      const result = await veriphyClient.certifyAlgebraicGoal(body.goal);
+      res.status(200).json({ success: true, result });
     }
   );
 

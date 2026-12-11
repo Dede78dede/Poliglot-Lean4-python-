@@ -75,11 +75,12 @@ import { NumpySpecBridge } from '../../server/src/services/numpyspec/numpyspec-b
 import { ProvepyBridge } from '../../server/src/services/provepy/provepy-bridge';
 import { AxleRepairService } from '../../server/src/services/autocorrect/axle-repair';
 import { parseLeanProjectSyntax } from '../../server/src/services/lean-parser-fallback';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
-import { ENGINE_MODES } from '../../src/types/verification-ui';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
+import { ENGINE_MODES } from '../../shared/types/verification-ui';
 import { authMiddleware } from '../../server/src/middleware/auth';
+import { centralErrorHandler } from '../../server/src/middleware/error-handler';
 import { tokenVault } from '../../server/src/services/auth/token-vault';
-import { APP_ROLES } from '../../src/services/auth/roles';
+import { APP_ROLES } from '../../shared/auth/roles';
 import { leanProbeClient } from '../../server/src/services/autocorrect/leanprobe-client';
 import { leanstralRepairService } from '../../server/src/services/autocorrect/leanstral-repair';
 import { axleRepairService } from '../../server/src/services/autocorrect/axle-repair';
@@ -94,6 +95,7 @@ async function withHttpServer<T>(
   app: express.Express,
   fn: (baseUrl: string, server: http.Server) => Promise<T>,
 ): Promise<T> {
+  app.use(centralErrorHandler);
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const addr = server.address();

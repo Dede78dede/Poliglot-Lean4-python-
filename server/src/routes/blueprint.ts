@@ -10,8 +10,8 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { blueprintStubGenerator, type BlueprintDag, type BlueprintStubOptions } from '../../../src/services/blueprint/blueprint-stub-generator';
-import { BridgeError } from '../../../src/services/errors/bridge-error';
-import { createLogger } from '../../../src/services/logging/logger';
+import { BridgeError } from '../../../shared/errors/bridge-error';
+import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 import type { WorkspaceStore } from '../services/collaboration/workspace-store';
 import { validateRequest, getValidated, extractCorrelationId } from '../middleware/validate-request';

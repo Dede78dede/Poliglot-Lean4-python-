@@ -1,5 +1,5 @@
 import type { ExecutionErrorCode } from '../types/execution';
-import { ERROR_REGISTRY, type ErrorCode } from '../services/errors/error-registry';
+import { ERROR_REGISTRY, type ErrorCode } from '../../shared/errors/error-registry';
 
 export interface ExecutionErrorHint {
   readonly errorCode: ErrorCode;

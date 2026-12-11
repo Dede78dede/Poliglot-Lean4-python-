@@ -12,8 +12,8 @@ import type {
   McpToolDeclaration,
 } from '../../../server/src/services/mcp/mcp-client-types';
 import type { McpClientInterface } from './lean-lsp-client';
-import { featureFlagRegistry } from '../flags/feature-flag-registry';
-import { BridgeError } from '../errors/bridge-error';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
+import { BridgeError } from '../../../shared/errors/bridge-error';
 
 export interface ProofStepNode {
   readonly id: string;

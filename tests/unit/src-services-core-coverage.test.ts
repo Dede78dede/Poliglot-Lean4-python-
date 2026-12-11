@@ -23,8 +23,8 @@ import { FULL_MCP_SERVER_TOOLS } from '../../src/services/mcp/mcp-server';
 import { DefaultLeanBeamClient, toLeanBeamProofOutcome } from '../../src/services/mcp/lean-beam-client';
 import { StreamableHttpServerHandler } from '../../src/services/mcp/transports/streamable-http';
 import { PaperproofClient } from '../../src/services/mcp/paperproof-mcp-client';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
-import { WS_CLOSE_CODES } from '../../src/types/verification-ui';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
+import { WS_CLOSE_CODES } from '../../shared/types/verification-ui';
 import * as encoding from 'lib0/encoding';
 import * as syncProtocol from 'y-protocols/sync';
 

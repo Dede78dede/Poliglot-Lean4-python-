@@ -5,7 +5,7 @@
  * Persists width, collapsed state, and per-activity view modes to localStorage ('polyglot.sidepanel.layout').
  */
 
-import { ExternalStoreBase } from '../stores/external-store-base';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
 import type { ActivityId } from './activity-bar-store';
 
 export const SIDE_PANEL_LIMITS = Object.freeze({

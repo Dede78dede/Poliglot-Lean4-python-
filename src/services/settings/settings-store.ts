@@ -9,9 +9,9 @@
  * - IndexedDB 'polyglot-settings' persistence
  */
 
-import { ExternalStoreBase } from '../stores/external-store-base';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
 import { tokenVault } from '../storage/webcrypto-keystore';
-import { featureFlagRegistry } from '../flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import {
   DEFAULT_SETTINGS,
   type PolyglotSettings,

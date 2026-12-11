@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ExternalStoreBase } from '../../src/services/stores/external-store-base';
+import { ExternalStoreBase } from '../../shared/stores/external-store-base';
 import { commandRegistry } from '../../src/services/navigation/command-registry';
 import { contextKeyService } from '../../src/services/navigation/context-key-service';
 import { statusBarRegistry } from '../../src/services/status-bar/status-bar-registry';
@@ -8,7 +8,7 @@ import { mcpClientRegistry } from '../../src/services/mcp/mcp-client-registry';
 import { semanticSearchRegistry } from '../../src/services/search/semantic-search-provider';
 import { tokenBudgetManager } from '../../src/services/ai/token-budget-manager';
 import { llmRouter } from '../../src/services/ai/llm-router';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 
 class TestSyncStore extends ExternalStoreBase<{ count: number }> {
   public value = 0;

@@ -5,8 +5,8 @@
  * ONLY when ENABLE_YJS_COLLABORATION is enabled, preserving zero bundle overhead when off.
  */
 
-import { featureFlagRegistry } from '../flags/feature-flag-registry';
-import { BridgeError } from '../errors/bridge-error';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
+import { BridgeError } from '../../../shared/errors/bridge-error';
 import type { LiveCollabSession, LiveCollabSessionOptions } from './yjs-runtime';
 
 export const Y_MONACO_PINNED_VERSION = '0.1.6';

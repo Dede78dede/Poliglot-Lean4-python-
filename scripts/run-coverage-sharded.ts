@@ -69,6 +69,7 @@ function discoverVitestFiles(rootDir: string): string[] {
   const candidates = [
     ...collectTestFiles(path.join(rootDir, 'tests/unit')).map(rel),
     ...collectTestFiles(path.join(rootDir, 'tests/integration')).map(rel),
+    ...collectTestFiles(path.join(rootDir, 'tests/e2e')).map(rel),
     ...collectTestFiles(path.join(rootDir, 'tests/property')).map(rel),
     'tests/when-operators.test.ts',
     'tests/phase-14/suite-177-testing-discipline.test.ts',
@@ -126,8 +127,10 @@ function buildShards(allFiles: string[]): Array<{ name: string; files: string[];
     },
   ];
 
-  // Frontend jsdom suites split into small pairs so RSS stays safely under 1.5 GB
-  const frontendFiles = take((f) => f.startsWith('tests/integration/frontend-'));
+  // Frontend & UI E2E jsdom suites split into small pairs so RSS stays safely under 1.5 GB
+  const frontendFiles = take(
+    (f) => f.startsWith('tests/integration/frontend-') || (f.startsWith('tests/e2e/') && f.endsWith('.tsx'))
+  );
   for (let i = 0; i < frontendFiles.length; i += 2) {
     rawBuckets.push({
       name: `shard-07-frontend-${Math.floor(i / 2) + 1}`,

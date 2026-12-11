@@ -26,7 +26,7 @@ import {
   hasRole,
   isValidAppRole,
   type AppRole,
-} from '../../src/services/auth/roles';
+} from '../../shared/auth/roles';
 import { TokenVault } from '../../server/src/services/auth/token-vault';
 import { validateZipEntries } from '../../shared/archive/zip-validator';
 import { evaluateWhenClause } from '../../src/services/when/when-clause';

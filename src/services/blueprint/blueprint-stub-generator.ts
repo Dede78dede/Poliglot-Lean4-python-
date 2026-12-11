@@ -15,8 +15,8 @@
  */
 
 import type { BlueprintNode, BlueprintEdge } from '../../../shared/types/blueprint';
-import { BridgeError } from '../errors/bridge-error';
-import { createLogger, StructuredLogger } from '../logging/logger';
+import { BridgeError } from '../../../shared/errors/bridge-error';
+import { createLogger, StructuredLogger } from '../../../shared/logging/logger';
 
 export interface BlueprintDagNode {
   readonly id: string;

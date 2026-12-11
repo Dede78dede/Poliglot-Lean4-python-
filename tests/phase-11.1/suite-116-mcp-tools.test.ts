@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { mcpServerRegistry } from '../../src/services/mcp/mcp-server-registry';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { defaultLeanBeamClient } from '../../src/services/mcp/lean-beam-client';
 import { startLeanBeamMockServer } from '../phase-14/mocks/lean-beam-mock';
 import '../../src/services/mcp/mcp-server'; // ensure registration

@@ -1,7 +1,7 @@
 import { defaultLeanLspClient, type McpClientInterface } from './lean-lsp-client';
 import { defaultLeanBeamClient } from './lean-beam-client';
 import { defaultPaperproofClient } from './paperproof-mcp-client';
-import { ExternalStoreBase } from '../stores/external-store-base';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
 
 export interface Disposable {
   dispose(): void;

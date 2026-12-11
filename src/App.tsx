@@ -25,7 +25,7 @@ import {
 } from './hooks/useWorkbenchShellState';
 import { editorTabsStore } from './services/shell/editor-tabs-store';
 import { settingsStore } from './services/settings/settings-store';
-import { EPISTEMIC_BADGES } from './types/verification-ui';
+import { EPISTEMIC_BADGES } from '../shared/types/verification-ui';
 import { AuthProvider } from './context/AuthContext';
 import { PyodideProvider } from './context/PyodideContext';
 import { ProjectProvider } from './context/ProjectContext';
@@ -106,6 +106,8 @@ function AppShell(): React.JSX.Element {
     setIsLeftDockOpen,
     navigateToView,
     handleExecute,
+    handleCancelPython,
+    isCancellingPython,
     handleCloseTab,
     handleNewTab,
     handleReopenClosedTab,
@@ -475,7 +477,10 @@ function AppShell(): React.JSX.Element {
 
                       <div className="flex items-center gap-2 shrink-0">
                         {currentLanguage === LANGUAGES.PYTHON && (
-                          <div className="flex items-center gap-1.5 text-[11px] font-mono">
+                          <div
+                            className="flex items-center gap-2 text-[11px] font-mono"
+                            data-testid="pyodide-posture"
+                          >
                             <span
                               className={
                                 pyodide.status === 'ready'
@@ -487,10 +492,55 @@ function AppShell(): React.JSX.Element {
                             >
                               Pyodide: {pyodide.status}
                             </span>
+                            <span className="text-slate-600" aria-hidden="true">·</span>
+                            <span
+                              className={
+                                pyodide.canInterruptCooperatively ? 'text-cyan-300' : 'text-slate-400'
+                              }
+                              title={
+                                pyodide.canInterruptCooperatively
+                                  ? 'SharedArrayBuffer cooperative SIGINT enabled'
+                                  : 'Cross-origin isolation inactive; cancellation resets worker'
+                              }
+                            >
+                              {pyodide.canInterruptCooperatively
+                                ? 'SIGINT Ready'
+                                : 'Worker Reset Cancel'}
+                            </span>
+                            <span className="text-slate-600 hidden sm:inline" aria-hidden="true">·</span>
+                            <span
+                              className="text-slate-400 hidden sm:inline"
+                              title={
+                                pyodide.verifiedSha256
+                                  ? `WASM digest verified (${pyodide.cacheSource ?? 'opfs'})`
+                                  : 'OPFS SHA-256 verification active'
+                              }
+                            >
+                              {pyodide.verifiedSha256
+                                ? `OPFS SHA-256 (${pyodide.cacheSource ?? 'verified'})`
+                                : 'OPFS SHA-256'}
+                            </span>
+                            {executionState.kind === EXECUTION_STATUS.RUNNING &&
+                              executionState.language === LANGUAGES.PYTHON &&
+                              pyodide.cancelExecution && (
+                                <button
+                                  type="button"
+                                  onClick={handleCancelPython}
+                                  disabled={isCancellingPython}
+                                  aria-label="Cancel Python Execution"
+                                  className="min-h-[32px] px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white font-sans text-[11px] font-medium whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 touch-manipulation"
+                                >
+                                  {isCancellingPython
+                                    ? 'Cancelling...'
+                                    : pyodide.canInterruptCooperatively
+                                    ? 'Interrupt (SIGINT)'
+                                    : 'Cancel'}
+                                </button>
+                              )}
                             <button
                               type="button"
                               onClick={() => pyodide.resetWorker()}
-                              className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[10px]"
+                              className="min-h-[32px] px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-[10px] whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 touch-manipulation"
                             >
                               Reset Worker
                             </button>
@@ -523,13 +573,29 @@ function AppShell(): React.JSX.Element {
                       )}
 
                       {executionState.kind === EXECUTION_STATUS.RUNNING && (
-                        <div className="flex items-center gap-2 text-blue-400">
-                          <span className="animate-spin">◷</span>
-                          <span>
-                            {currentLanguage === LANGUAGES.PYTHON
-                              ? 'Executing Python script in Pyodide WASM worker...'
-                              : 'Executing Lean kernel verifier and tactic evaluation...'}
-                          </span>
+                        <div className="flex items-center justify-between gap-3 text-blue-400">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="animate-spin shrink-0">◷</span>
+                            <span className="truncate">
+                              {currentLanguage === LANGUAGES.PYTHON
+                                ? isCancellingPython
+                                  ? pyodide.canInterruptCooperatively
+                                    ? 'Sending cooperative SIGINT to Pyodide WASM worker...'
+                                    : 'Terminating Pyodide WASM worker...'
+                                  : 'Executing Python script in Pyodide WASM worker...'
+                                : 'Executing Lean kernel verifier and tactic evaluation...'}
+                            </span>
+                          </div>
+                          {executionState.language === LANGUAGES.PYTHON && pyodide.cancelExecution && (
+                            <button
+                              type="button"
+                              onClick={handleCancelPython}
+                              disabled={isCancellingPython}
+                              className="min-h-[36px] px-3 py-1 rounded bg-rose-950/70 hover:bg-rose-900/80 disabled:opacity-60 text-rose-200 border border-rose-700/70 text-[11px] font-sans font-medium whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 touch-manipulation"
+                            >
+                              {isCancellingPython ? 'Cancelling...' : 'Cancel Run'}
+                            </button>
+                          )}
                         </div>
                       )}
 

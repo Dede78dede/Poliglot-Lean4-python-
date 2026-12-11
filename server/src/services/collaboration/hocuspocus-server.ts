@@ -20,10 +20,10 @@ import * as awarenessProtocol from 'y-protocols/awareness';
 import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
 import { WebSocketServer, type WebSocket, type RawData } from 'ws';
-import { featureFlagRegistry } from '../../../../src/services/flags/feature-flag-registry';
-import { BridgeError } from '../../../../src/services/errors/bridge-error';
-import { createLogger } from '../../../../src/services/logging/logger';
-import { WS_CLOSE_CODES } from '../../../../src/types/verification-ui';
+import { featureFlagRegistry } from '../../../../shared/flags/feature-flag-registry';
+import { BridgeError } from '../../../../shared/errors/bridge-error';
+import { createLogger } from '../../../../shared/logging/logger';
+import { WS_CLOSE_CODES } from '../../../../shared/types/verification-ui';
 
 const logger = createLogger('hocuspocus-server');
 

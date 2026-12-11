@@ -10,7 +10,7 @@
 
 import assert from 'node:assert/strict';
 import { lp2Adapter } from '../../src/services/translation/lp2-adapter';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 
 export async function runSuite146(): Promise<void> {
   console.log('\n[Suite 146] LP² Adapter & Gated Translation Tests:');

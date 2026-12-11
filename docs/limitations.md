@@ -200,9 +200,10 @@ Aligned with the official "Are we PEP 783 yet?" ecosystem tracker:
 
 - **Lean 4 / Kimina / Lake Absence**: External `elan`, `lake`, and `kimina-backend` containers are not installed inside the standalone Node sandbox. Server endpoints fail closed into declared syntactic fallback (`verified: false`, `fallback: true`) and never synthesize `SEAL_KERNEL_VERIFIED_TIER5`.
 - **Python Environment Scope**: Python 3 stdlib and contract parity checks run natively; optional CI dev packages (`mypy`, `ruff`, `pytest`, `pydantic`, `hypothesis`) execute in the `python-qa` CI job (`.github/workflows/ci.yml`).
-- **UI & Live HTTP Certification**: Without external Chromium/Playwright binaries in container memory ceilings (4 GB RAM), live UI workflows are verified via integrated JSDOM + Testing Library suites (45 Vitest files, `>= 90%` global V8 coverage) combined with live HTTP/JSON smoke and E2E probes against Express/Vite on port `3000`.
+- **Pyodide Worker v2 & Cross-Origin Isolation**: OPFS `FileSystemSyncAccessHandle` caching, SHA-256 asset verification, and `VITE_PYODIDE_INDEX_URL` overrides are active in `pyodide.worker.ts`; cooperative `SharedArrayBuffer` SIGINT interrupts require `POLYGLOT_ENABLE_CROSS_ORIGIN_ISOLATION=true` (`COOP: same-origin` + `COEP: credentialless`), otherwise cancellation falls back safely to worker termination and respawn.
+- **UI & Live HTTP Certification**: Without external Chromium/Playwright binaries in container memory ceilings (4 GB RAM), live UI workflows are verified via integrated JSDOM + Testing Library suites (`>= 90%` global V8 coverage) combined with live HTTP/JSON smoke and E2E probes against Express 5 / Vite on port `3000`.
 - **Deferred Remote Waves (`W1`–`W3`)**: Optional OTLP telemetry collectors, LeanBeam JSON-RPC broker, Mathesis GPU inference, and TreeThink services remain default-off (`false`) until external endpoints are provisioned.
 
 ---
 
-*Last verified: 2026-12-03*
+*Last verified: 2026-12-10*

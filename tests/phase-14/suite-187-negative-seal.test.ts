@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { hybridAdjudicator } from '../../server/src/services/verification/hybrid-adjudicator';
 import { axleRepairService } from '../../server/src/services/autocorrect/axle-repair';
 import { evaluatePreflightSyntax } from '../../src/services/verification/preflight-syntax-guard';
-import { createProblemDetails, ERROR_REGISTRY } from '../../src/services/errors/error-registry';
+import { createProblemDetails, ERROR_REGISTRY } from '../../shared/errors/error-registry';
 
 export async function runSuite187(): Promise<void> {
   console.log('Running Suite 187: Negative Seal — Rejection of Unauthorized Certification Pathways (5 sub-tests)...');

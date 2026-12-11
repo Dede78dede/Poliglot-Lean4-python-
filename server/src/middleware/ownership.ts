@@ -10,7 +10,7 @@
 
 import type { Request, Response, NextFunction } from 'express';
 import { securityEvents } from '../services/auth/auth-security-events';
-import { ERROR_REGISTRY, createProblemDetails } from '../../../src/services/errors/error-registry';
+import { ERROR_REGISTRY, createProblemDetails } from '../../../shared/errors/error-registry';
 
 export type ResourceOwnerResolver = (
   resourceId: string,
@@ -38,7 +38,8 @@ export function requireOwnership(options: RequireOwnershipOptions) {
       (req.headers['x-user-id'] as string) ||
       'anonymous';
 
-    const resourceId = req.params[paramName];
+    const rawResourceId = req.params[paramName];
+    const resourceId = Array.isArray(rawResourceId) ? rawResourceId.join('/') : rawResourceId;
     if (!resourceId) {
       res.status(400).json({
         type: 'https://polyglot.dev/errors/invalid-request',

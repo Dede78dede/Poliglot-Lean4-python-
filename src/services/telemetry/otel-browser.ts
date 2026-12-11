@@ -6,9 +6,9 @@
  * Gated by ENABLE_OTEL_BROWSER.
  */
 
-import { featureFlagRegistry } from '../flags/feature-flag-registry';
-import { BridgeError } from '../errors/bridge-error';
-import { redactSensitiveData } from '../logging/logger';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
+import { BridgeError } from '../../../shared/errors/bridge-error';
+import { redactSensitiveData } from '../../../shared/logging/logger';
 import {
   OTEL_PINNED_VERSION,
   OTEL_DEFAULT_ENDPOINT,

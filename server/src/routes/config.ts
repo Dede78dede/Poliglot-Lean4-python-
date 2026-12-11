@@ -5,8 +5,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { configManager, type SystemSignals } from '../../../src/services/config/config-manager';
-import { featureFlagRegistry } from '../../../src/services/flags/feature-flag-registry';
-import { createErrorEnvelope, createSuccessEnvelope } from '../../../src/shared/contracts/result-envelope';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
+import { createErrorEnvelope, createSuccessEnvelope } from '../../../shared/contracts/result-envelope';
 
 const ConfigSignalsQuerySchema = z.object({
   memoryGb: z.coerce.number().finite().nonnegative().optional().default(32),

@@ -16,7 +16,7 @@ import { z } from 'zod';
 import { GitHubProvider } from '../../src/services/storage/github-provider';
 import { LocalFileSystemProvider } from '../../src/services/storage/local-fs-provider';
 import { lp2Adapter } from '../../src/services/translation/lp2-adapter';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { FULL_MCP_SERVER_TOOLS, mcpServerRegistry } from '../../src/services/mcp/mcp-server-registry';
 import '../../src/services/mcp/mcp-server';
 import { defaultLeanBeamClient } from '../../src/services/mcp/lean-beam-client';
@@ -32,7 +32,7 @@ import { contextKeyService } from '../../src/services/navigation/context-key-ser
 import { HocuspocusServer } from '../../server/src/services/collaboration/hocuspocus-server';
 import { startLiveYjsSession } from '../../src/services/collaboration/yjs-runtime';
 import { usePyodide } from '../../src/hooks/usePyodide';
-import { WS_CLOSE_CODES } from '../../src/types/verification-ui';
+import { WS_CLOSE_CODES } from '../../shared/types/verification-ui';
 import type { Project } from '../../src/types/projects';
 
 const SAMPLE_PROJ: Project = {

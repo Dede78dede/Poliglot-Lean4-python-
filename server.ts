@@ -5,17 +5,17 @@
  * or serving static production assets in production.
  */
 
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import express from 'express';
-import { createServer as createViteServer } from 'vite';
 import { createApp } from './server/src/app';
 import { resolveKiminaConfig } from './server/src/config/kimina-config';
 import { resolveLeanRunnerConfig } from './server/src/config/lean-runner-config';
 import { resolveServerProvenanceKeyRing } from './server/src/services/verification/server-provenance';
-import { ENGINE_MODES } from './src/types/verification-ui';
+import { ENGINE_MODES } from './shared/types/verification-ui';
 import { hocuspocusServer } from './server/src/services/collaboration/hocuspocus-server';
-import { createLogger } from './src/services/logging/logger';
+import { createLogger } from './shared/logging/logger';
 import { getErrorMessage } from './shared/errors/error-utils';
 
 const logger = createLogger('polyglot-server');
@@ -57,6 +57,7 @@ async function startServer(): Promise<void> {
   const isProduction = process.env.NODE_ENV === 'production';
 
   if (!isProduction) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -64,9 +65,11 @@ async function startServer(): Promise<void> {
 
     app.use(vite.middlewares);
   } else {
-    const distPath = path.resolve(import.meta.dirname, 'dist');
+    const localDist = path.resolve(import.meta.dirname, 'dist');
+    const parentDist = path.resolve(import.meta.dirname, '..', 'dist');
+    const distPath = fs.existsSync(localDist) ? localDist : parentDist;
     app.use(express.static(distPath));
-    app.get('*', (_req, res) => {
+    app.get('/{*splat}', (_req, res) => {
       res.sendFile(path.resolve(distPath, 'index.html'));
     });
   }

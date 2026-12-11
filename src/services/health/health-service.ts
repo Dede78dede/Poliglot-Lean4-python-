@@ -9,7 +9,7 @@
  * - 'not_ready': at least one critical container is down.
  */
 
-import { featureFlagRegistry, type FeatureFlagName } from '../flags/feature-flag-registry';
+import { featureFlagRegistry, type FeatureFlagName } from '../../../shared/flags/feature-flag-registry';
 import { TOOLCHAIN_VERSIONS } from '../../../shared/config/toolchain-policy';
 
 export interface ContainerHealth {

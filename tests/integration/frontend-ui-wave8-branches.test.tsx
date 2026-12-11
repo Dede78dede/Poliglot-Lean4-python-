@@ -5,7 +5,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import * as fflate from 'fflate';
 
 import { startLiveYjsSession } from '../../src/services/collaboration/yjs-runtime';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { AuthProvider } from '../../src/context/AuthContext';
 import { PyodideProvider } from '../../src/context/PyodideContext';
 import { ProjectProvider } from '../../src/context/ProjectContext';

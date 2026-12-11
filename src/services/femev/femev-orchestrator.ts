@@ -7,13 +7,13 @@
  * Extends ExternalStoreBase for reactive useSyncExternalStore UI binding.
  */
 
-import { ExternalStoreBase } from '../stores/external-store-base';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
 import {
   type EpistemicStatus,
   type EpistemicTransition,
   validateTransition,
 } from '../../types/epistemic-status';
-import { BridgeError } from '../errors/bridge-error';
+import { BridgeError } from '../../../shared/errors/bridge-error';
 
 export interface EpistemicDeclaration {
   readonly id: string;

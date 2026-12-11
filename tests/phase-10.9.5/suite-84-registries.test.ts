@@ -3,12 +3,12 @@ import {
   featureFlagRegistry,
   FEATURE_FLAGS,
   type FeatureFlagName,
-} from '../../src/services/flags/feature-flag-registry';
+} from '../../shared/flags/feature-flag-registry';
 import {
   ERROR_REGISTRY,
   type ErrorCode,
-} from '../../src/services/errors/error-registry';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+} from '../../shared/errors/error-registry';
+import { BridgeError } from '../../shared/errors/bridge-error';
 
 export async function runSuite84(): Promise<void> {
   console.log('\n--- Test Suite 84: Extended Registries (Flags & RFC 9457 Errors) ---');

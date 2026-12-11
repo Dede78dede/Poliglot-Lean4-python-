@@ -12,7 +12,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { FEATURE_FLAGS } from '../src/services/flags/feature-flag-registry';
+import { FEATURE_FLAGS } from '../shared/flags/feature-flag-registry';
 
 const GRANDFATHER_EXPIRY_ISO = '2027-12-31T00:00:00Z';
 const ADR019_CUTOFF_MS = Date.parse('2026-11-11T00:00:00Z');

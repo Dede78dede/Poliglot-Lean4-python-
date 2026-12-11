@@ -34,7 +34,7 @@ import {
 import { chatStore, MAX_AUTONOMOUS_TOOL_CALLS } from '../../services/chat/chat-store';
 import { AI_PROVIDERS } from '../../services/ai/ai-provider-registry';
 import { CANONICAL_SLASH_COMMANDS, type ToolCallRecord } from '../../services/chat/chat-types';
-import { featureFlagRegistry } from '../../services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import { DiffViewer } from '../shell/DiffViewer';
 import { useProjectContext } from '../../context/ProjectContext';
 

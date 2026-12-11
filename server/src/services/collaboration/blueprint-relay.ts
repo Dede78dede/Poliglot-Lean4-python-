@@ -2,7 +2,7 @@ import type { Server as HttpServer } from 'http';
 import { WebSocketServer, WebSocket } from 'ws';
 import type { WorkspaceStore } from './workspace-store';
 import type { AgentType, CollaboratorPresence } from '../../../../shared/types/blueprint';
-import { createLogger } from '../../../../src/services/logging/logger';
+import { createLogger } from '../../../../shared/logging/logger';
 import { getErrorMessage } from '../../../../shared/errors/error-utils';
 
 const logger = createLogger('blueprint-relay');

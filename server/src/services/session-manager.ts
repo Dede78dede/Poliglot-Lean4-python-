@@ -1,6 +1,6 @@
 import fs from 'fs/promises';
 import path from 'path';
-import { SESSION_POLICY } from '../../../src/services/session/policy';
+import { SESSION_POLICY } from '../../../shared/session/policy';
 
 export { SESSION_POLICY };
 

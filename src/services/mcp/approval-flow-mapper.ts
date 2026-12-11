@@ -9,7 +9,7 @@
  * - Unknown providers fallback to two-phase-commit with APPROVAL_MECHANISM_UNKNOWN warning log
  */
 
-import { StructuredLogger } from '../logging/logger';
+import { StructuredLogger } from '../../../shared/logging/logger';
 
 export type ApprovalMechanism =
   | 'openai-mcp-approval'

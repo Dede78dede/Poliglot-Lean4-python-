@@ -10,7 +10,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { securityEvents } from './auth-security-events';
-import { APP_ROLES, isValidAppRole, type AppRole } from '../../../../src/services/auth/roles';
+import { APP_ROLES, isValidAppRole, type AppRole } from '../../../../shared/auth/roles';
 
 export interface StoredTokenRecord {
   readonly id: string;

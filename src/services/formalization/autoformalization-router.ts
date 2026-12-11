@@ -6,13 +6,13 @@
  * Throws BridgeError(ROUTER_NO_PROVIDER_AVAILABLE) when no active provider is reachable.
  */
 
-import { ExternalStoreBase } from '../stores/external-store-base';
-import { featureFlagRegistry } from '../flags/feature-flag-registry';
-import { BridgeError } from '../errors/bridge-error';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
+import { BridgeError } from '../../../shared/errors/bridge-error';
 import { mathesisProvider } from './mathesis-provider';
 import { pastaLeanBridge } from '../../../server/src/services/pastalean/pastalean-bridge';
 import { leanFlowBridge } from '../../../server/src/services/leanflow/leanflow-bridge';
-import { createLogger, StructuredLogger } from '../logging/logger';
+import { createLogger, StructuredLogger } from '../../../shared/logging/logger';
 
 const logger = createLogger('autoformalization-router');
 

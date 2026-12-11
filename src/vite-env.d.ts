@@ -12,3 +12,10 @@ declare module 'lucide-react/dist/esm/icons/*' {
   export default Component;
 }
 
+interface ImportMetaEnv {
+  readonly VITE_PYODIDE_INDEX_URL?: string;
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
+}

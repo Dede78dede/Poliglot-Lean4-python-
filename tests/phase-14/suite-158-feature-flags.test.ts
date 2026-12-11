@@ -7,7 +7,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { defaultLeanBeamClient } from '../../src/services/mcp/lean-beam-client';
 import { mathesisProvider } from '../../src/services/formalization/mathesis-provider';
 import { lp2Adapter } from '../../src/services/translation/lp2-adapter';
@@ -16,7 +16,7 @@ import { browserOtelTracer } from '../../src/services/telemetry/otel-browser';
 import { backendOtelEngine } from '../../src/services/telemetry/otel-backend';
 import { hocuspocusServer } from '../../server/src/services/collaboration/hocuspocus-server';
 import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-mcp-client';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { BridgeError } from '../../shared/errors/bridge-error';
 import { startLeanBeamMockServer } from './mocks/lean-beam-mock';
 import { startMathesisMockServer, startTreeThinkMockServer } from './mocks/reasoner-mocks';
 

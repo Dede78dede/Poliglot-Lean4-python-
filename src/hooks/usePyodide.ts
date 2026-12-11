@@ -1,12 +1,20 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { ExecutionResult } from '../types/execution';
 import { ExecutionError } from '../types/execution';
-import { createLogger } from '../services/logging/logger';
+import { createLogger } from '../../shared/logging/logger';
 import { getErrorMessage } from '../../shared/errors/error-utils';
 
 const logger = createLogger('use-pyodide');
 
 export type PyodideReadyStatus = 'loading' | 'ready' | 'error';
+
+export function supportsSharedArrayBufferInterrupt(): boolean {
+  return (
+    typeof globalThis !== 'undefined' &&
+    Boolean((globalThis as { readonly crossOriginIsolated?: unknown }).crossOriginIsolated) &&
+    typeof SharedArrayBuffer === 'function'
+  );
+}
 
 export interface UsePyodideReturn {
   readonly status: PyodideReadyStatus;
@@ -15,24 +23,37 @@ export interface UsePyodideReturn {
   readonly mountZip: (buffer: ArrayBuffer) => Promise<void>;
   readonly syncFiles: (files: readonly { path: string; content: string }[]) => Promise<void>;
   readonly resetWorker: () => void;
+  readonly canInterruptCooperatively?: boolean;
+  readonly cancelExecution?: () => void;
+  readonly verifiedSha256?: boolean;
+  readonly cacheSource?: 'opfs' | 'network' | null;
 }
 
 interface PendingExecution {
   resolve: (result: ExecutionResult) => void;
   reject: (error: Error) => void;
   timeoutId: ReturnType<typeof setTimeout>;
+  softInterruptId?: ReturnType<typeof setTimeout>;
 }
 
 interface PyodideSnapshot {
   readonly status: PyodideReadyStatus;
   readonly error: string | null;
+  readonly verifiedSha256: boolean;
+  readonly cacheSource: 'opfs' | 'network' | null;
 }
 
 class PyodideWorkerController {
-  private snapshot: PyodideSnapshot = { status: 'loading', error: null };
+  private snapshot: PyodideSnapshot = {
+    status: 'loading',
+    error: null,
+    verifiedSha256: false,
+    cacheSource: null,
+  };
   private readonly listeners = new Set<() => void>();
   private worker: Worker | null = null;
   private pending: PendingExecution | null = null;
+  private interruptView: Int32Array | null = null;
 
   public subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -44,7 +65,12 @@ class PyodideWorkerController {
   public getSnapshot = (): PyodideSnapshot => this.snapshot;
 
   private updateSnapshot(next: PyodideSnapshot): void {
-    if (this.snapshot.status === next.status && this.snapshot.error === next.error) {
+    if (
+      this.snapshot.status === next.status &&
+      this.snapshot.error === next.error &&
+      this.snapshot.verifiedSha256 === next.verifiedSha256 &&
+      this.snapshot.cacheSource === next.cacheSource
+    ) {
       return;
     }
     this.snapshot = next;
@@ -53,13 +79,26 @@ class PyodideWorkerController {
     }
   }
 
+  private clearPendingTimers(pending: PendingExecution): void {
+    clearTimeout(pending.timeoutId);
+    if (pending.softInterruptId) {
+      clearTimeout(pending.softInterruptId);
+    }
+  }
+
   public initWorker = (): void => {
     if (this.worker) {
       this.worker.terminate();
       this.worker = null;
     }
+    this.interruptView = null;
 
-    this.updateSnapshot({ status: 'loading', error: null });
+    this.updateSnapshot({
+      status: 'loading',
+      error: null,
+      verifiedSha256: false,
+      cacheSource: null,
+    });
 
     let worker: Worker;
     try {
@@ -72,6 +111,8 @@ class PyodideWorkerController {
       this.updateSnapshot({
         status: 'error',
         error: 'Web Workers or Module Workers are not permitted in this browser context.',
+        verifiedSha256: false,
+        cacheSource: null,
       });
       return;
     }
@@ -82,12 +123,26 @@ class PyodideWorkerController {
 
       switch (data.type) {
         case 'PYODIDE_READY':
-          this.updateSnapshot({ status: 'ready', error: null });
+          this.updateSnapshot({
+            status: 'ready',
+            error: null,
+            verifiedSha256: Boolean((data as { readonly verifiedSha256?: unknown }).verifiedSha256),
+            cacheSource:
+              (data as { readonly source?: unknown }).source === 'opfs' ||
+              (data as { readonly source?: unknown }).source === 'network'
+                ? ((data as { readonly source: 'opfs' | 'network' }).source)
+                : null,
+          });
           break;
         case 'PYODIDE_ERROR':
-          this.updateSnapshot({ status: 'error', error: String(data.payload) });
+          this.updateSnapshot({
+            status: 'error',
+            error: String(data.payload),
+            verifiedSha256: false,
+            cacheSource: null,
+          });
           if (this.pending) {
-            clearTimeout(this.pending.timeoutId);
+            this.clearPendingTimers(this.pending);
             this.pending.reject(
               new ExecutionError('PYODIDE_LOAD_FAILED', String(data.payload)),
             );
@@ -96,14 +151,14 @@ class PyodideWorkerController {
           break;
         case 'EXECUTION_RESULT':
           if (this.pending) {
-            clearTimeout(this.pending.timeoutId);
+            this.clearPendingTimers(this.pending);
             this.pending.resolve(data.payload as ExecutionResult);
             this.pending = null;
           }
           break;
         case 'EXECUTION_ERROR':
           if (this.pending) {
-            clearTimeout(this.pending.timeoutId);
+            this.clearPendingTimers(this.pending);
             this.pending.reject(
               new ExecutionError('PYODIDE_EXECUTION_FAILED', String(data.payload)),
             );
@@ -117,9 +172,11 @@ class PyodideWorkerController {
       this.updateSnapshot({
         status: 'error',
         error: evt.message || 'Worker thread execution error',
+        verifiedSha256: false,
+        cacheSource: null,
       });
       if (this.pending) {
-        clearTimeout(this.pending.timeoutId);
+        this.clearPendingTimers(this.pending);
         this.pending.reject(
           new ExecutionError('PYODIDE_EXECUTION_FAILED', evt.message || 'Worker encountered fatal error'),
         );
@@ -127,14 +184,42 @@ class PyodideWorkerController {
       }
     };
 
+    if (supportsSharedArrayBufferInterrupt()) {
+      try {
+        const sab = new SharedArrayBuffer(4);
+        this.interruptView = new Int32Array(sab);
+        worker.postMessage({ type: 'SET_INTERRUPT_BUFFER', payload: { buffer: sab } });
+      } catch {
+        this.interruptView = null;
+      }
+    }
+
     this.worker = worker;
+  };
+
+  public cancelExecution = (): void => {
+    if (this.interruptView) {
+      Atomics.store(this.interruptView, 0, 2);
+      return;
+    }
+    if (this.pending && this.worker) {
+      this.clearPendingTimers(this.pending);
+      this.worker.terminate();
+      this.worker = null;
+      this.pending.reject(
+        new ExecutionError('PYODIDE_TIMEOUT', 'Python execution cancelled via worker termination.'),
+      );
+      this.pending = null;
+      this.initWorker();
+    }
   };
 
   public dispose = (): void => {
     if (this.pending) {
-      clearTimeout(this.pending.timeoutId);
+      this.clearPendingTimers(this.pending);
       this.pending = null;
     }
+    this.interruptView = null;
     if (this.worker) {
       this.worker.terminate();
       this.worker = null;
@@ -149,6 +234,20 @@ class PyodideWorkerController {
         return;
       }
 
+      if (this.interruptView) {
+        Atomics.store(this.interruptView, 0, 0);
+      }
+
+      // Send cooperative SIGINT slightly before hard termination when SharedArrayBuffer is available
+      const softInterruptId =
+        this.interruptView && timeoutMs > 250
+          ? setTimeout(() => {
+              if (this.interruptView) {
+                Atomics.store(this.interruptView, 0, 2);
+              }
+            }, Math.max(50, timeoutMs - 200))
+          : undefined;
+
       // Enforce hard timeout by terminating and recreating the worker
       const timeoutId = setTimeout(() => {
         logger.warn(
@@ -156,14 +255,17 @@ class PyodideWorkerController {
           undefined,
           {
             timeoutMs,
-            decision:
-              'Worker termination avoids setInterruptBuffer so iframes without COOP/COEP stay unblocked.',
+            cooperativeInterruptAvailable: Boolean(this.interruptView),
           },
         );
 
         worker.terminate();
+        if (this.worker === worker) {
+          this.worker = null;
+        }
 
         if (this.pending) {
+          this.clearPendingTimers(this.pending);
           this.pending.reject(
             new ExecutionError(
               'PYODIDE_TIMEOUT',
@@ -177,7 +279,12 @@ class PyodideWorkerController {
         this.initWorker();
       }, timeoutMs);
 
-      this.pending = { resolve, reject, timeoutId };
+      this.pending = {
+        resolve,
+        reject,
+        timeoutId,
+        ...(softInterruptId ? { softInterruptId } : {}),
+      };
 
       worker.postMessage({
         type: 'EXECUTE',
@@ -263,6 +370,9 @@ export function usePyodide(): UsePyodideReturn {
   const resetWorker = useCallback(() => {
     controller.initWorker();
   }, [controller]);
+  const cancelExecution = useCallback(() => {
+    controller.cancelExecution();
+  }, [controller]);
 
   return {
     status: snapshot.status,
@@ -271,5 +381,9 @@ export function usePyodide(): UsePyodideReturn {
     mountZip,
     syncFiles,
     resetWorker,
+    canInterruptCooperatively: supportsSharedArrayBufferInterrupt(),
+    cancelExecution,
+    verifiedSha256: snapshot.verifiedSha256,
+    cacheSource: snapshot.cacheSource,
   };
 }

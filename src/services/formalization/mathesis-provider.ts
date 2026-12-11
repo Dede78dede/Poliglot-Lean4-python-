@@ -15,9 +15,9 @@
  */
 
 import { z } from 'zod';
-import { featureFlagRegistry } from '../flags/feature-flag-registry';
-import { BridgeError } from '../errors/bridge-error';
-import { createLogger, StructuredLogger } from '../logging/logger';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
+import { BridgeError } from '../../../shared/errors/bridge-error';
+import { createLogger, StructuredLogger } from '../../../shared/logging/logger';
 
 const logger = createLogger('mathesis-provider');
 

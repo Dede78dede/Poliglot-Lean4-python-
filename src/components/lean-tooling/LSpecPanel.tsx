@@ -23,7 +23,7 @@ import {
 import { authorizedFetch } from '../../services/auth/api-client';
 import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
 import { TOOLCHAIN_VERSIONS } from '../../../shared/config/toolchain-policy';
-import { createLogger } from '../../services/logging/logger';
+import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 
 const logger = createLogger('lspec-panel');

@@ -1,5 +1,5 @@
 /**
- * Automation API Routes (Sprint 11.0.2 -> Sprint 4 Zod Middleware & RFC 9457)
+ * Automation API Routes (Sprint 11.0.2 — Express 5 Error Propagation & RFC 9457)
  *
  * Implements:
  * - POST /api/v1/automation/archive (trigger auto-archive)
@@ -15,7 +15,6 @@ import { SCAFFOLD_TEMPLATES } from '../../../src/services/automation/scaffold-te
 import { createProjectExportBundle } from '../../../src/services/automation/project-export-bundle';
 import { validateRequest, getValidated } from '../middleware/validate-request';
 import { sendProblemCode } from '../middleware/error-handler';
-import { getErrorMessage } from '../../../shared/errors/error-utils';
 
 const ArchiveBodySchema = z.object({
   files: z.record(z.string(), z.string()).optional().default({}),
@@ -55,29 +54,22 @@ export async function exportProjectBundleHandler(req: Request, res: Response): P
   const { files, name, settings, flags, auditLog, bibliography, blueprintDag } = parsed.data;
   const safeFilename = (name || `project-${id}`).replace(/[^a-zA-Z0-9._-]/g, '_') || 'project-bundle';
 
-  try {
-    const bundle = await createProjectExportBundle({
-      projectId: id,
-      projectName: name || `project-${id}`,
-      vfsFiles: files,
-      settings,
-      flags,
-      auditLog,
-      bibliography,
-      blueprintDag,
-    });
+  const bundle = await createProjectExportBundle({
+    projectId: id,
+    projectName: name || `project-${id}`,
+    vfsFiles: files,
+    settings,
+    flags,
+    auditLog,
+    bibliography,
+    blueprintDag,
+  });
 
-    res.setHeader('Content-Type', 'application/octet-stream');
-    res.setHeader('X-Bundle-Sha256', bundle.sha256);
-    res.setHeader('X-Bundle-Size', String(bundle.sizeBytes));
-    res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}.polyglot"`);
-    res.status(200).send(Buffer.from(bundle.zipBytes));
-  } catch (err: unknown) {
-    sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', {
-      error: 'BUNDLE_EXPORT_FAILED',
-      detail: getErrorMessage(err),
-    });
-  }
+  res.setHeader('Content-Type', 'application/octet-stream');
+  res.setHeader('X-Bundle-Sha256', bundle.sha256);
+  res.setHeader('X-Bundle-Size', String(bundle.sizeBytes));
+  res.setHeader('Content-Disposition', `attachment; filename="${safeFilename}.polyglot"`);
+  res.status(200).send(Buffer.from(bundle.zipBytes));
 }
 
 export function createAutomationRouter(): Router {

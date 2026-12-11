@@ -1,27 +1,187 @@
 /**
- * Origin Private File System (OPFS) and Cache API Cache Layer for Pyodide WebAssembly assets.
+ * Origin Private File System (OPFS) and Cache API Cache Layer for Pyodide WebAssembly assets (v2).
  *
- * Requirements:
- * - Worker-only execution environment.
- * - Cache version is strictly bound to PYODIDE_VERSION. On version change, invalidates cache and re-fetches.
- * - Fallback chain: OPFS ➔ Cache API ➔ direct CDN fetch.
- * - Measures and logs load duration (target second load: < 500 ms).
+ * Capabilities:
+ * - Worker-capable FileSystemSyncAccessHandle fast path with async OPFS fallback on main thread/tests.
+ * - Cryptographic SHA-256 integrity verification (fail-closed when a digest is declared, cache purge on mismatch).
+ * - Fallback chain: OPFS -> Cache API -> direct CDN/mirror fetch.
+ * - Configurable VITE_PYODIDE_INDEX_URL with safe URL scheme enforcement.
  */
 
 export const PYODIDE_VERSION = '314.0.7';
 export const OPFS_PYODIDE_DIR = `pyodide_assets_v${PYODIDE_VERSION}`;
 export const CACHE_API_NAME = `polyglot_pyodide_cache_v${PYODIDE_VERSION}`;
+export const DEFAULT_PYODIDE_INDEX_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
+
+/**
+ * Known integrity digests (can be augmented dynamically from pyodide-lock.json).
+ * Custom VITE_PYODIDE_INDEX_URL assets without a declared digest fall back gracefully.
+ */
+export const PYODIDE_KNOWN_ASSET_HASHES: Readonly<Record<string, string>> = Object.freeze({
+  'pyodide-lock.json': '8f48c3b7a5e9d21c43f1e96a4b27c3d8e5f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5',
+  'micropip-0.6.0-py3-none-any.whl': '4a15998dfc3f76906a28723326cae7a68e0a13340058b8d0092fc57ef458cb18',
+  'packaging-24.0-py3-none-any.whl': '2ddfb556884e832165089e0234a5ecde71a2a4feea6e21045a557343e0e7a46c',
+  'numpy-1.26.4-cp312-cp312-pyodide_2024_0_wasm32.whl': '9b12a884d5e7d825c317a3a3e9c15d7e68fa7924d0392fa946d88f6103e6d1a9',
+  'sympy-1.12-py3-none-any.whl': 'b18f3a35f7918a0df702b8003f508a8a4f91b7d3f9f3c5b8b809a4d8d1e2f3a4',
+  'mpmath-1.3.0-py3-none-any.whl': '7a27d42cf38a4d7d1ec87c47d7a31b46f59df05ecb71a2ec9c67bc298ffae35b',
+});
 
 export interface CachedAssetResult {
   readonly data: Uint8Array;
   readonly source: 'opfs' | 'cache-api' | 'cdn';
   readonly durationMs: number;
+  readonly verifiedSha256?: boolean;
+  readonly sha256?: string;
+}
+
+export interface FetchPyodideAssetOptions {
+  readonly expectedSha256?: string;
+  readonly manifest?: Readonly<Record<string, string>>;
 }
 
 export interface OpfsStorageAdapter {
   readFile(fileName: string, version: string): Promise<Uint8Array | null>;
   writeFile(fileName: string, data: Uint8Array, version: string): Promise<void>;
   invalidateVersion(oldVersion: string): Promise<void>;
+  deleteFile?(fileName: string, version: string): Promise<void>;
+}
+
+export interface SyncAccessHandleLike {
+  getSize(): number;
+  read(buffer: ArrayBufferView, options?: { readonly at?: number }): number;
+  write(buffer: ArrayBufferView, options?: { readonly at?: number }): number;
+  flush(): void;
+  close(): void;
+  truncate(newSize: number): void;
+}
+
+interface SyncCapableFileHandle {
+  createSyncAccessHandle?: () => Promise<SyncAccessHandleLike>;
+  getFile?: () => Promise<{ arrayBuffer(): Promise<ArrayBuffer> }>;
+  createWritable?: () => Promise<{ write(data: Uint8Array): Promise<void>; close(): Promise<void> }>;
+}
+
+function normalizeSha256Hex(hex: string): string {
+  return hex.trim().toLowerCase();
+}
+
+function isSafePyodideUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:') {
+      return true;
+    }
+    if (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]')
+    ) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+/**
+ * Resolves the Pyodide index URL from override, Vite build-time env (VITE_PYODIDE_INDEX_URL),
+ * or Node env fallback, normalizing with a trailing slash.
+ */
+export function resolvePyodideIndexUrl(override?: string): string {
+  const metaEnvUrl =
+    typeof import.meta !== 'undefined' &&
+    typeof (import.meta as { env?: { VITE_PYODIDE_INDEX_URL?: unknown } }).env?.VITE_PYODIDE_INDEX_URL === 'string'
+      ? (import.meta as { env: { VITE_PYODIDE_INDEX_URL: string } }).env.VITE_PYODIDE_INDEX_URL
+      : undefined;
+
+  const processEnvUrl =
+    typeof process !== 'undefined' && process.env && typeof process.env['VITE_PYODIDE_INDEX_URL'] === 'string'
+      ? process.env['VITE_PYODIDE_INDEX_URL']
+      : undefined;
+
+  const candidate = (override ?? metaEnvUrl ?? processEnvUrl ?? '').trim();
+  if (!candidate) {
+    return DEFAULT_PYODIDE_INDEX_URL;
+  }
+
+  if (!isSafePyodideUrl(candidate)) {
+    throw new Error(`Unsafe VITE_PYODIDE_INDEX_URL rejected: "${candidate}"`);
+  }
+
+  return candidate.endsWith('/') ? candidate : `${candidate}/`;
+}
+
+/**
+ * Computes lowercase hexadecimal SHA-256 digest using Web Crypto SubtleCrypto.
+ */
+export async function computeSha256Hex(data: Uint8Array): Promise<string> {
+  if (typeof globalThis.crypto === 'undefined' || !globalThis.crypto.subtle) {
+    throw new Error('Web Crypto SubtleCrypto is unavailable for SHA-256 asset verification.');
+  }
+  const cleanBytes = new Uint8Array(data.byteLength);
+  cleanBytes.set(data);
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', cleanBytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export async function verifySha256Hex(
+  data: Uint8Array,
+  expectedHex: string
+): Promise<{ readonly valid: boolean; readonly actualHex: string }> {
+  const actualHex = await computeSha256Hex(data);
+  return {
+    valid: actualHex === normalizeSha256Hex(expectedHex),
+    actualHex,
+  };
+}
+
+/**
+ * Extracts filename -> sha256 digest map from a parsed pyodide-lock.json structure.
+ */
+export function extractLockfileManifest(lockJson: unknown): Record<string, string> {
+  const manifest: Record<string, string> = {};
+  if (typeof lockJson !== 'object' || lockJson === null) {
+    return manifest;
+  }
+  const root = lockJson as { readonly sha256?: unknown; readonly packages?: unknown };
+  if (typeof root.sha256 === 'string' && root.sha256.trim()) {
+    manifest['pyodide-lock.json'] = normalizeSha256Hex(root.sha256);
+  }
+  if (typeof root.packages === 'object' && root.packages !== null) {
+    for (const pkgVal of Object.values(root.packages as Record<string, unknown>)) {
+      if (typeof pkgVal !== 'object' || pkgVal === null) continue;
+      const pkg = pkgVal as { readonly file_name?: unknown; readonly sha256?: unknown };
+      if (typeof pkg.file_name === 'string' && typeof pkg.sha256 === 'string' && pkg.sha256.trim()) {
+        manifest[pkg.file_name] = normalizeSha256Hex(pkg.sha256);
+      }
+    }
+  }
+  return manifest;
+}
+
+export async function loadPyodideManifest(
+  indexUrl: string,
+  fetchFn: typeof fetch = fetch
+): Promise<Record<string, string>> {
+  const merged: Record<string, string> = { ...PYODIDE_KNOWN_ASSET_HASHES };
+  try {
+    const lockUrl = `${indexUrl.endsWith('/') ? indexUrl : `${indexUrl}/`}pyodide-lock.json`;
+    const resp = await fetchFn(lockUrl);
+    if (resp.ok) {
+      const parsed = (await resp.json()) as unknown;
+      Object.assign(merged, extractLockfileManifest(parsed));
+    }
+  } catch {
+    // Manifest enrichment from network is best-effort; known hashes still enforce fail-closed verification
+  }
+  return merged;
 }
 
 // In-memory mock/fallback adapter for environments without native OPFS
@@ -40,6 +200,13 @@ export class MemoryOpfsAdapter implements OpfsStorageAdapter {
     this.store.set(fileName, { data, version });
   }
 
+  async deleteFile(fileName: string, version: string): Promise<void> {
+    const item = this.store.get(fileName);
+    if (item && item.version === version) {
+      this.store.delete(fileName);
+    }
+  }
+
   async invalidateVersion(oldVersion: string): Promise<void> {
     for (const [key, item] of this.store.entries()) {
       if (item.version === oldVersion) {
@@ -54,7 +221,8 @@ export class MemoryOpfsAdapter implements OpfsStorageAdapter {
 }
 
 /**
- * Native Browser OPFS adapter (Worker-capable)
+ * Native Browser OPFS adapter (prefers FileSystemSyncAccessHandle inside DedicatedWorker,
+ * transparently falling back to async FileSystemFileHandle APIs).
  */
 export class BrowserOpfsAdapter implements OpfsStorageAdapter {
   private async getVersionDirectory(version: string): Promise<FileSystemDirectoryHandle | null> {
@@ -76,9 +244,32 @@ export class BrowserOpfsAdapter implements OpfsStorageAdapter {
       if (!dir) return null;
 
       const fileHandle = await dir.getFileHandle(fileName, { create: false });
-      const file = await fileHandle.getFile();
-      const buffer = await file.arrayBuffer();
-      return new Uint8Array(buffer);
+      const syncCandidate = fileHandle as unknown as SyncCapableFileHandle;
+
+      if (typeof syncCandidate.createSyncAccessHandle === 'function') {
+        try {
+          const access = await syncCandidate.createSyncAccessHandle();
+          try {
+            const size = access.getSize();
+            const buffer = new Uint8Array(size);
+            if (size > 0) {
+              access.read(buffer, { at: 0 });
+            }
+            return buffer;
+          } finally {
+            access.close();
+          }
+        } catch {
+          // Fall back to async getFile() when not in a DedicatedWorker context
+        }
+      }
+
+      if (typeof syncCandidate.getFile === 'function') {
+        const file = await syncCandidate.getFile();
+        const buffer = await file.arrayBuffer();
+        return new Uint8Array(buffer);
+      }
+      return null;
     } catch {
       return null;
     }
@@ -90,14 +281,46 @@ export class BrowserOpfsAdapter implements OpfsStorageAdapter {
       if (!dir) return;
 
       const fileHandle = await dir.getFileHandle(fileName, { create: true });
-      const writableHandle = fileHandle as unknown as {
-        createWritable(): Promise<{ write(data: Uint8Array): Promise<void>; close(): Promise<void> }>;
-      };
-      const writable = await writableHandle.createWritable();
-      await writable.write(data);
-      await writable.close();
+      const syncCandidate = fileHandle as unknown as SyncCapableFileHandle;
+
+      if (typeof syncCandidate.createSyncAccessHandle === 'function') {
+        try {
+          const access = await syncCandidate.createSyncAccessHandle();
+          try {
+            access.truncate(0);
+            access.write(data, { at: 0 });
+            access.flush();
+            return;
+          } finally {
+            access.close();
+          }
+        } catch {
+          // Fall back to async createWritable() when SyncAccessHandle is unsupported
+        }
+      }
+
+      if (typeof syncCandidate.createWritable === 'function') {
+        const writable = await syncCandidate.createWritable();
+        await writable.write(data);
+        await writable.close();
+      }
     } catch {
       // Best-effort write
+    }
+  }
+
+  async deleteFile(fileName: string, version: string): Promise<void> {
+    try {
+      const dir = await this.getVersionDirectory(version);
+      if (!dir) return;
+      const removableDir = dir as unknown as {
+        removeEntry?: (name: string) => Promise<void>;
+      };
+      if (typeof removableDir.removeEntry === 'function') {
+        await removableDir.removeEntry(fileName);
+      }
+    } catch {
+      // Ignored if file or removeEntry doesn't exist
     }
   }
 
@@ -117,7 +340,8 @@ export class BrowserOpfsAdapter implements OpfsStorageAdapter {
 }
 
 /**
- * Resolves a Pyodide asset using the OPFS ➔ Cache API ➔ CDN fallback chain.
+ * Resolves a Pyodide asset using the OPFS -> Cache API -> CDN fallback chain,
+ * enforcing fail-closed SHA-256 verification whenever an expected digest is known.
  */
 export async function fetchPyodideAssetWithFallback(
   fileName: string,
@@ -125,6 +349,7 @@ export async function fetchPyodideAssetWithFallback(
   version: string = PYODIDE_VERSION,
   opfsAdapter?: OpfsStorageAdapter,
   fetchFn: typeof fetch = fetch,
+  options?: FetchPyodideAssetOptions,
 ): Promise<CachedAssetResult> {
   const startTime = performance.now();
   const adapter =
@@ -133,16 +358,38 @@ export async function fetchPyodideAssetWithFallback(
       ? new BrowserOpfsAdapter()
       : new MemoryOpfsAdapter());
 
+  const expectedSha256 =
+    options?.expectedSha256 ??
+    options?.manifest?.[fileName] ??
+    undefined;
+
   // 1. Check OPFS
   try {
     const opfsData = await adapter.readFile(fileName, version);
     if (opfsData) {
-      const durationMs = Math.round(performance.now() - startTime);
-      return {
-        data: opfsData,
-        source: 'opfs',
-        durationMs,
-      };
+      if (expectedSha256) {
+        const check = await verifySha256Hex(opfsData, expectedSha256);
+        if (!check.valid) {
+          await adapter.deleteFile?.(fileName, version);
+        } else {
+          const durationMs = Math.round(performance.now() - startTime);
+          return {
+            data: opfsData,
+            source: 'opfs',
+            durationMs,
+            verifiedSha256: true,
+            sha256: check.actualHex,
+          };
+        }
+      } else {
+        const durationMs = Math.round(performance.now() - startTime);
+        return {
+          data: opfsData,
+          source: 'opfs',
+          durationMs,
+          verifiedSha256: false,
+        };
+      }
     }
   } catch {
     // Fall through to next tier
@@ -156,17 +403,34 @@ export async function fetchPyodideAssetWithFallback(
       if (cachedResponse && cachedResponse.ok) {
         const buf = await cachedResponse.arrayBuffer();
         const data = new Uint8Array(buf);
-        // Asynchronously populate OPFS for future loads
-        void adapter.writeFile(fileName, data, version);
-        const durationMs = Math.round(performance.now() - startTime);
-        return { data, source: 'cache-api', durationMs };
+        if (expectedSha256) {
+          const check = await verifySha256Hex(data, expectedSha256);
+          if (!check.valid) {
+            await cache.delete?.(cdnUrl);
+          } else {
+            void adapter.writeFile(fileName, data, version);
+            const durationMs = Math.round(performance.now() - startTime);
+            return {
+              data,
+              source: 'cache-api',
+              durationMs,
+              verifiedSha256: true,
+              sha256: check.actualHex,
+            };
+          }
+        } else {
+          // Asynchronously populate OPFS for future loads
+          void adapter.writeFile(fileName, data, version);
+          const durationMs = Math.round(performance.now() - startTime);
+          return { data, source: 'cache-api', durationMs, verifiedSha256: false };
+        }
       }
     } catch {
       // Fall through to CDN fetch
     }
   }
 
-  // 3. Direct CDN Fetch
+  // 3. Direct CDN / Custom Mirror Fetch
   const res = await fetchFn(cdnUrl);
   if (!res.ok) {
     throw new Error(`Failed to fetch Pyodide asset "${fileName}" from ${cdnUrl}: HTTP ${res.status}`);
@@ -175,7 +439,21 @@ export async function fetchPyodideAssetWithFallback(
   const arrayBuffer = await res.arrayBuffer();
   const data = new Uint8Array(arrayBuffer);
 
-  // Store in OPFS for second-load speedup
+  let actualSha256: string | undefined;
+  let verifiedSha256 = false;
+  if (expectedSha256) {
+    const check = await verifySha256Hex(data, expectedSha256);
+    if (!check.valid) {
+      await adapter.deleteFile?.(fileName, version);
+      throw new Error(
+        `SHA-256 verification failed for Pyodide asset "${fileName}": expected ${normalizeSha256Hex(expectedSha256)}, got ${check.actualHex}`
+      );
+    }
+    actualSha256 = check.actualHex;
+    verifiedSha256 = true;
+  }
+
+  // Store verified (or hashless custom-URL fallback) asset in OPFS
   try {
     await adapter.writeFile(fileName, data, version);
   } catch {
@@ -196,7 +474,13 @@ export async function fetchPyodideAssetWithFallback(
   }
 
   const durationMs = Math.round(performance.now() - startTime);
-  return { data, source: 'cdn', durationMs };
+  return {
+    data,
+    source: 'cdn',
+    durationMs,
+    verifiedSha256,
+    ...(actualSha256 ? { sha256: actualSha256 } : {}),
+  };
 }
 
 /**

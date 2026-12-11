@@ -24,7 +24,7 @@ import {
   runDeterministicPythonFixer,
   type DeterministicFixOptions,
   type DeterministicFixResult,
-} from '../../../../src/services/autocorrect/python-deterministic-fixer';
+} from '../../../../shared/autocorrect/python-deterministic-fixer';
 
 export { runDeterministicPythonFixer, type DeterministicFixOptions, type DeterministicFixResult };
 

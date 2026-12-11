@@ -4,8 +4,8 @@ import {
   ERROR_REGISTRY,
   type ErrorCode,
   createProblemDetails,
-} from '../../src/services/errors/error-registry';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+} from '../../shared/errors/error-registry';
+import { BridgeError } from '../../shared/errors/bridge-error';
 
 export async function runSuite75(): Promise<void> {
   console.log('\n--- Test Suite 75: Unified Error Taxonomy (RFC 9457) ---');

@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict';
 import { hybridAdjudicator } from '../../server/src/services/verification/hybrid-adjudicator';
 import { evaluatePreflightSyntax } from '../../src/services/verification/preflight-syntax-guard';
-import { ERROR_REGISTRY, createProblemDetails } from '../../src/services/errors/error-registry';
+import { ERROR_REGISTRY, createProblemDetails } from '../../shared/errors/error-registry';
 
 export async function runSuite188(): Promise<void> {
   console.log('Running Suite 188: Fallback SINGLE_ENGINE_DEGRADED & F7 Compliance (5 sub-tests)...');

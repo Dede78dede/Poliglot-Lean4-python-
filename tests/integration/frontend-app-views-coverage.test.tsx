@@ -15,7 +15,7 @@ import { executionStore } from '../../src/services/execution/execution-store';
 import { editorTabsStore } from '../../src/services/shell/editor-tabs-store';
 import { settingsStore } from '../../src/services/settings/settings-store';
 import { getSessionBearerToken, setSessionBearerToken } from '../../src/services/auth/api-client';
-import { ROLE_PERMISSIONS } from '../../src/services/auth/roles';
+import { ROLE_PERMISSIONS } from '../../shared/auth/roles';
 import { ROUTES } from '../../src/constants/navigation';
 import type { Project } from '../../src/types/projects';
 

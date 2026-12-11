@@ -7,9 +7,14 @@
  * 3. polyglot_invoke_tool
  */
 
-import { mcpServerRegistry, type McpServerTool } from './mcp-server-registry';
+import { z } from 'zod';
+import {
+  mcpServerRegistry,
+  type McpServerTool,
+  validateMcpToolArgs,
+} from './mcp-server-registry';
 import { searchTools } from './tool-search';
-import { ERROR_REGISTRY, createProblemDetails } from '../errors/error-registry';
+import { ERROR_REGISTRY, createProblemDetails } from '../../../shared/errors/error-registry';
 
 export const VIRTUAL_TOOL_DEFINITIONS: readonly McpServerTool[] = [
   {
@@ -18,12 +23,17 @@ export const VIRTUAL_TOOL_DEFINITIONS: readonly McpServerTool[] = [
     permission: 'safe',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
         query: { type: 'string', description: 'Search keywords, e.g. "proof verification" or "mathlib"' },
         category: { type: 'string', description: 'Optional category filter, e.g. "verification", "search"' },
       },
       required: ['query'],
     },
+    argsSchema: z.object({
+      query: z.string(),
+      category: z.string().optional(),
+    }).strict(),
     handler: async (rawArgs) => {
       const args = (rawArgs ?? {}) as { query?: string; category?: string };
       const query = args.query ?? '';
@@ -44,11 +54,15 @@ export const VIRTUAL_TOOL_DEFINITIONS: readonly McpServerTool[] = [
     permission: 'safe',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
         name: { type: 'string', description: 'Exact name of the tool to describe' },
       },
       required: ['name'],
     },
+    argsSchema: z.object({
+      name: z.string().min(1),
+    }).strict(),
     handler: async (rawArgs) => {
       const args = (rawArgs ?? {}) as { name?: string };
       const toolName = args.name ?? '';
@@ -80,6 +94,7 @@ export const VIRTUAL_TOOL_DEFINITIONS: readonly McpServerTool[] = [
     permission: 'safe', // virtual dispatcher itself is safe, enforces confirm on child tool
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
         name: { type: 'string', description: 'Name of the tool to invoke' },
         arguments: { type: 'object', description: 'Arguments object matching the target tool schema' },
@@ -87,6 +102,11 @@ export const VIRTUAL_TOOL_DEFINITIONS: readonly McpServerTool[] = [
       },
       required: ['name', 'arguments'],
     },
+    argsSchema: z.object({
+      name: z.string().min(1),
+      arguments: z.record(z.string(), z.unknown()),
+      proposalToken: z.string().min(1).optional(),
+    }).strict(),
     handler: async (rawArgs) => {
       const args = (rawArgs ?? {}) as {
         name?: string;
@@ -121,15 +141,28 @@ export const VIRTUAL_TOOL_DEFINITIONS: readonly McpServerTool[] = [
         };
       }
 
-      // Pass invocation to real tool
+      // Pass invocation to real tool after strict Zod validation
       const targetArgs: Record<string, unknown> = {
         ...(args.arguments ?? {}),
       };
-      if (args.proposalToken) {
+      if (args.proposalToken && tool.permission !== 'safe') {
         targetArgs['proposalToken'] = args.proposalToken;
       }
 
-      const result = await tool.handler(targetArgs);
+      const validation = validateMcpToolArgs(tool, targetArgs);
+      if (!validation.valid) {
+        return {
+          success: false,
+          toolName: 'polyglot_invoke_tool',
+          error: `INVALID_TOOL_ARGUMENTS: ${validation.message}`,
+          data: {
+            toolName,
+            issues: validation.issues,
+          },
+        };
+      }
+
+      const result = await tool.handler(validation.data);
       return {
         ...result,
         toolName: `polyglot_invoke_tool:${toolName}`,

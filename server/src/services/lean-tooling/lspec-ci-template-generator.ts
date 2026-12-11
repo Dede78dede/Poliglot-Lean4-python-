@@ -13,8 +13,8 @@ import {
   type LSpecCiTemplateOptions,
   type LSpecCiTemplateResult,
 } from '../../../../shared/lean-tooling/lspec-ci-template';
-import { BridgeError } from '../../../../src/services/errors/bridge-error';
-import { createLogger, StructuredLogger } from '../../../../src/services/logging/logger';
+import { BridgeError } from '../../../../shared/errors/bridge-error';
+import { createLogger, StructuredLogger } from '../../../../shared/logging/logger';
 
 export {
   validateYamlSyntax,

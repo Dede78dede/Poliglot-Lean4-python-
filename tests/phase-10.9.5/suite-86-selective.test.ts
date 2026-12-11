@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import {
   autoformalizationRouter,
   AutoformalizationRouter,
@@ -7,7 +7,7 @@ import {
 import { mathesisProvider } from '../../src/services/formalization/mathesis-provider';
 import { paperproofClient } from '../../src/services/femev/paperproof-http-client';
 import { educationalService } from '../../src/services/education/educational-templates';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { BridgeError } from '../../shared/errors/bridge-error';
 
 export async function runSuite86(): Promise<void> {
   console.log('\n--- Test Suite 86: Selective Integrations (Feature-Flagged) ---');

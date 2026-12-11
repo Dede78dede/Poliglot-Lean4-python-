@@ -9,7 +9,7 @@ import {
   FemevOrchestrator,
   femevOrchestrator,
 } from '../../src/services/femev/femev-orchestrator';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { BridgeError } from '../../shared/errors/bridge-error';
 
 export async function runSuite85(): Promise<void> {
   console.log('\n--- Test Suite 85: Epistemic Status Unification & Integrity Invariants ---');

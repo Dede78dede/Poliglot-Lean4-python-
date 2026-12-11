@@ -18,6 +18,7 @@ import { createWorkspaceArchiveRouter } from '../../server/src/routes/workspace'
 import { createGitHubAuthRouter } from '../../server/src/routes/github-auth';
 import { createAutomationRouter, exportProjectBundleHandler } from '../../server/src/routes/automation';
 import { createProofAutomationRouter } from '../../server/src/routes/proof-automation';
+import { centralErrorHandler } from '../../server/src/middleware/error-handler';
 
 import { resolveKiminaConfig } from '../../server/src/config/kimina-config';
 import { KiminaClientProxy } from '../../server/src/services/kimina-client-proxy';
@@ -44,11 +45,11 @@ import {
 } from '../../server/src/services/verification/server-provenance';
 
 import { proposalLoop } from '../../src/services/proof/proposal-loop/proposal-loop';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { paperproofClient } from '../../src/services/femev/paperproof-http-client';
 import { lp2Adapter } from '../../src/services/translation/lp2-adapter';
 import { translationFidelityGate } from '../../src/services/translation/fidelity-gate';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { BridgeError } from '../../shared/errors/bridge-error';
 import { archiveService } from '../../src/services/files/archive-service';
 import { previewService } from '../../src/services/files/preview-service';
 import { trashService } from '../../src/services/files/trash-service';
@@ -73,6 +74,7 @@ describe('Backend Wave 6 Gap Closure', () => {
     app.use('/api/v1/proposal-loop', proposalLoopRouter);
     app.use('/api/v1/femev', createFemevRouter());
     app.use('/api/v1/translation', translationRouter);
+    app.use(centralErrorHandler);
 
     // proposal-loop catch 500 (Error & non-Error)
     vi.spyOn(proposalLoop, 'run')
@@ -192,6 +194,7 @@ describe('Backend Wave 6 Gap Closure', () => {
     app.use('/api/v1/auth/github', createGitHubAuthRouter());
     app.use('/api/v1/automation', createAutomationRouter());
     app.post('/api/v1/projects/:id/export-bundle', exportProjectBundleHandler);
+    app.use(centralErrorHandler);
 
     // workspaces happy & error paths
     expect((await request(app).post('/api/v1/workspaces').send({ id: 'ws-2', name: 'N2', toolchain: 'v4.35.0' })).status).toBe(201);
@@ -353,6 +356,7 @@ describe('Backend Wave 6 Gap Closure', () => {
     const app = express();
     app.use(express.json());
     app.use('/api/v1/proof', createProofAutomationRouter(coord, axle, sync, wsStore));
+    app.use(centralErrorHandler);
 
     vi.spyOn(featureFlagRegistry, 'isEnabled').mockReturnValue(true);
     const { defaultLeanBeamClient } = await import('../../src/services/mcp/lean-beam-client');

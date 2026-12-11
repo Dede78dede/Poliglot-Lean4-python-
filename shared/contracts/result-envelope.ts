@@ -10,8 +10,8 @@
  * - Value is never undefined (void uses explicit null).
  */
 
-import { BridgeError } from '../../services/errors/bridge-error';
-import { ERROR_REGISTRY, type ErrorCode } from '../../services/errors/error-registry';
+import { BridgeError } from '../errors/bridge-error';
+import { ERROR_REGISTRY, type ErrorCode } from '../errors/error-registry';
 
 /**
  * Serialized form of BridgeError (RFC 9457-compatible).

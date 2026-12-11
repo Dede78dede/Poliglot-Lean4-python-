@@ -8,7 +8,7 @@ import {
   ALL_LEAN_BEAM_TOOLS,
 } from '../../src/services/mcp/lean-beam-client';
 import { mcpClientRegistry } from '../../src/services/mcp/mcp-client-registry';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { startLeanBeamMockServer } from '../phase-14/mocks/lean-beam-mock';
 
 export async function runSuite115(): Promise<void> {

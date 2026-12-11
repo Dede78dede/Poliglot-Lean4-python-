@@ -12,7 +12,7 @@ import {
   type AppPermission,
   type AppRole,
   type PublicUserAccount,
-} from '../services/auth/roles';
+} from '../../shared/auth/roles';
 import {
   bootstrapAdminAccount,
   fetchAuthStatus,

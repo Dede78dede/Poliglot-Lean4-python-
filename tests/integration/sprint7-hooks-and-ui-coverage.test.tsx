@@ -16,7 +16,7 @@ import { CommandPalette } from '../../src/components/navigation/CommandPalette';
 import { LSpecPanel } from '../../src/components/lean-tooling/LSpecPanel';
 import { CollaborationPanel } from '../../src/components/collaboration/CollaborationPanel';
 import { commandRegistry } from '../../src/services/navigation/command-registry';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { MonacoYjsAdapter } from '../../src/services/collaboration/monaco-yjs-adapter';
 import type { LiveCollabSessionOptions } from '../../src/services/collaboration/yjs-runtime';
 import { useWorkbenchShellState } from '../../src/hooks/useWorkbenchShellState';

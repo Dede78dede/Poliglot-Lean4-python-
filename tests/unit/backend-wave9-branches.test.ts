@@ -20,6 +20,7 @@ import { createDiscoveryRouter, derivePythonMetadata, processRepositoryZipBytes 
 import { createWorkspacesRouter } from '../../server/src/routes/workspaces';
 import { createProjectsRouter } from '../../server/src/routes/projects';
 import { createChatRouter } from '../../server/src/routes/chat';
+import { centralErrorHandler } from '../../server/src/middleware/error-handler';
 import { LeanProjectRunner, ToolchainNotInstalledError, LakeProcessExecutionError } from '../../server/src/services/lean-project-runner';
 import { KiminaClientProxy, KiminaTimeoutError, KiminaCorrelationMismatchError, parseObservedAxioms } from '../../server/src/services/kimina-client-proxy';
 import { BlueprintRelay } from '../../server/src/services/collaboration/blueprint-relay';
@@ -47,7 +48,7 @@ import {
   type ServerExecutionProvenance,
 } from '../../server/src/services/verification/server-provenance';
 import { pastaLeanBridge } from '../../server/src/services/pastalean/pastalean-bridge';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { defaultLeanBeamClient } from '../../src/services/mcp/lean-beam-client';
 import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-mcp-client';
 import { discoveryEngine } from '../../src/services/discovery/DiscoveryEngine';
@@ -74,6 +75,7 @@ describe('Wave 9B: Backend Routes, Runners, Adjudication, Provenance, PastaLean 
     const app = express();
     app.use(express.json());
     app.use('/api/v1/proof', createProofAutomationRouter(coordinator, axle, sync, store));
+    app.use(centralErrorHandler);
 
     // /duper paths
     expect((await request(app).post('/api/v1/proof/duper').send({})).status).toBe(400);
@@ -165,6 +167,7 @@ describe('Wave 9B: Backend Routes, Runners, Adjudication, Provenance, PastaLean 
     app.use(express.json());
     app.use('/api/v1/auth', createPublicAuthRouter());
     app.use('/api/v1/auth', authMiddleware, createProtectedAuthRouter());
+    app.use(centralErrorHandler);
 
     expect((await request(app).get('/api/v1/auth/status')).status).toBe(200);
     expect((await request(app).post('/api/v1/auth/bootstrap').send({ username: 'a', password: '123' })).status).toBe(400);
@@ -216,6 +219,7 @@ describe('Wave 9B: Backend Routes, Runners, Adjudication, Provenance, PastaLean 
     app.use('/api/v1/workspaces', createWorkspacesRouter(store));
     app.use('/api/v1/projects', createProjectsRouter(runner));
     app.use('/api/v1/chat', createChatRouter());
+    app.use(centralErrorHandler);
 
     // Lean router
     expect((await request(app).post('/api/v1/lean/execute').send({})).status).toBe(400);

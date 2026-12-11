@@ -4,8 +4,8 @@
 
 import assert from 'node:assert/strict';
 import { backendOtelEngine } from '../../src/services/telemetry/otel-backend';
-import { StructuredLogger } from '../../src/services/logging/logger';
-import { ERROR_REGISTRY } from '../../src/services/errors/error-registry';
+import { StructuredLogger } from '../../shared/logging/logger';
+import { ERROR_REGISTRY } from '../../shared/errors/error-registry';
 
 export async function runSuite127(): Promise<void> {
   console.log('\n--- Test Suite 127: OpenTelemetry Trace Correlation ---');

@@ -9,7 +9,7 @@
  * - Compliant with PEP 8, PEP 257, PEP 484, PEP 585, PEP 604.
  */
 
-import { validateProofSearchQuery } from '../../../../src/services/proof/proof-search-validator';
+import { validateProofSearchQuery } from '../../../../shared/proof/proof-search-validator';
 import type { ProofOutcome } from '../../../../shared/types/proof-outcome';
 import { formatElanToolchain, TOOLCHAIN_VERSIONS } from '../../../../shared/config/toolchain-policy';
 

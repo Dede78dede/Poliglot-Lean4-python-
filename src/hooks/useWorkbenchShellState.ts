@@ -61,6 +61,7 @@ export function useWorkbenchShellState() {
   const [isMemoryDrawerOpen, setIsMemoryDrawerOpen] = useState(false);
   const [isDiscoveryModalOpen, setIsDiscoveryModalOpen] = useState(false);
   const [isNewProjectModalOpen, setIsNewProjectModalOpen] = useState(false);
+  const [isCancellingPython, setIsCancellingPython] = useState(false);
 
   const [monacoEditor, setMonacoEditor] = useState<{ getModel?: () => unknown } | null>(null);
   const zipInputRef = useRef<HTMLInputElement | null>(null);
@@ -270,6 +271,7 @@ export function useWorkbenchShellState() {
 
   const handleExecute = useCallback(async () => {
     if (currentLanguage === LANGUAGES.PYTHON) {
+      setIsCancellingPython(false);
       executionStore.startExecution('python');
       try {
         const res = await pyodide.execute(currentCode, 15_000);
@@ -284,6 +286,8 @@ export function useWorkbenchShellState() {
               ),
           'python',
         );
+      } finally {
+        setIsCancellingPython(false);
       }
       return;
     }
@@ -325,6 +329,11 @@ export function useWorkbenchShellState() {
       executionStore.failExecution(executionErr, 'lean');
     }
   }, [auth, currentCode, currentLanguage, pyodide]);
+
+  const handleCancelPython = useCallback(() => {
+    setIsCancellingPython(true);
+    pyodide.cancelExecution?.();
+  }, [pyodide]);
 
   const handleCloseTab = useCallback(
     (tabName: string, e: React.MouseEvent) => {
@@ -450,9 +459,11 @@ export function useWorkbenchShellState() {
     setIsDiscoveryModalOpen,
     isNewProjectModalOpen,
     setIsNewProjectModalOpen,
+    isCancellingPython,
     navigateToView,
     handleOpenTool,
     handleExecute,
+    handleCancelPython,
     handleCloseTab,
     handleNewTab,
     handleReopenClosedTab,

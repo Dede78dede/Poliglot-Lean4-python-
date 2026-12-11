@@ -7,7 +7,7 @@ import {
   MonacoYjsAdapter,
   Y_MONACO_PINNED_VERSION,
 } from '../../src/services/collaboration/monaco-yjs-adapter';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 
 export async function runSuite132(): Promise<void> {
   console.log('\n--- Test Suite 132: Yjs Lazy Load & Monaco Adapter ---');

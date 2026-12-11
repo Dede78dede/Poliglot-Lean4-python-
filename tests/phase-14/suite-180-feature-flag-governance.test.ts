@@ -9,7 +9,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { FEATURE_FLAGS, featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { FEATURE_FLAGS, featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { checkFlagExpiry } from '../../scripts/check-flag-expiry';
 
 export async function runSuite180(): Promise<void> {

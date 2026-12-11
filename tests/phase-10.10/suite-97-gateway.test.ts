@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { noGatewayAdapter } from '../../src/services/mcp/gateway/no-gateway-adapter';
 import { LiteLlmGatewayAdapter } from '../../src/services/mcp/gateway/litellm-adapter';
 import { AgentgatewayAdapter } from '../../src/services/mcp/gateway/agentgateway-adapter';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { BridgeError } from '../../shared/errors/bridge-error';
 
 export async function runSuite97(): Promise<void> {
   console.log('\n--- Test Suite 97: Optional MCP Gateway ---');

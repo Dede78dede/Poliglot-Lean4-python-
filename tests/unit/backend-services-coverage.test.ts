@@ -71,7 +71,7 @@ import {
   type EngineEvidence,
 } from '../../server/src/services/verification/hybrid-adjudicator';
 import { UserStore } from '../../server/src/services/auth/user-store';
-import { APP_ROLES } from '../../src/services/auth/roles';
+import { APP_ROLES } from '../../shared/auth/roles';
 
 describe('Backend Services Coverage Suite', () => {
   afterEach(() => {

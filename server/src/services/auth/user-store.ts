@@ -13,7 +13,7 @@ import {
   isValidAppRole,
   type AppRole,
   type PublicUserAccount,
-} from '../../../../src/services/auth/roles';
+} from '../../../../shared/auth/roles';
 
 interface StoredUserRecord {
   readonly id: string;

@@ -23,7 +23,7 @@ import { LeanstralRepairService } from '../../server/src/services/autocorrect/le
 import { leanProbeClient } from '../../server/src/services/autocorrect/leanprobe-client';
 import { proofReuseService } from '../../src/services/proof/reuse/proof-reuse-service';
 import { structuralDiffEngine } from '../../src/services/diff/structural-diff';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { LP2Adapter } from '../../src/services/translation/lp2-adapter';
 import { evaluateWhenClause, evaluateWhenAST, resolveValue } from '../../src/services/when/when-evaluator';
 import { ContextKeyService } from '../../src/services/navigation/context-key-service';
@@ -51,7 +51,8 @@ import { TreeThinkProvider } from '../../src/services/proof/treethink/treethink-
 import { ChatStore } from '../../src/services/chat/chat-store';
 import { LocalFileSystemProvider } from '../../src/services/storage/local-fs-provider';
 import { GitHubProvider } from '../../src/services/storage/github-provider';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { BridgeError } from '../../shared/errors/bridge-error';
+import { centralErrorHandler } from '../../server/src/middleware/error-handler';
 import * as Y from 'yjs';
 import * as syncProtocol from 'y-protocols/sync';
 import * as awarenessProtocol from 'y-protocols/awareness';
@@ -65,6 +66,7 @@ async function withServer(
   const app = express();
   app.use(express.json({ limit: '2mb' }));
   app.use(mountPath, router);
+  app.use(centralErrorHandler);
   const server = await new Promise<http.Server>((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });

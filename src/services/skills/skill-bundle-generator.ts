@@ -13,7 +13,7 @@
  * - body <= 500 lines (SKILL_BODY_TOO_LONG)
  */
 
-import { BridgeError } from '../errors/bridge-error';
+import { BridgeError } from '../../../shared/errors/bridge-error';
 
 export type SkillTarget = 'claude-code' | 'codex-cli' | 'cursor';
 

@@ -1,6 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertOctagon, RotateCcw } from 'lucide-react';
-import { createLogger } from '../services/logging/logger';
+import { createLogger } from '../../shared/logging/logger';
 import { getErrorMessage } from '../../shared/errors/error-utils';
 
 const logger = createLogger('error-boundary');

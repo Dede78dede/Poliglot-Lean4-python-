@@ -9,8 +9,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { FEATURE_FLAGS, featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
-import { ERROR_REGISTRY } from '../../src/services/errors/error-registry';
+import { FEATURE_FLAGS, featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
+import { ERROR_REGISTRY } from '../../shared/errors/error-registry';
 import { executionStore } from '../../src/services/execution/execution-store';
 
 export async function runSuite140(): Promise<void> {

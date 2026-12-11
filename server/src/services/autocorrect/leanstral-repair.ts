@@ -1,4 +1,4 @@
-import type { StorageResult } from '../../../../src/types/storage';
+import type { StorageResult } from '../../../../shared/types/storage';
 import { evaluateFormalVerification } from '../verification-formula';
 import { leanProbeClient } from './leanprobe-client';
 

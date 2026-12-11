@@ -12,7 +12,7 @@ import type {
   KernelVerificationCertificate,
 } from '../../../shared/types/blueprint';
 import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
-import { createLogger } from '../logging/logger';
+import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 
 const logger = createLogger('blueprint-workspace-client');

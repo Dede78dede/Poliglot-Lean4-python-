@@ -17,9 +17,9 @@
  */
 
 import { z } from 'zod';
-import { featureFlagRegistry } from '../../flags/feature-flag-registry';
-import { BridgeError } from '../../errors/bridge-error';
-import { StructuredLogger } from '../../logging/logger';
+import { featureFlagRegistry } from '../../../../shared/flags/feature-flag-registry';
+import { BridgeError } from '../../../../shared/errors/bridge-error';
+import { StructuredLogger } from '../../../../shared/logging/logger';
 
 export interface TreeSearchExpansionCandidate {
   readonly tactic: string;

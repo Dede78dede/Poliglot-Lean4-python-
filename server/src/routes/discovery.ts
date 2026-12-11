@@ -16,15 +16,14 @@ import {
   type ZipValidationEntry,
 } from '../../../shared/archive/zip-validator';
 import { TOOLCHAIN_VERSIONS } from '../../../shared/config/toolchain-policy';
-import { getErrorMessage } from '../../../shared/errors/error-utils';
 import { validateRequest, getValidated } from '../middleware/validate-request';
 import { sendProblemCode } from '../middleware/error-handler';
 import type {
   DiscoverySearchResult,
   PackageMetadata,
   ToolchainCompatibilityReport,
-} from '../../../src/types/discovery';
-import type { Project, ProjectFile } from '../../../src/types/projects';
+} from '../../../shared/types/discovery';
+import type { Project, ProjectFile } from '../../../shared/types/projects';
 
 const DiscoverySearchQuerySchema = z.object({
   q: z.string().optional().default(''),
@@ -501,107 +500,89 @@ export function createDiscoveryRouter(): Router {
         headers['Authorization'] = `Bearer ${token}`;
       }
 
-      try {
-        const response = await fetch(zipballUrl, {
-          headers,
-          redirect: 'follow',
+      const response = await fetch(zipballUrl, {
+        headers,
+        redirect: 'follow',
+      });
+
+      const remaining = response.headers.get('x-ratelimit-remaining');
+      const resetHeader = response.headers.get('x-ratelimit-reset');
+
+      if (response.status === 429 || (response.status === 403 && remaining === '0')) {
+        const resetAt = resetHeader
+          ? new Date(Number(resetHeader) * 1000).toISOString()
+          : new Date(Date.now() + 60_000).toISOString();
+        const retrySeconds = resetHeader
+          ? Math.max(1, Math.ceil(Number(resetHeader) - Date.now() / 1000))
+          : 60;
+
+        res.setHeader('Retry-After', String(retrySeconds));
+        res.status(429).json({
+          results: [],
+          warning: 'RATE_LIMITED',
+          resetAt,
         });
-
-        const remaining = response.headers.get('x-ratelimit-remaining');
-        const resetHeader = response.headers.get('x-ratelimit-reset');
-
-        if (response.status === 429 || (response.status === 403 && remaining === '0')) {
-          const resetAt = resetHeader
-            ? new Date(Number(resetHeader) * 1000).toISOString()
-            : new Date(Date.now() + 60_000).toISOString();
-          const retrySeconds = resetHeader
-            ? Math.max(1, Math.ceil(Number(resetHeader) - Date.now() / 1000))
-            : 60;
-
-          res.setHeader('Retry-After', String(retrySeconds));
-          res.status(429).json({
-            results: [],
-            warning: 'RATE_LIMITED',
-            resetAt,
-          });
-          return;
-        }
-
-        if (!response.ok) {
-          res.status(response.status).json({
-            error: 'GITHUB_FETCH_FAILED',
-            status: response.status,
-            message: `Failed to download repository: HTTP ${response.status} ${response.statusText}`,
-          });
-          return;
-        }
-
-        const contentLengthHeader = response.headers.get('content-length');
-        if (contentLengthHeader && Number(contentLengthHeader) > MAX_STREAM_BYTES) {
-          sendProblemCode(req, res, 'REPO_TOO_LARGE', {
-            error: 'REPO_TOO_LARGE',
-            sizeBytes: Number(contentLengthHeader),
-            limitBytes: MAX_STREAM_BYTES,
-          });
-          return;
-        }
-
-        const chunks: Uint8Array[] = [];
-        let totalBytes = 0;
-
-        if (!response.body) {
-          sendProblemCode(req, res, 'BAD_GATEWAY', {
-            error: 'EMPTY_RESPONSE',
-            detail: 'No response body from GitHub.',
-          });
-          return;
-        }
-
-        const reader = response.body.getReader();
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          if (value) {
-            totalBytes += value.byteLength;
-            if (totalBytes > MAX_STREAM_BYTES) {
-              await reader.cancel();
-              sendProblemCode(req, res, 'REPO_TOO_LARGE', {
-                error: 'REPO_TOO_LARGE',
-                sizeBytes: totalBytes,
-                limitBytes: MAX_STREAM_BYTES,
-              });
-              return;
-            }
-            chunks.push(value);
-          }
-        }
-
-        const fullBuffer = new Uint8Array(totalBytes);
-        let offset = 0;
-        for (const chunk of chunks) {
-          fullBuffer.set(chunk, offset);
-          offset += chunk.byteLength;
-        }
-
-        const result = processRepositoryZipBytes(fullBuffer, repo, owner);
-        res.status(200).json(result);
-      } catch (err: unknown) {
-        const isValidationErr =
-          err && typeof err === 'object' && 'validationErrors' in err;
-        if (isValidationErr) {
-          sendProblemCode(req, res, 'INVALID_JSON_INPUT', {
-            error: 'ZIP_VALIDATION_FAILED',
-            detail: err instanceof Error ? err.message : 'ZIP validation failed',
-            errors: (err as { validationErrors: readonly string[] }).validationErrors,
-          });
-          return;
-        }
-
-        sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', {
-          error: 'IMPORT_ERROR',
-          detail: getErrorMessage(err),
-        });
+        return;
       }
+
+      if (!response.ok) {
+        res.status(response.status).json({
+          error: 'GITHUB_FETCH_FAILED',
+          status: response.status,
+          message: `Failed to download repository: HTTP ${response.status} ${response.statusText}`,
+        });
+        return;
+      }
+
+      const contentLengthHeader = response.headers.get('content-length');
+      if (contentLengthHeader && Number(contentLengthHeader) > MAX_STREAM_BYTES) {
+        sendProblemCode(req, res, 'REPO_TOO_LARGE', {
+          error: 'REPO_TOO_LARGE',
+          sizeBytes: Number(contentLengthHeader),
+          limitBytes: MAX_STREAM_BYTES,
+        });
+        return;
+      }
+
+      const chunks: Uint8Array[] = [];
+      let totalBytes = 0;
+
+      if (!response.body) {
+        sendProblemCode(req, res, 'BAD_GATEWAY', {
+          error: 'EMPTY_RESPONSE',
+          detail: 'No response body from GitHub.',
+        });
+        return;
+      }
+
+      const reader = response.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          totalBytes += value.byteLength;
+          if (totalBytes > MAX_STREAM_BYTES) {
+            await reader.cancel();
+            sendProblemCode(req, res, 'REPO_TOO_LARGE', {
+              error: 'REPO_TOO_LARGE',
+              sizeBytes: totalBytes,
+              limitBytes: MAX_STREAM_BYTES,
+            });
+            return;
+          }
+          chunks.push(value);
+        }
+      }
+
+      const fullBuffer = new Uint8Array(totalBytes);
+      let offset = 0;
+      for (const chunk of chunks) {
+        fullBuffer.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+
+      const result = processRepositoryZipBytes(fullBuffer, repo, owner);
+      res.status(200).json(result);
     }
   );
 

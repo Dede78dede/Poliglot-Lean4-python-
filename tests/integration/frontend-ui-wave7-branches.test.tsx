@@ -24,7 +24,7 @@ import { ProjectDiscoveryModal } from '../../src/components/discovery/ProjectDis
 import { sharedWorkspaceClient } from '../../src/services/collaboration/blueprint-workspace-client';
 import { MonacoYjsAdapter } from '../../src/services/collaboration/monaco-yjs-adapter';
 import { chatStore } from '../../src/services/chat/chat-store';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { settingsStore } from '../../src/services/settings/settings-store';
 import { sidePanelStore } from '../../src/services/shell/side-panel-store';
 import { editorTabsStore } from '../../src/services/shell/editor-tabs-store';
@@ -37,7 +37,7 @@ import { pastaLeanBridge } from '../../server/src/services/pastalean/pastalean-b
 import { leanFlowBridge } from '../../server/src/services/leanflow/leanflow-bridge';
 import { leanScreenBridge } from '../../server/src/services/leanscreen/leanscreen-bridge';
 import { leanCertBridge } from '../../server/src/services/leancert/leancert-bridge';
-import { ROLE_PERMISSIONS } from '../../src/services/auth/roles';
+import { ROLE_PERMISSIONS } from '../../shared/auth/roles';
 import type { Project } from '../../src/types/projects';
 import type { ArchonWorkspace, BlueprintNode } from '../../shared/types/blueprint';
 

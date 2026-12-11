@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 import { mathesisProvider } from '../../src/services/formalization/mathesis-provider';
 import { treeThinkProvider } from '../../src/services/proof/treethink/treethink-provider';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { startMathesisMockServer, startTreeThinkMockServer } from '../phase-14/mocks/reasoner-mocks';
 
 export async function runSuite147(): Promise<void> {

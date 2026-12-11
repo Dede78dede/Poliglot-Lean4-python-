@@ -12,7 +12,7 @@ import * as encoding from 'lib0/encoding';
 import { z } from 'zod';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { LP2Adapter } from '../../src/services/translation/lp2-adapter';
 import {
   FULL_MCP_SERVER_TOOLS,
@@ -61,7 +61,7 @@ import { BackendOtelEngine } from '../../src/services/telemetry/otel-backend';
 import { MathesisProvider } from '../../src/services/formalization/mathesis-provider';
 import { EvidenceTimelineService } from '../../src/services/femev/evidence-timeline';
 import { femevEngine } from '../../src/services/femev/femev-engine';
-import { WS_CLOSE_CODES } from '../../src/types/verification-ui';
+import { WS_CLOSE_CODES } from '../../shared/types/verification-ui';
 import type { Project } from '../../src/types/projects';
 
 const tempDirs: string[] = [];

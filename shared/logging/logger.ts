@@ -59,7 +59,7 @@ function initTraceStorage(): AsyncLocalStorageLike<TraceContext> | null {
 const traceAsyncStorage = initTraceStorage();
 
 const SENSITIVE_KEY_PATTERN =
-  /(^|[._-])(authorization|cookie|set-cookie|token|rawtoken|secret|api[_-]?key|password|bearer|auth|authheader|privkey|secretkey|jwt)($|[._-])|secretkey|apikey|auth_token|password/i;
+  /(^|[._-])(authorization|cookie|set-cookie|token|rawtoken|secret|api[_-]?key|password|bearer|auth|authheader|privkey|secretkey|jwt)($|[._-])|secretkey|apikey|auth_token|password|[a-z0-9](?:token|secret|key|password)$/i;
 
 export function redactSensitiveData(value: unknown, seen = new WeakSet<object>()): unknown {
   if (value === null || value === undefined) return value;

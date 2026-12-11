@@ -9,7 +9,7 @@ import { NavigationDrawer } from '../../src/components/navigation/NavigationDraw
 import { SettingsModal } from '../../src/components/settings/SettingsModal';
 import { settingsStore } from '../../src/services/settings/settings-store';
 import { getSessionBearerToken, setSessionBearerToken } from '../../src/services/auth/api-client';
-import { ROLE_PERMISSIONS } from '../../src/services/auth/roles';
+import { ROLE_PERMISSIONS } from '../../shared/auth/roles';
 import { VIEWS } from '../../src/constants/navigation';
 
 vi.mock('@monaco-editor/react', () => {

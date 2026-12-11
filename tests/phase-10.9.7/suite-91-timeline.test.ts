@@ -9,7 +9,7 @@ import {
 } from '../../src/services/femev/evidence-timeline';
 import { femevEngine } from '../../src/services/femev/femev-engine';
 import { EPISTEMIC_PALETTE } from '../../src/types/epistemic-status';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { BridgeError } from '../../shared/errors/bridge-error';
 
 export async function runSuite91(): Promise<void> {
   console.log('\n--- Test Suite 91: Evidence Timeline ---');

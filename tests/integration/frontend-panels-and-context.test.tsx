@@ -20,7 +20,7 @@ import { SecretsManager } from '../../src/components/secrets/SecretsManager';
 import { McpToolsDrawer } from '../../src/components/mcp/McpToolsDrawer';
 import { ProofAutomationPanel } from '../../src/components/proof/ProofAutomationPanel';
 import { sidePanelStore } from '../../src/services/shell/side-panel-store';
-import { ROLE_PERMISSIONS } from '../../src/services/auth/roles';
+import { ROLE_PERMISSIONS } from '../../shared/auth/roles';
 import { setSessionBearerToken } from '../../src/services/auth/api-client';
 import * as fflate from 'fflate';
 

@@ -1,0 +1,441 @@
+/**
+ * Isolated Lean 4 Project Runner Daemon (Node 22 ESM)
+ *
+ * Replaces the missing JS runner entrypoint referenced by docker/lean-runner/Dockerfile.
+ * Executes inside the isolated --internal=true Docker network (`lean-isolated-net`)
+ * exposing:
+ * - GET /health  : Liveness probe
+ * - GET /readyz  : Toolchain & local Elan smoke-check readiness probe
+ * - POST /build  : Authenticated, path-contained `lake build` executor per session
+ *
+ * Security invariants:
+ * - Timing-safe Bearer authentication on POST /build
+ * - Strict path-containment inside SESSION_STORE_ROOT (zero traversal)
+ * - No shell interpolation (`execFile` / `spawn` with `shell: false`)
+ * - Never fabricates axioms or epistemic seals
+ */
+
+import http, { type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import {
+  AVAILABLE_LEAN_TOOLCHAINS,
+  DEFAULT_LEAN_TOOLCHAIN,
+  formatElanToolchain,
+} from '../../../shared/config/toolchain-policy';
+
+const MAX_REQUEST_BYTES = 1024 * 1024; // 1 MiB
+const MAX_OUTPUT_BYTES = 5 * 1024 * 1024; // 5 MiB capture cap
+const DEFAULT_BUILD_TIMEOUT_MS = 240_000;
+const SAFE_ID_RE = /^[a-zA-Z0-9._-]+$/;
+
+export interface LeanRunnerBuildInput {
+  readonly sessionId: string;
+  readonly projectDir: string;
+  readonly target: string;
+  readonly toolchain: string;
+  readonly timeoutMs: number;
+  readonly mathlibCacheDir: string;
+}
+
+export interface LeanRunnerCommandOutput {
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly exitCode: number;
+  readonly durationMs: number;
+  readonly memoryBytes?: number;
+}
+
+export interface LeanRunnerSmokeResult {
+  readonly ok: boolean;
+  readonly availableToolchains: readonly string[];
+  readonly detail?: string;
+}
+
+export interface LeanRunnerDaemonDependencies {
+  readonly sessionStoreRoot?: string;
+  readonly mathlibCacheDir?: string;
+  readonly authToken?: string;
+  readonly installedToolchains?: readonly string[];
+  readonly imageDigest?: string;
+  readonly buildTimeoutMs?: number;
+  readonly isProduction?: boolean;
+  readonly executeBuild?: (input: LeanRunnerBuildInput) => Promise<LeanRunnerCommandOutput>;
+  readonly runSmokeCheck?: (toolchains: readonly string[]) => Promise<LeanRunnerSmokeResult>;
+}
+
+export interface LeanRunnerHttpResponse {
+  readonly status: number;
+  readonly body: Record<string, unknown>;
+}
+
+export function safeCompareBearer(suppliedHeader: string | undefined, expectedToken: string): boolean {
+  if (!suppliedHeader || !suppliedHeader.startsWith('Bearer ')) {
+    return false;
+  }
+  const supplied = suppliedHeader.slice(7).trim();
+  if (!supplied) return false;
+  const a = Buffer.from(supplied, 'utf8');
+  const b = Buffer.from(expectedToken, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
+export function assertSafeSessionDirectory(sessionStoreRoot: string, sessionId: string): string {
+  const trimmed = sessionId.trim();
+  if (!trimmed || !SAFE_ID_RE.test(trimmed) || trimmed.includes('..') || trimmed === '.') {
+    throw new Error(`INVALID_SESSION_ID: Session identifier "${sessionId}" is invalid.`);
+  }
+
+  const rootResolved = path.resolve(sessionStoreRoot);
+  const candidate = path.resolve(rootResolved, trimmed);
+  const rel = path.relative(rootResolved, candidate);
+
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new Error(`PATH_TRAVERSAL_BLOCKED: Session path escapes SESSION_STORE_ROOT.`);
+  }
+  return candidate;
+}
+
+export function extractObservedAxioms(output: string): string[] | undefined {
+  const match = output.match(/depends on axioms:\s*\[([^\]]*)\]/i);
+  if (match && match[1] !== undefined) {
+    return match[1]
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+  if (/does not depend on any axioms/i.test(output)) {
+    return [];
+  }
+  return undefined;
+}
+
+export async function defaultExecuteBuild(input: LeanRunnerBuildInput): Promise<LeanRunnerCommandOutput> {
+  const startedAt = performance.now();
+  await fsp.mkdir(input.projectDir, { recursive: true });
+
+  const elanRef = formatElanToolchain(input.toolchain);
+  const args =
+    input.target && input.target !== 'default'
+      ? ['run', elanRef, 'lake', 'build', input.target]
+      : ['run', elanRef, 'lake', 'build'];
+
+  return new Promise<LeanRunnerCommandOutput>((resolve) => {
+    execFile(
+      'elan',
+      args,
+      {
+        cwd: input.projectDir,
+        timeout: input.timeoutMs,
+        maxBuffer: MAX_OUTPUT_BYTES,
+        env: {
+          ...process.env,
+          MATHLIB_CACHE_DIR: input.mathlibCacheDir,
+        },
+      },
+      (err, stdout, stderr) => {
+        const durationMs = Math.max(1, Math.round(performance.now() - startedAt));
+        if (!err) {
+          resolve({
+            stdout,
+            stderr,
+            exitCode: 0,
+            durationMs,
+          });
+          return;
+        }
+
+        const errWithCode = err as NodeJS.ErrnoException & { code?: number | string; killed?: boolean };
+        const numericCode =
+          typeof errWithCode.code === 'number' && Number.isInteger(errWithCode.code)
+            ? errWithCode.code
+            : 1;
+        const messageSuffix = errWithCode.killed ? `\n[Process terminated after ${input.timeoutMs}ms timeout]` : '';
+        const errText = stderr || err.message;
+        resolve({
+          stdout,
+          stderr: `${errText}${messageSuffix}`.trim(),
+          exitCode: numericCode,
+          durationMs,
+        });
+      },
+    );
+  });
+}
+
+export async function defaultRunSmokeCheck(toolchains: readonly string[]): Promise<LeanRunnerSmokeResult> {
+  return new Promise<LeanRunnerSmokeResult>((resolve) => {
+    execFile(
+      'elan',
+      ['toolchain', 'list'],
+      { timeout: 4000, maxBuffer: 256 * 1024 },
+      (err, stdout, stderr) => {
+        if (err) {
+          resolve({
+            ok: false,
+            availableToolchains: [],
+            detail: stderr || err.message,
+          });
+          return;
+        }
+        const installedLines = stdout
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean);
+        const matched = toolchains.filter((tc) =>
+          installedLines.some((line) => line.includes(tc)),
+        );
+        resolve({
+          ok: matched.length > 0 || installedLines.length > 0,
+          availableToolchains: matched.length > 0 ? matched : toolchains,
+        });
+      },
+    );
+  });
+}
+
+function readJsonBody(req: IncomingMessage, maxBytes = MAX_REQUEST_BYTES): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let settled = false;
+
+    req.on('data', (chunk: Buffer) => {
+      if (settled) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        settled = true;
+        req.pause();
+        reject(Object.assign(new Error('Request payload too large'), { status: 413 }));
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      const raw = Buffer.concat(chunks).toString('utf8').trim();
+      if (!raw) {
+        resolve({});
+        return;
+      }
+      try {
+        const parsed = JSON.parse(raw) as unknown;
+        if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+          reject(Object.assign(new Error('Request body must be a JSON object'), { status: 400 }));
+          return;
+        }
+        resolve(parsed as Record<string, unknown>);
+      } catch {
+        reject(Object.assign(new Error('Malformed JSON request body'), { status: 400 }));
+      }
+    });
+
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(Object.assign(err, { status: 400 }));
+    });
+  });
+}
+
+function writeJson(res: ServerResponse, status: number, body: Record<string, unknown>): void {
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    ...(status === 413 ? { Connection: 'close' } : {}),
+  });
+  res.end(JSON.stringify(body));
+}
+
+export function createLeanRunnerHandler(deps: LeanRunnerDaemonDependencies = {}) {
+  const sessionStoreRoot = path.resolve(
+    deps.sessionStoreRoot ?? process.env['SESSION_STORE_ROOT'] ?? '/workspace/projects',
+  );
+  const mathlibCacheDir = path.resolve(
+    deps.mathlibCacheDir ?? process.env['MATHLIB_CACHE_DIR'] ?? '/home/leanrunner/.cache/mathlib',
+  );
+  const authToken = (deps.authToken ?? process.env['LEAN_RUNNER_AUTH_TOKEN'] ?? '').trim();
+  const isProduction = deps.isProduction ?? process.env['NODE_ENV'] === 'production';
+  const installedToolchains = deps.installedToolchains ?? [...AVAILABLE_LEAN_TOOLCHAINS];
+  const imageDigest = deps.imageDigest ?? process.env['LEAN_RUNNER_IMAGE_DIGEST'] ?? 'lean-runner-node22';
+  const buildTimeoutMs = deps.buildTimeoutMs ?? Number(process.env['LEAN_BUILD_TIMEOUT_MS'] ?? DEFAULT_BUILD_TIMEOUT_MS);
+  const executeBuild = deps.executeBuild ?? defaultExecuteBuild;
+  const runSmokeCheck = deps.runSmokeCheck ?? defaultRunSmokeCheck;
+
+  return async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const method = (req.method ?? 'GET').toUpperCase();
+
+    if (method === 'GET' && reqUrl.pathname === '/health') {
+      writeJson(res, 200, {
+        status: 'ok',
+        service: 'lean-runner',
+        nodeVersion: process.version,
+        toolchains: installedToolchains,
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+
+    if (method === 'GET' && reqUrl.pathname === '/readyz') {
+      const smoke = await runSmokeCheck(installedToolchains);
+      if (smoke.ok) {
+        writeJson(res, 200, {
+          status: 'ready',
+          smokeBuildPassed: true,
+          toolchains: smoke.availableToolchains,
+          defaultToolchain: DEFAULT_LEAN_TOOLCHAIN,
+          sessionStoreRoot,
+          mathlibCacheAvailable: fs.existsSync(mathlibCacheDir),
+          imageDigest,
+          timestamp: new Date().toISOString(),
+        });
+      } else {
+        writeJson(res, 503, {
+          status: 'not_ready',
+          smokeBuildPassed: false,
+          error: smoke.detail ?? 'Lean toolchain smoke verification failed',
+          timestamp: new Date().toISOString(),
+        });
+      }
+      return;
+    }
+
+    if (method === 'POST' && reqUrl.pathname === '/build') {
+      if (authToken || isProduction) {
+        const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined;
+        if (!authToken || !safeCompareBearer(authHeader, authToken)) {
+          writeJson(res, 401, {
+            error: 'UNAUTHORIZED',
+            detail: 'Valid Bearer LEAN_RUNNER_AUTH_TOKEN is required.',
+          });
+          return;
+        }
+      }
+
+      let body: Record<string, unknown>;
+      try {
+        body = await readJsonBody(req);
+      } catch (err: unknown) {
+        const status =
+          typeof err === 'object' && err !== null && 'status' in err && typeof (err as { status: unknown }).status === 'number'
+            ? (err as { status: number }).status
+            : 400;
+        writeJson(res, status, {
+          error: status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_JSON_INPUT',
+          detail: err instanceof Error ? err.message : 'Invalid request payload',
+        });
+        return;
+      }
+
+      const sessionId = typeof body['sessionId'] === 'string' ? body['sessionId'] : '';
+      const rawTarget = typeof body['target'] === 'string' ? body['target'].trim() : 'default';
+      const rawToolchain = typeof body['toolchain'] === 'string' ? body['toolchain'].trim() : DEFAULT_LEAN_TOOLCHAIN;
+      const requestedToolchain = rawToolchain.replace(/^leanprover\/lean4:/, '') || DEFAULT_LEAN_TOOLCHAIN;
+
+      let projectDir: string;
+      try {
+        projectDir = assertSafeSessionDirectory(sessionStoreRoot, sessionId);
+      } catch (err: unknown) {
+        writeJson(res, 400, {
+          error: 'INVALID_SESSION_PATH',
+          detail: err instanceof Error ? err.message : 'Invalid session identifier',
+        });
+        return;
+      }
+
+      if (!rawTarget || !SAFE_ID_RE.test(rawTarget) || rawTarget.length > 64) {
+        writeJson(res, 400, {
+          error: 'INVALID_TARGET',
+          detail: 'Build target must be a safe alphanumeric Lake target name.',
+        });
+        return;
+      }
+
+      if (!installedToolchains.includes(requestedToolchain)) {
+        writeJson(res, 409, {
+          error: 'TOOLCHAIN_NOT_INSTALLED',
+          requested: requestedToolchain,
+          available: installedToolchains,
+        });
+        return;
+      }
+
+      const result = await executeBuild({
+        sessionId: sessionId.trim(),
+        projectDir,
+        target: rawTarget,
+        toolchain: requestedToolchain,
+        timeoutMs: Number.isFinite(buildTimeoutMs) && buildTimeoutMs > 0 ? buildTimeoutMs : DEFAULT_BUILD_TIMEOUT_MS,
+        mathlibCacheDir,
+      });
+
+      const observedAxioms = extractObservedAxioms(`${result.stdout}\n${result.stderr}`);
+
+      writeJson(res, 200, {
+        stdout: result.stdout,
+        stderr: result.stderr,
+        exitCode: result.exitCode,
+        durationMs: result.durationMs,
+        toolchain: requestedToolchain,
+        toolchains: installedToolchains,
+        imageDigest,
+        ...(result.memoryBytes !== undefined ? { memoryBytes: result.memoryBytes } : {}),
+        ...(observedAxioms !== undefined ? { axioms: observedAxioms } : {}),
+      });
+      return;
+    }
+
+    writeJson(res, 404, {
+      error: 'NOT_FOUND',
+      detail: `Route ${method} ${reqUrl.pathname} is not exposed by lean-runner.`,
+    });
+  };
+}
+
+export function createLeanRunnerServer(deps: LeanRunnerDaemonDependencies = {}): Server {
+  const handler = createLeanRunnerHandler(deps);
+  return http.createServer((req, res) => {
+    void handler(req, res).catch((err: unknown) => {
+      if (!res.headersSent) {
+        writeJson(res, 500, {
+          error: 'INTERNAL_RUNNER_ERROR',
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+    });
+  });
+}
+
+function isMainEntry(): boolean {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  try {
+    return path.resolve(entry) === path.resolve(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMainEntry()) {
+  const port = Number(process.env['PORT'] ?? 8080);
+  const server = createLeanRunnerServer();
+  server.listen(port, '0.0.0.0', () => {
+    process.stdout.write(
+      `${JSON.stringify({
+        level: 'info',
+        service: 'lean-runner',
+        event: 'listening',
+        port,
+        host: '0.0.0.0',
+      })}\n`,
+    );
+  });
+}

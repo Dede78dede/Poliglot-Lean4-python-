@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 
 export async function runSuite134(): Promise<void> {
   console.log('\n[Suite 134] React Compiler & React 19 Modernization Tests:');

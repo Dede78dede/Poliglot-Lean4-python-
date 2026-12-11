@@ -13,8 +13,8 @@ import {
   type LeanDeclarationResult,
 } from '../../src/services/search/semantic-search-provider';
 import { cramfBridge } from '../../server/src/services/cramf/cramf-bridge';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
+import { BridgeError } from '../../shared/errors/bridge-error';
 
 export async function runSuite89(): Promise<void> {
   console.log('\n--- Test Suite 89: Unified Search (RRF) ---');

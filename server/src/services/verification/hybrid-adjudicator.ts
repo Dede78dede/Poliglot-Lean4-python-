@@ -18,7 +18,7 @@ import {
   type VerifyProvenanceOptions,
   type ServerExecutionProvenance,
 } from './server-provenance';
-import { EPISTEMIC_BADGES } from '../../../../src/types/verification-ui';
+import { EPISTEMIC_BADGES } from '../../../../shared/types/verification-ui';
 
 export const CANONICAL_VERIFICATION_PROTOCOL = 'polyglot.verification.v1' as const;
 export const STANDARD_AXIOM_POLICY = 'polyglot.axioms.standard.v1' as const;

@@ -7,7 +7,7 @@ import { ProjectRepository } from '../services/project-repository';
 import { usePyodideContext } from './PyodideContext';
 import { authorizedFetch } from '../services/auth/api-client';
 import { API_ENDPOINTS } from '../../shared/config/api-endpoints';
-import { createLogger } from '../services/logging/logger';
+import { createLogger } from '../../shared/logging/logger';
 import { getErrorMessage } from '../../shared/errors/error-utils';
 
 const logger = createLogger('project-context');

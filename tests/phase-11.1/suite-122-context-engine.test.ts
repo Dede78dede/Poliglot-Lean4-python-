@@ -13,7 +13,7 @@ import {
   CONTEXT_ENGINE_LANGUAGES,
   CONTEXT_ENGINE_PROVIDERS,
 } from '../../src/services/editor/context-engine-service';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 
 export async function runSuite122(): Promise<void> {
   console.log('\n--- Test Suite 122: Context Engine Flag & Completions ---');

@@ -40,7 +40,7 @@ import { PyodideProvider } from '../../src/context/PyodideContext';
 import { ProjectProvider, useProjectContext } from '../../src/context/ProjectContext';
 import { StorageProvider } from '../../src/context/StorageContext';
 import * as apiClient from '../../src/services/auth/api-client';
-import { APP_ROLES } from '../../src/services/auth/roles';
+import { APP_ROLES } from '../../shared/auth/roles';
 import { sidePanelStore } from '../../src/services/shell/side-panel-store';
 import { editorTabsStore } from '../../src/services/shell/editor-tabs-store';
 import { trashService } from '../../src/services/files/trash-service';

@@ -15,7 +15,7 @@ import WifiOff from 'lucide-react/dist/esm/icons/wifi-off';
 import Save from 'lucide-react/dist/esm/icons/save';
 import ShieldAlert from 'lucide-react/dist/esm/icons/shield-alert';
 import FileCode from 'lucide-react/dist/esm/icons/file-code';
-import { featureFlagRegistry } from '../../services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import { useStoreSelector } from '../../services/stores/use-store-selector';
 import {
   MonacoYjsAdapter,

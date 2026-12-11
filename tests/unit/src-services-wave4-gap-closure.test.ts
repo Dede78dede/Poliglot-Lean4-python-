@@ -25,8 +25,8 @@ import * as encoding from 'lib0/encoding';
 import * as fflate from 'fflate';
 import { z } from 'zod';
 
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
+import { BridgeError } from '../../shared/errors/bridge-error';
 import { LP2Adapter } from '../../src/services/translation/lp2-adapter';
 import { ChatStore } from '../../src/services/chat/chat-store';
 import {

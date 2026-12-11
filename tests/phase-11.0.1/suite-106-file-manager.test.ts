@@ -12,7 +12,7 @@ import {
 import {
   PreviewService,
 } from '../../src/services/files/preview-service';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { BridgeError } from '../../shared/errors/bridge-error';
 
 export async function runSuite106(): Promise<void> {
   console.log('\n--- Test Suite 106: Windows-Style File Manager, ZIP & Soft Delete ---');

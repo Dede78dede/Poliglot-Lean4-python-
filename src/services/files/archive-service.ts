@@ -8,7 +8,7 @@
 
 import * as fflate from 'fflate';
 import { validateZipEntries, ZIP_LIMITS, type ZipValidationEntry } from '../../../shared/archive/zip-validator';
-import { BridgeError } from '../errors/bridge-error';
+import { BridgeError } from '../../../shared/errors/bridge-error';
 
 export interface ArchiveInputFile {
   readonly path: string;

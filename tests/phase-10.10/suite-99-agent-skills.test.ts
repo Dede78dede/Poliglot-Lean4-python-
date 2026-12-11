@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { skillBundleGenerator, type AgentSkillDefinition } from '../../src/services/skills/skill-bundle-generator';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { BridgeError } from '../../shared/errors/bridge-error';
 
 export async function runSuite99(): Promise<void> {
   console.log('\n--- Test Suite 99: Agent Skills Bundle ---');

@@ -1,5 +1,5 @@
 /**
- * Translation Express Routes (Phase 12, Sprint 12.3 -> Sprint 4 Zod Middleware & RFC 9457)
+ * Translation Express Routes (Phase 12, Sprint 12.3 — Express 5 Error Propagation & RFC 9457)
  */
 
 import { Router, type NextFunction, type Request, type Response } from 'express';
@@ -8,7 +8,7 @@ import { translationFidelityGate, type FidelityCheckRequest } from '../../../src
 import { lp2Adapter } from '../../../src/services/translation/lp2-adapter';
 import { automationMetrics } from '../../../src/services/proof/metrics/automation-metrics';
 import { FidelityCheckRequestSchema, Lp2TranslationRequestSchema } from '../../../src/types/contracts';
-import { BridgeError } from '../../../src/services/errors/bridge-error';
+import { BridgeError } from '../../../shared/errors/bridge-error';
 import { validateRequest, getValidated, extractCorrelationId } from '../middleware/validate-request';
 import { sendProblem, sendProblemCode } from '../middleware/error-handler';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
@@ -44,33 +44,42 @@ function normalizeFidelityDirection(direction: FidelityCheckRouteBody['direction
   return direction;
 }
 
+interface HttpStatusErrorLike {
+  readonly httpStatus: number;
+  readonly code: string;
+}
+
+function hasHttpStatusCodeError(err: unknown): err is HttpStatusErrorLike {
+  if (typeof err !== 'object' || err === null) {
+    return false;
+  }
+  const candidate = err as { readonly httpStatus?: unknown; readonly code?: unknown };
+  return typeof candidate.httpStatus === 'number' && typeof candidate.code === 'string';
+}
+
 translationRouter.post(
   '/fidelity-check',
   validateRequest({ body: FidelityCheckRouteBodySchema }),
-  async (req, res) => {
-    try {
-      const { body } = getValidated<Record<string, string>, Record<string, unknown>, FidelityCheckRouteBody>(res);
-      const direction = normalizeFidelityDirection(body.direction);
-      const request: FidelityCheckRequest = {
-        direction,
-        source: body.source,
-        target: body.target,
-        sourceLanguage:
-          body.sourceLanguage === 'python' || body.sourceLanguage === 'lean4'
-            ? body.sourceLanguage
-            : direction === 'python-to-lean'
-              ? 'python'
-              : 'lean4',
-        ...(body.tests !== undefined ? { tests: body.tests } : {}),
-        ...(body.assuranceData !== undefined ? { assuranceData: body.assuranceData } : {}),
-      };
-      const result = await translationFidelityGate.check(request);
-      automationMetrics.recordTranslation(result.passed);
-      return res.json(result);
-    } catch (err: unknown) {
-      sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', { detail: getErrorMessage(err) });
-      return;
-    }
+  async (_req, res) => {
+    const { body } = getValidated<Record<string, string>, Record<string, unknown>, FidelityCheckRouteBody>(res);
+    const direction = normalizeFidelityDirection(body.direction);
+    const request: FidelityCheckRequest = {
+      direction,
+      source: body.source,
+      target: body.target,
+      sourceLanguage:
+        body.sourceLanguage === 'python' || body.sourceLanguage === 'lean4'
+          ? body.sourceLanguage
+          : direction === 'python-to-lean'
+            ? 'python'
+            : 'lean4',
+      ...(body.tests !== undefined ? { tests: body.tests } : {}),
+      ...(body.assuranceData !== undefined ? { assuranceData: body.assuranceData } : {}),
+    };
+    // Express 5 automatically forwards async rejections to centralErrorHandler.
+    const result = await translationFidelityGate.check(request);
+    automationMetrics.recordTranslation(result.passed);
+    return res.json(result);
   }
 );
 
@@ -97,23 +106,21 @@ translationRouter.post(
         sendProblem(res, err.toProblemDetails());
         return;
       }
-      const anyErr = err as { httpStatus?: number; code?: string };
-      if (typeof anyErr?.httpStatus === 'number' && typeof anyErr?.code === 'string') {
+      if (hasHttpStatusCodeError(err)) {
         const correlationId = extractCorrelationId(req);
         sendProblem(res, {
-          type: `https://polyglot.dev/errors/${anyErr.code.toLowerCase().replace(/_/g, '-')}`,
-          title: anyErr.code,
-          status: anyErr.httpStatus,
+          type: `https://polyglot.dev/errors/${err.code.toLowerCase().replace(/_/g, '-')}`,
+          title: err.code,
+          status: err.httpStatus,
           detail: getErrorMessage(err),
-          code: anyErr.code,
+          code: err.code,
           correlationId,
           retryable: false,
           category: 'bridge',
         });
         return;
       }
-      sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', { detail: getErrorMessage(err) });
-      return;
+      throw err;
     }
   }
 );

@@ -8,8 +8,8 @@
  * All workflows are disabled by default and require explicit user consent.
  */
 
-import { ExternalStoreBase } from '../stores/external-store-base';
-import { StructuredLogger } from '../logging/logger';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
+import { StructuredLogger } from '../../../shared/logging/logger';
 
 export interface ScheduledWorkflow {
   readonly id: string;

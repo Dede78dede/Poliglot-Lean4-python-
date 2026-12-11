@@ -6,7 +6,7 @@
  */
 
 import type { McpGatewayAdapter, McpGatewayRequest, McpGatewayResponse } from './mcp-gateway-adapter';
-import { BridgeError } from '../../errors/bridge-error';
+import { BridgeError } from '../../../../shared/errors/bridge-error';
 
 export class AgentgatewayAdapter implements McpGatewayAdapter {
   public readonly name = 'agentgateway';

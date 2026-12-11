@@ -11,8 +11,8 @@ import type {
 import { evaluateWhenClause } from '../when/when-clause';
 import { contextKeyService, type ContextKeyService } from './context-key-service';
 
-import { ExternalStoreBase } from '../stores/external-store-base';
-import { createLogger } from '../logging/logger';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
+import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 
 const logger = createLogger('command-registry');

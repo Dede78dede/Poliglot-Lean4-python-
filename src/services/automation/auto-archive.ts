@@ -5,10 +5,10 @@
  * excluding transient and build directories (.lake, __pycache__, .git, node_modules).
  */
 
-import { ExternalStoreBase } from '../stores/external-store-base';
-import { featureFlagRegistry } from '../flags/feature-flag-registry';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import { settingsStore } from '../settings/settings-store';
-import { StructuredLogger } from '../logging/logger';
+import { StructuredLogger } from '../../../shared/logging/logger';
 import { EXCLUDED_ARCHIVE_PATHS } from '../../../shared/constants/archive-paths';
 
 export { EXCLUDED_ARCHIVE_PATHS };

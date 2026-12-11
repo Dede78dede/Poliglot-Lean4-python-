@@ -13,8 +13,8 @@ import {
   type ResultEnvelope,
   createSuccessEnvelope,
   createErrorEnvelope,
-} from '../../shared/contracts/result-envelope';
-import { BridgeError } from '../errors/bridge-error';
+} from '../../../shared/contracts/result-envelope';
+import { BridgeError } from '../../../shared/errors/bridge-error';
 
 export interface HardwareProbeSignal {
   readonly memoryGb: number;

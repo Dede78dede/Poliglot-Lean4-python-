@@ -5,7 +5,7 @@
  * Manages reopen stack (max 10 entries), split views, and tab order overrides.
  */
 
-import { ExternalStoreBase } from '../stores/external-store-base';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
 
 export type TabSplitMode = 'none' | 'side-by-side' | 'stacked';
 

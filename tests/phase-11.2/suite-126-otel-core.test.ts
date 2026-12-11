@@ -11,7 +11,7 @@ import {
   BrowserOtelTracer,
   browserOtelTracer,
 } from '../../src/services/telemetry/otel-browser';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 
 export async function runSuite126(): Promise<void> {
   console.log('\n--- Test Suite 126: OpenTelemetry Core ---');

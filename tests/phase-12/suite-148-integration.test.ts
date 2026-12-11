@@ -15,7 +15,7 @@ import { translationFidelityGate } from '../../src/services/translation/fidelity
 import { DefaultProposalLoop } from '../../src/services/proof/proposal-loop/proposal-loop';
 import { DefaultProofReuseService } from '../../src/services/proof/reuse/proof-reuse-service';
 import { automationMetrics } from '../../src/services/proof/metrics/automation-metrics';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 
 export async function runSuite148(): Promise<void> {
   console.log('\n[Suite 148] End-to-End Proof Pipeline & Metrics Integration Tests:');

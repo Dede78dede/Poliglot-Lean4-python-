@@ -9,9 +9,17 @@
  * - Progressive tool discovery toggle via ENABLE_TOOL_SEARCH
  */
 
-import { mcpServerRegistry, type McpToolResult } from '../mcp-server-registry';
+import {
+  mcpServerRegistry,
+  type McpToolResult,
+  validateMcpToolArgs,
+} from '../mcp-server-registry';
 import { getMcpDiscoverPayload } from '../mcp-discover';
 import { VIRTUAL_TOOL_DEFINITIONS } from '../virtual-tools';
+import {
+  buildWwwAuthenticateHeader,
+  isAllowedOrigin,
+} from '../../../../shared/security/mcp-origin';
 
 export interface StreamableHttpRequest {
   readonly method: string; // HTTP method: POST, GET, DELETE, etc.
@@ -69,21 +77,73 @@ export class StreamableHttpRateLimiter {
   }
 }
 
+function constantTimeEqual(a: string, b: string): boolean {
+  const maxLen = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < maxLen; i++) {
+    const ca = i < a.length ? a.charCodeAt(i) : 0;
+    const cb = i < b.length ? b.charCodeAt(i) : 0;
+    diff |= ca ^ cb;
+  }
+  return diff === 0;
+}
+
+export interface StreamableHttpHandleOptions {
+  readonly preAuthenticated?: boolean;
+}
+
 export class StreamableHttpServerHandler {
   private readonly rateLimiter = new StreamableHttpRateLimiter();
-  private readonly requiredToken: string | undefined;
+  private readonly pinnedToken: string | undefined;
 
   constructor(serverToken?: string) {
-    this.requiredToken =
-      serverToken ?? (typeof process !== 'undefined' ? process.env?.['POLYGLOT_MCP_SERVER_TOKEN'] : undefined);
+    this.pinnedToken = serverToken;
   }
 
-  public async handleRequest(req: StreamableHttpRequest): Promise<StreamableHttpResponse> {
+  private getRequiredToken(): string | undefined {
+    if (this.pinnedToken !== undefined) {
+      return this.pinnedToken;
+    }
+    if (typeof process !== 'undefined') {
+      const envTok = process.env?.['POLYGLOT_MCP_SERVER_TOKEN']?.trim();
+      if (envTok) return envTok;
+    }
+    return undefined;
+  }
+
+  private readHeaderCaseInsensitive(
+    headers: Record<string, string | string[] | undefined>,
+    name: string
+  ): string | undefined {
+    const lower = name.toLowerCase();
+    for (const [key, val] of Object.entries(headers)) {
+      if (key.toLowerCase() === lower) {
+        return Array.isArray(val) ? val[0] : val;
+      }
+    }
+    return undefined;
+  }
+
+  public async handleRequest(
+    req: StreamableHttpRequest,
+    options?: StreamableHttpHandleOptions
+  ): Promise<StreamableHttpResponse> {
     const standardHeaders: Record<string, string> = {
       'Content-Type': 'application/json',
       'MCP-Protocol-Version': '2026-07-28',
       'X-Mcp-Spec-Version': '2026-07-28',
     };
+
+    // 0. Strict Origin check when Origin header is present (prevents DNS rebinding / CSWSH)
+    const originHeader = this.readHeaderCaseInsensitive(req.headers, 'origin');
+    const hostHeader = this.readHeaderCaseInsensitive(req.headers, 'host');
+    if (originHeader !== undefined && !isAllowedOrigin(originHeader, hostHeader)) {
+      return {
+        status: 403,
+        headers: standardHeaders,
+        body: { error: 'Forbidden: Untrusted Origin header rejected on MCP endpoint.' },
+      };
+    }
 
     // 1. DELETE returns 405 Method Not Allowed (stateless server per 2026-07-28 revision)
     if (req.method === 'DELETE') {
@@ -128,18 +188,32 @@ export class StreamableHttpServerHandler {
       };
     }
 
-    // 4. Authentication: Bearer token check
+    // 4. Authentication: Fail-closed in production or when dedicated token is configured
     const isProd = typeof process !== 'undefined' && process.env?.NODE_ENV === 'production';
-    if (this.requiredToken || isProd) {
-      const authHeader = req.headers['authorization'] || req.headers['Authorization'];
-      const token = typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
-        ? authHeader.slice(7).trim()
-        : undefined;
+    const requiredToken = this.getRequiredToken();
+    const isPreAuthenticated = options?.preAuthenticated === true;
 
-      if (!token || (this.requiredToken && token !== this.requiredToken)) {
+    if ((requiredToken || isProd) && !isPreAuthenticated) {
+      const wwwAuthenticate = buildWwwAuthenticateHeader({ host: hostHeader });
+      if (isProd && !requiredToken) {
         return {
           status: 401,
-          headers: standardHeaders,
+          headers: { ...standardHeaders, 'WWW-Authenticate': wwwAuthenticate },
+          body: { error: 'Unauthorized: POLYGLOT_MCP_SERVER_TOKEN must be configured in production.' },
+        };
+      }
+      const authHeader = this.readHeaderCaseInsensitive(req.headers, 'authorization');
+      const mcpHeader = this.readHeaderCaseInsensitive(req.headers, 'x-mcp-token');
+      const bearer =
+        typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+          ? authHeader.slice(7).trim()
+          : undefined;
+      const token = mcpHeader?.trim() || bearer;
+
+      if (!token || !requiredToken || !constantTimeEqual(token, requiredToken)) {
+        return {
+          status: 401,
+          headers: { ...standardHeaders, 'WWW-Authenticate': wwwAuthenticate },
           body: { error: 'Unauthorized: Valid Bearer token required for MCP server.' },
         };
       }
@@ -266,7 +340,7 @@ export class StreamableHttpServerHandler {
     if (effectiveMethod === 'tools/call') {
       const params = (bodyObj['params'] ?? {}) as Record<string, unknown>;
       const toolName = effectiveToolName || String(params['name'] || '');
-      const toolArgs = (params['arguments'] ?? {}) as Record<string, unknown>;
+      const rawToolArgs = params['arguments'];
 
       // Check if target is a virtual tool
       let tool = mcpServerRegistry.getByName(toolName);
@@ -289,7 +363,27 @@ export class StreamableHttpServerHandler {
         };
       }
 
-      const result: McpToolResult = await tool.handler(toolArgs);
+      const validation = validateMcpToolArgs(tool, rawToolArgs);
+      if (!validation.valid) {
+        return {
+          status: 400,
+          headers: standardHeaders,
+          body: {
+            jsonrpc: '2.0',
+            id: bodyObj['id'] ?? 1,
+            error: {
+              code: -32602,
+              message: `Invalid tool arguments for ${toolName}: ${validation.message}`,
+              data: {
+                toolName,
+                issues: validation.issues,
+              },
+            },
+          },
+        };
+      }
+
+      const result: McpToolResult = await tool.handler(validation.data);
 
       return {
         status: 200,

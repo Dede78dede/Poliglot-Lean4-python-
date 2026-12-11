@@ -12,7 +12,7 @@
  * - 'refuted' is terminal (cannot un-refute).
  */
 
-import { BridgeError } from '../services/errors/bridge-error';
+import { BridgeError } from '../../shared/errors/bridge-error';
 
 export type EpistemicStatus =
   | 'conjecture'

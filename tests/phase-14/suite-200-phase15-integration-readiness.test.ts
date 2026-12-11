@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FEATURE_FLAGS } from '../../src/services/flags/feature-flag-registry';
+import { FEATURE_FLAGS } from '../../shared/flags/feature-flag-registry';
 
 export async function runSuite200(): Promise<void> {
   console.log('Running Suite 200: Phase 15 Integration & Launch Readiness Gate (7 sub-tests)...');

@@ -8,7 +8,7 @@ import {
   mathesisProvider,
   MATHESIS_SCORE_THRESHOLD,
 } from '../../src/services/formalization/mathesis-provider';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { startMathesisMockServer } from '../phase-14/mocks/reasoner-mocks';
 
 export async function runSuite128(): Promise<void> {

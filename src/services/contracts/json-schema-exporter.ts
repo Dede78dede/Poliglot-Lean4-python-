@@ -1,5 +1,5 @@
 /**
- * JSON Schema Exporter (Phase 13, Sprint 13.2 -> Sprint 4 Zod v4 Native Upgrade)
+ * JSON Schema Exporter (Phase 13, Sprint 13.2 — Zod v4 Native)
  *
  * Exports Zod v4 schemas via native `z.toJSONSchema()` to JSON Schema
  * (draft-2020-12 / OpenAPI 3.1) with explicit OpenAPI `discriminator: { propertyName }`

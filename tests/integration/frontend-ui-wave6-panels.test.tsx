@@ -22,7 +22,7 @@ import { sharedWorkspaceClient } from '../../src/services/collaboration/blueprin
 import { MonacoYjsAdapter } from '../../src/services/collaboration/monaco-yjs-adapter';
 import { multiKernelVerifier, PARANOID_KERNELS } from '../../src/services/verification/multi-kernel-verifier';
 import { chatStore } from '../../src/services/chat/chat-store';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { sidePanelStore } from '../../src/services/shell/side-panel-store';
 import { projectRepository } from '../../src/services/project-repository';
 import { pyodideBuildService } from '../../src/services/discovery/pyodide-build-service';

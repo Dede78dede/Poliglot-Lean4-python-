@@ -1,13 +1,13 @@
 /**
- * Bridge Envelope Registry (Phase 13, Sprint 13.1 -> Sprint 4 Full 18/18 Coverage)
+ * Bridge Envelope Registry (Phase 13, Sprint 13.1 — Full 18/18 Coverage)
  *
  * Implements the Unified ResultEnvelope<T> layer across all 18 bridge services.
  * Ensures consistent serialization of successes, typed BridgeErrors,
  * and correlationId propagation.
  */
 
-import { type ResultEnvelope, withEnvelope } from '../../shared/contracts/result-envelope';
-import { StructuredLogger } from '../logging/logger';
+import { type ResultEnvelope, withEnvelope } from '../../../shared/contracts/result-envelope';
+import { StructuredLogger } from '../../../shared/logging/logger';
 import type { BlueprintEdge, BlueprintNode } from '../../../shared/types/blueprint';
 
 // 1. PastaLeanBridge

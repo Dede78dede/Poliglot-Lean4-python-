@@ -6,8 +6,8 @@
  * autonomous mode with strict guardrails, and IndexedDB persistence.
  */
 
-import { ExternalStoreBase } from '../stores/external-store-base';
-import { StructuredLogger } from '../logging/logger';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
+import { StructuredLogger } from '../../../shared/logging/logger';
 import type {
   ChatMessage,
   ChatSession,

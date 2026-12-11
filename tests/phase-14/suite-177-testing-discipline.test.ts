@@ -65,10 +65,10 @@ export async function runSuite177(): Promise<void> {
 
   // 177.3: MSW integration test simulating HTTP boundary
   const server = setupServer(
-    http.get('https://api.polyglot-mock.local/v1/health', () => {
+    http.get('http://localhost/v1/health', () => {
       return HttpResponse.json({ status: 'ok', engine: 'msw-virtual-adapter' }, { status: 200 });
     }),
-    http.post('https://api.polyglot-mock.local/v1/adjudicate-fallback', () => {
+    http.post('http://localhost/v1/adjudicate-fallback', () => {
       return HttpResponse.json(
         {
           type: 'https://polyglot.dev/errors/fallback-degraded',
@@ -82,12 +82,12 @@ export async function runSuite177(): Promise<void> {
 
   server.listen({ onUnhandledRequest: 'bypass' });
   try {
-    const resHealthy = await fetch('https://api.polyglot-mock.local/v1/health');
+    const resHealthy = await fetch('http://localhost/v1/health');
     assert.equal(resHealthy.status, 200);
     const dataHealthy = (await resHealthy.json()) as { status: string; engine: string };
     assert.equal(dataHealthy.engine, 'msw-virtual-adapter');
 
-    const resFallback = await fetch('https://api.polyglot-mock.local/v1/adjudicate-fallback', { method: 'POST' });
+    const resFallback = await fetch('http://localhost/v1/adjudicate-fallback', { method: 'POST' });
     assert.equal(resFallback.status, 503);
     const dataFallback = (await resFallback.json()) as { code: string };
     assert.equal(dataFallback.code, 'FALLBACK_DEGRADED');
@@ -111,11 +111,11 @@ if (process.env.VITEST) {
 
     it('177.3: MSW mock server executes', async () => {
       const server = setupServer(
-        http.get('https://api.test-msw.local/status', () => HttpResponse.json({ ok: true }))
+        http.get('http://localhost/status', () => HttpResponse.json({ ok: true }))
       );
       server.listen({ onUnhandledRequest: 'bypass' });
       try {
-        const res = await fetch('https://api.test-msw.local/status');
+        const res = await fetch('http://localhost/status');
         expect(res.status).toBe(200);
       } finally {
         server.close();

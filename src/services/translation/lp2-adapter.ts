@@ -15,8 +15,8 @@
  * - Never emits a certifying verification flag or SEAL_KERNEL_VERIFIED_TIER5.
  */
 
-import { featureFlagRegistry } from '../flags/feature-flag-registry';
-import { BridgeError } from '../errors/bridge-error';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
+import { BridgeError } from '../../../shared/errors/bridge-error';
 
 export interface LP2Diagnostic {
   readonly severity: 'warning' | 'unsupported';

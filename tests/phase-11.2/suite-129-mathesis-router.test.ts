@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { AutoformalizationRouter } from '../../src/services/formalization/autoformalization-router';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { startMathesisMockServer } from '../phase-14/mocks/reasoner-mocks';
 
 export async function runSuite129(): Promise<void> {

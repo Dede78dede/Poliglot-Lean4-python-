@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 export interface Disposable {
   dispose(): void;
 }
@@ -18,8 +20,67 @@ export interface McpServerTool {
   readonly name: string;
   readonly description: string;
   readonly inputSchema: Record<string, unknown>;
+  readonly argsSchema?: z.ZodTypeAny;
   readonly permission: McpToolPermission;
   readonly handler: (args: unknown) => Promise<McpToolResult>;
+}
+
+export interface McpToolValidationIssue {
+  readonly path: string;
+  readonly code: string;
+  readonly message: string;
+}
+
+export type McpToolArgsValidationResult =
+  | { readonly valid: true; readonly data: Record<string, unknown> }
+  | {
+      readonly valid: false;
+      readonly message: string;
+      readonly issues: readonly McpToolValidationIssue[];
+    };
+
+export function validateMcpToolArgs(
+  tool: McpServerTool,
+  rawArgs: unknown
+): McpToolArgsValidationResult {
+  if (rawArgs !== undefined && (typeof rawArgs !== 'object' || rawArgs === null || Array.isArray(rawArgs))) {
+    return {
+      valid: false,
+      message: `Tool "${tool.name}" arguments must be a JSON object.`,
+      issues: [
+        {
+          path: '',
+          code: 'invalid_type',
+          message: 'Expected object for tool arguments',
+        },
+      ],
+    };
+  }
+
+  const candidate = (rawArgs ?? {}) as Record<string, unknown>;
+  if (!tool.argsSchema) {
+    return { valid: true, data: candidate };
+  }
+
+  const parsed = tool.argsSchema.safeParse(candidate);
+  if (!parsed.success) {
+    const issues: McpToolValidationIssue[] = parsed.error.issues.map((issue) => ({
+      path: issue.path.map(String).join('.'),
+      code: issue.code,
+      message: issue.message,
+    }));
+    return {
+      valid: false,
+      message: issues.map((i) => (i.path ? `${i.path}: ${i.message}` : i.message)).join('; '),
+      issues,
+    };
+  }
+
+  const normalized =
+    typeof parsed.data === 'object' && parsed.data !== null && !Array.isArray(parsed.data)
+      ? (parsed.data as Record<string, unknown>)
+      : candidate;
+  return { valid: true, data: normalized };
 }
 
 export interface McpServerSnapshot {
@@ -36,7 +97,7 @@ export interface McpServerRegistry {
   getSnapshot(): McpServerSnapshot;
 }
 
-import { ExternalStoreBase } from '../stores/external-store-base';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
 
 export class DefaultMcpServerRegistry extends ExternalStoreBase<McpServerSnapshot> implements McpServerRegistry {
   private readonly tools = new Map<string, McpServerTool>();

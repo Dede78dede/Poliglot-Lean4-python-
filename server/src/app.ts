@@ -43,15 +43,20 @@ import { ProofCoordinator } from './services/proof/proof-coordinator';
 import { AxleAdvancedService } from './services/proof/axle-advanced';
 import { BlueprintSyncService } from './services/proof/blueprint-sync';
 import { WorkspaceStore } from './services/collaboration/workspace-store';
-import { authMiddleware, requireRole } from './middleware/auth';
+import { authMiddleware, mcpAuthMiddleware, mcpOriginMiddleware, requireRole } from './middleware/auth';
 import { standardRateLimiter, mcpRateLimiter } from './middleware/rate-limit';
-import { APP_ROLES, type AppRole } from '../../src/services/auth/roles';
+import { APP_ROLES, type AppRole } from '../../shared/auth/roles';
 import { tokenVault } from './services/auth/token-vault';
-import { automationMetrics } from '../../src/services/proof/metrics/automation-metrics';
 import { backendOtelEngine } from '../../src/services/telemetry/otel-backend';
-import { runWithTraceContext } from '../../src/services/logging/logger';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { runWithTraceContext } from '../../shared/logging/logger';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { centralErrorHandler } from './middleware/error-handler';
+import { createSecurityHeadersMiddleware } from './middleware/security-headers';
+import {
+  buildOAuthProtectedResourceMetadata,
+  isAllowedOrigin,
+  resolveCanonicalBaseUrl,
+} from '../../shared/security/mcp-origin';
 
 export interface CreateAppOptions {
   readonly kiminaProxy?: KiminaClientProxy;
@@ -61,30 +66,7 @@ export interface CreateAppOptions {
 }
 
 function isAllowedCorsOrigin(origin: string, requestHost?: string): boolean {
-  const configured = (process.env.CORS_ORIGINS ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (configured.includes(origin)) {
-    return true;
-  }
-
-  try {
-    const parsed = new URL(origin);
-    if (
-      parsed.hostname === 'localhost' ||
-      parsed.hostname === '127.0.0.1' ||
-      parsed.hostname === '0.0.0.0'
-    ) {
-      return true;
-    }
-    if (requestHost && parsed.host === requestHost) {
-      return true;
-    }
-  } catch {
-    return false;
-  }
-  return false;
+  return isAllowedOrigin(origin, requestHost);
 }
 
 function requireRoleForWrites(...roles: AppRole[]) {
@@ -99,6 +81,8 @@ function requireRoleForWrites(...roles: AppRole[]) {
 
 export function createApp(options: CreateAppOptions = {}): Express {
   const app = express();
+  app.disable('x-powered-by');
+  app.use(createSecurityHeadersMiddleware());
 
   if (process.env.ENABLE_YJS_COLLABORATION === 'true') {
     featureFlagRegistry.set('ENABLE_YJS_COLLABORATION', true);
@@ -118,7 +102,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     res.setHeader(
       'Access-Control-Allow-Headers',
-      'Content-Type, Authorization, X-Polyglot-Test-Secret, X-GitHub-Token, X-Session-Id, Mcp-Method, Mcp-Name, X-Correlation-ID, traceparent, tracestate'
+      'Content-Type, Authorization, X-Polyglot-Test-Secret, X-GitHub-Token, X-Session-Id, Mcp-Method, Mcp-Name, X-Mcp-Token, X-Correlation-ID, traceparent, tracestate'
     );
     if (req.method === 'OPTIONS') {
       if (origin && !isAllowedCorsOrigin(origin, req.headers.host)) {
@@ -240,10 +224,20 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.get('/api/v1/health', createHealthRouter(kiminaProxy));
   app.get('/api/v1/ready', createReadinessRouter());
 
-  // MCP 2026-07-28 Endpoint (Public with strict rate limit)
+  // Public RFC 9728 OAuth 2.0 Protected Resource Metadata for MCP Discovery
+  const sendProtectedResourceMetadata = (resourcePath: string) => (req: Request, res: Response): void => {
+    const baseUrl = resolveCanonicalBaseUrl(req.headers);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.status(200).json(buildOAuthProtectedResourceMetadata(baseUrl, resourcePath));
+  };
+  app.get('/.well-known/oauth-protected-resource', sendProtectedResourceMetadata('/mcp'));
+  app.get('/.well-known/oauth-protected-resource/mcp', sendProtectedResourceMetadata('/mcp'));
+  app.get('/.well-known/oauth-protected-resource/api/v1/mcp', sendProtectedResourceMetadata('/api/v1/mcp'));
+
+  // MCP 2026-07-28 Endpoint (Strict Origin + Rate limit + Bearer/Token auth)
   const mcpRouter = createMcpServerRouter();
-  app.use('/mcp', mcpRateLimiter, mcpRouter);
-  app.use('/api/v1/mcp', mcpRateLimiter, mcpRouter);
+  app.use('/mcp', mcpRateLimiter, mcpOriginMiddleware, mcpAuthMiddleware, mcpRouter);
+  app.use('/api/v1/mcp', mcpRateLimiter, mcpOriginMiddleware, mcpAuthMiddleware, mcpRouter);
 
   // Public Authentication Entry Points (/status, /bootstrap, /login)
   app.use('/api/v1/auth', standardRateLimiter, createPublicAuthRouter());
@@ -254,7 +248,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   // Authenticated Auth Session & Admin User/Token Routes
   app.use('/api/v1/auth', createProtectedAuthRouter());
 
-  // Role groups matching src/services/auth/roles.ts
+  // Role groups matching shared/auth/roles.ts
   const verifyGuard = requireRoleForWrites(APP_ROLES.ADMIN, APP_ROLES.VERIFIER);
   const contributeGuard = requireRoleForWrites(APP_ROLES.ADMIN, APP_ROLES.VERIFIER, APP_ROLES.COLLABORATOR);
 
@@ -276,9 +270,6 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/v1/config', requireRoleForWrites(APP_ROLES.ADMIN), configRouter);
   app.use('/api/v1/search', contributeGuard, searchRouter);
   app.use('/api/v1/diff', contributeGuard, diffRouter);
-  app.get('/api/v1/proof/metrics', (_req, res) => {
-    res.json(automationMetrics.getMetrics());
-  });
   app.use(
     '/api/v1/proof',
     contributeGuard,
@@ -298,12 +289,13 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/v1/auth/github', contributeGuard, createGitHubAuthRouter());
   app.use('/api/v1/settings', createSettingsRouter(options.settingsStoragePath));
   app.use('/api/v1/workspace', verifyGuard, createWorkspaceArchiveRouter());
+  const workspacesRouter = createWorkspacesRouter(workspaceStore);
   app.post(
     '/api/v1/workspaces/:id/blueprint/verify',
     requireRole(APP_ROLES.ADMIN, APP_ROLES.VERIFIER),
-    createWorkspacesRouter(workspaceStore)
+    workspacesRouter
   );
-  app.use('/api/v1/workspaces', contributeGuard, createWorkspacesRouter(workspaceStore));
+  app.use('/api/v1/workspaces', contributeGuard, workspacesRouter);
   app.use('/api/v1', contributeGuard, createInteractRouter(kiminaProxy));
 
   app.use(centralErrorHandler);

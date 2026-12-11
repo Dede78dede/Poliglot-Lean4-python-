@@ -6,7 +6,7 @@
  * and never persisted to localStorage or sessionStorage.
  */
 
-import type { AppPermission, AppRole, PublicUserAccount } from './roles';
+import type { AppPermission, AppRole, PublicUserAccount } from '../../../shared/auth/roles';
 import type { PolyglotSettings } from '../settings/settings-types';
 import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
 

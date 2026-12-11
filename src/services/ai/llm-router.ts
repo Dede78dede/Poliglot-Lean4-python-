@@ -11,7 +11,7 @@ import {
 } from './providers/free-providers';
 import { tokenBudgetManager } from './token-budget-manager';
 
-import { ExternalStoreBase } from '../stores/external-store-base';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
 
 export interface CircuitBreakerState {
   readonly failureCount: number;

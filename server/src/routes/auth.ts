@@ -30,7 +30,7 @@ import {
   isValidAppRole,
   type AppRole,
   type PublicUserAccount,
-} from '../../../src/services/auth/roles';
+} from '../../../shared/auth/roles';
 import { requireRole, type AuthenticatedRequest } from '../middleware/auth';
 import { authRateLimiter } from '../middleware/rate-limit';
 import { userStore } from '../services/auth/user-store';

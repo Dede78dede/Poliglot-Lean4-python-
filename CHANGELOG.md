@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [2.3.0-rc] - Release Candidate
 
+### Consolidation Sprints 1–4 — Express 5, MCP 2026-07-28, Pyodide v2 & HTTP Security Hardening
+- **Sprint 4 — HTTP Security Headers, Express 5 Cleanup & Pyodide v2 Cancellation UI**:
+  - Added configurable Express 5 + Vite HTTP security header middleware (`server/src/middleware/security-headers.ts`) disabling `X-Powered-By`, enforcing `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Permissions-Policy`, with opt-in `COOP: same-origin` / `COEP: credentialless` (`POLYGLOT_ENABLE_CROSS_ORIGIN_ISOLATION=true`), `Content-Security-Policy` (`POLYGLOT_ENABLE_CSP`), `X-Frame-Options`, and `Strict-Transport-Security`.
+  - Refactored redundant manual `try/catch` blocks across 12 Express 5 route modules (`proof-reuse`, `proposal-loop`, `telemetry`, `mcp-server-router`, `workspaces`, `workspace`, `github-auth`, `automation`, `autocorrect`, `projects`, `proof-automation`, `discovery`) to propagate natively to `centralErrorHandler` (RFC 9457 `application/problem+json` + `X-Correlation-ID`).
+  - Surfaced live Pyodide Worker v2 posture (`SIGINT Ready` vs `Worker Reset Cancel`, `OPFS SHA-256`) and cooperative/fallback Cancel controls directly in the Python workbench UI (`src/App.tsx`, `src/hooks/usePyodide.ts`).
+- **Sprint 3 — Protocol Security (MCP 2026-07-28, Express 5, Pyodide Worker v2)**:
+  - Upgraded runtime to `express@5` with native async error propagation; enforced MCP 2026-07-28 `Origin` validation on `/mcp` and `/api/v1/mcp`, RFC 9728 `/.well-known/oauth-protected-resource` metadata, and strict `.strict()` Zod tool argument validation.
+  - Upgraded `routes/contracts.ts` to validate dynamically against exported JSON Schemas and removed unsafe error casts in `routes/translation.ts`.
+  - Upgraded `pyodide.worker.ts` + `pyodide-opfs-cache.ts` with `FileSystemSyncAccessHandle` OPFS caching, fail-closed SHA-256 digest verification, optional `SharedArrayBuffer` cooperative interrupts, and `VITE_PYODIDE_INDEX_URL` configuration.
+- **Sprints 1–2 — Shared Architecture, Route Integrity & Server Secret Persistence**:
+  - Consolidated shared error utilities/envelope helpers, protected MCP routes with Bearer authentication, encrypted/masked server-side secret persistence, and expanded CI/Vitest/fast-check coverage.
+
 ### Phase 15 — Waves 1–4 Real Protocols, Security Hardening & Bundle Discipline
 - **Wave 1 (Observability)**:
   - Enabled browser OpenTelemetry tracing with standard W3C `traceparent` headers (`00-<traceId>-<spanId>-01`), OTLP HTTP export, and recursive attribute credential sanitization (`otel-browser.ts`).

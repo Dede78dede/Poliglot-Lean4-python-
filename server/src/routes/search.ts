@@ -9,7 +9,7 @@ import {
   type SearchCorpus,
   type SearchDocument,
 } from '../../../src/services/search/cross-artifact-search';
-import { createSuccessEnvelope, createErrorEnvelope } from '../../../src/shared/contracts/result-envelope';
+import { createSuccessEnvelope, createErrorEnvelope } from '../../../shared/contracts/result-envelope';
 
 const SearchDocumentSchema = z.object({
   id: z.string().min(1),

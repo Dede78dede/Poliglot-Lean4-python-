@@ -22,7 +22,7 @@ import {
 } from '../services/verification/hybrid-adjudicator';
 import { ConsensusExecutionOrchestrator } from '../services/verification/consensus-orchestrator';
 import { isValidSha256Digest, normalizeSha256, sha256Hex } from '../services/verification/server-provenance';
-import { createLogger } from '../../../src/services/logging/logger';
+import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 import { validateRequest, getValidated } from '../middleware/validate-request';
 import { sendProblemCode } from '../middleware/error-handler';

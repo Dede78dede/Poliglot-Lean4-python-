@@ -14,8 +14,8 @@ import express from 'express';
 import http from 'node:http';
 import { browserOtelTracer } from '../../src/services/telemetry/otel-browser';
 import { backendOtelEngine } from '../../src/services/telemetry/otel-backend';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
-import { StructuredLogger, runWithTraceContext, getTraceContext } from '../../src/services/logging/logger';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
+import { StructuredLogger, runWithTraceContext, getTraceContext } from '../../shared/logging/logger';
 import { createTelemetryRouter } from '../../server/src/routes/telemetry';
 
 export async function runSuite195(): Promise<void> {

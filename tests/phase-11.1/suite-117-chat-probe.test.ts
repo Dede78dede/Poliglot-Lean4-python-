@@ -7,7 +7,7 @@ import { chatStore } from '../../src/services/chat/chat-store';
 import { CANONICAL_SLASH_COMMANDS } from '../../src/services/chat/chat-types';
 import { settingsStore } from '../../src/services/settings/settings-store';
 import { defaultLeanBeamClient } from '../../src/services/mcp/lean-beam-client';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { startLeanBeamMockServer } from '../phase-14/mocks/lean-beam-mock';
 
 export async function runSuite117(): Promise<void> {

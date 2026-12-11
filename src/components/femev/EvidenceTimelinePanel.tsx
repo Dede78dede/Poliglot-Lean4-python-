@@ -24,7 +24,7 @@ import {
   type EpistemicStatus,
   EPISTEMIC_PALETTE,
 } from '../../types/epistemic-status';
-import { createLogger } from '../../services/logging/logger';
+import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 
 const logger = createLogger('evidence-timeline-panel');

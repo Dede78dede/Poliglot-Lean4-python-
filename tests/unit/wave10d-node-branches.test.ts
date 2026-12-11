@@ -31,8 +31,8 @@ import {
   toLeanBeamProofOutcome,
 } from '../../src/services/mcp/lean-beam-client';
 import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-mcp-client';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
+import { BridgeError } from '../../shared/errors/bridge-error';
 import { ChatStore, MAX_AUTONOMOUS_FILE_EDITS, MAX_AUTONOMOUS_TOOL_CALLS } from '../../src/services/chat/chat-store';
 import { LP2Adapter } from '../../src/services/translation/lp2-adapter';
 import { GitHubProvider } from '../../src/services/storage/github-provider';
@@ -105,17 +105,18 @@ import { backendOtelEngine } from '../../src/services/telemetry/otel-backend';
 import { userStore } from '../../server/src/services/auth/user-store';
 import { tokenVault } from '../../server/src/services/auth/token-vault';
 import { authMiddleware } from '../../server/src/middleware/auth';
+import { centralErrorHandler } from '../../server/src/middleware/error-handler';
 import { WebSocket, type RawData } from 'ws';
 import * as Y from 'yjs';
 import * as syncProtocol from 'y-protocols/sync';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import * as encoding from 'lib0/encoding';
-import { WS_CLOSE_CODES } from '../../src/types/verification-ui';
+import { WS_CLOSE_CODES } from '../../shared/types/verification-ui';
 import { createProjectsRouter } from '../../server/src/routes/projects';
 import { ToolchainNotInstalledError } from '../../server/src/services/lean-project-runner';
 import { sessionManager } from '../../server/src/services/session-manager';
 import { lspecCiTemplateGenerator } from '../../server/src/services/lean-tooling/lspec-ci-template-generator';
-import { StructuredLogger } from '../../src/services/logging/logger';
+import { StructuredLogger } from '../../shared/logging/logger';
 
 const tmpDirs: string[] = [];
 function makeTmpDir(): string {
@@ -128,6 +129,7 @@ async function withServer(
   app: express.Express,
   fn: (baseUrl: string) => Promise<void>,
 ): Promise<void> {
+  app.use(centralErrorHandler);
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
   const { port } = server.address() as { port: number };

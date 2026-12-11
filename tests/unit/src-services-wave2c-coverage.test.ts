@@ -38,7 +38,7 @@ import { Tier2InteractiveBuffer } from '../../src/services/memory/tier2-interact
 import { Tier5ColdStorage, computeCanonicalProjectHash } from '../../src/services/memory/tier5-cold-storage';
 import { MemoryManager } from '../../src/services/memory/MemoryManager';
 import { leanCertBridge } from '../../server/src/services/leancert/leancert-bridge';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { semanticSearchRegistry } from '../../src/services/search/semantic-search-provider';
 import { z } from 'zod';
 

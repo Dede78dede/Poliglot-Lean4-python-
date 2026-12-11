@@ -37,7 +37,7 @@ import {
 } from 'lucide-react';
 import { settingsStore } from '../../services/settings/settings-store';
 import type { AppearanceSettings, PolyglotSettings, SettingsCategory } from '../../services/settings/settings-types';
-import { FEATURE_FLAGS } from '../../services/flags/feature-flag-registry';
+import { FEATURE_FLAGS } from '../../../shared/flags/feature-flag-registry';
 import { AI_PROVIDERS } from '../../services/ai/ai-provider-registry';
 import { AVAILABLE_LEAN_TOOLCHAINS } from '../../../shared/config/toolchain-policy';
 import { useOptionalAuthContext } from '../../context/AuthContext';

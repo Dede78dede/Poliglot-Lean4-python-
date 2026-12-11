@@ -13,14 +13,14 @@ import {
   sendProblemCode,
   centralErrorHandler,
 } from '../../server/src/middleware/error-handler';
-import { BridgeError } from '../../src/services/errors/bridge-error';
-import { ERROR_REGISTRY, createProblemDetails } from '../../src/services/errors/error-registry';
+import { BridgeError } from '../../shared/errors/bridge-error';
+import { ERROR_REGISTRY, createProblemDetails } from '../../shared/errors/error-registry';
 import { bridgeAdapters, MIGRATED_BRIDGES } from '../../src/services/contracts/bridge-envelope-registry';
 import { searchRouter } from '../../server/src/routes/search';
 import { DefaultProofReuseService } from '../../src/services/proof/reuse/proof-reuse-service';
 import { DiscoveryEngine } from '../../src/services/discovery/DiscoveryEngine';
 import type { PackageMetadata } from '../../src/types/discovery';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { configRouter } from '../../server/src/routes/config';
 import { translationRouter } from '../../server/src/routes/translation';
 import { translationFidelityGate } from '../../src/services/translation/fidelity-gate';
@@ -32,7 +32,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as fflate from 'fflate';
 import { KiminaClientProxy } from '../../server/src/services/kimina-client-proxy';
-import { ENGINE_MODES } from '../../src/types/verification-ui';
+import { ENGINE_MODES } from '../../shared/types/verification-ui';
 import { Tier1AstCache } from '../../src/services/memory/tier1-ast-cache';
 import {
   WorkspaceArchiveService,
@@ -62,7 +62,7 @@ import {
   StructuredLogger,
   redactSensitiveData,
   runWithTraceContext,
-} from '../../src/services/logging/logger';
+} from '../../shared/logging/logger';
 
 describe('Sprint 7 Tail Branch Coverage (Contracts, SHA-256, Error Handler, Bridge Registry, Search, ProofReuse, Discovery, Config, Translation, LP2, Blueprint, When)', () => {
   afterEach(() => {
@@ -1261,6 +1261,7 @@ describe('Sprint 7 Tail Branch Coverage (Contracts, SHA-256, Error Handler, Brid
           new WorkspaceStore(),
         ),
       );
+      app.use(centralErrorHandler);
 
       vi.spyOn(defaultLeanBeamClient, 'runAt')
         // 1. text fallback speculative -> ok

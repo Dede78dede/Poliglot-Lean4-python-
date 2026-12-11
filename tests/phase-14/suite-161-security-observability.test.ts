@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { securityEvents } from '../../server/src/services/auth/auth-security-events';
 import { authMiddleware } from '../../server/src/middleware/auth';
 import { createRateLimitMiddleware } from '../../server/src/middleware/rate-limit';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import type { Request, Response } from 'express';
 
 function createMockContext(options: {

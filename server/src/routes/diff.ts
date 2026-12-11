@@ -5,7 +5,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { structuralDiffEngine } from '../../../src/services/diff/structural-diff';
-import { createSuccessEnvelope, createErrorEnvelope } from '../../../src/shared/contracts/result-envelope';
+import { createSuccessEnvelope, createErrorEnvelope } from '../../../shared/contracts/result-envelope';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 
 const StructuralDiffBodySchema = z.object({

@@ -12,8 +12,8 @@
  */
 
 import { z } from 'zod';
-import { BridgeError } from '../errors/bridge-error';
-import { featureFlagRegistry } from '../flags/feature-flag-registry';
+import { BridgeError } from '../../../shared/errors/bridge-error';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import { validateProofSearchQuery } from '../proof/proof-search-validator';
 import { ProofOutcomeSchema, type ProofOutcome } from '../../contracts';
 import type {

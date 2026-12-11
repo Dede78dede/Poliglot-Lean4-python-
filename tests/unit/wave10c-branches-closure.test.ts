@@ -62,18 +62,18 @@ import {
 import { startLiveYjsSession } from '../../src/services/collaboration/yjs-runtime';
 import { authMiddleware, requireRole } from '../../server/src/middleware/auth';
 import { tokenVault } from '../../server/src/services/auth/token-vault';
-import { APP_ROLES } from '../../src/services/auth/roles';
+import { APP_ROLES } from '../../shared/auth/roles';
 import { FULL_MCP_SERVER_TOOLS, registerFullMcpServerTools } from '../../src/services/mcp/mcp-server';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { defaultLeanBeamClient } from '../../src/services/mcp/lean-beam-client';
 import {
   assignTopologicalLayers,
   extractBlueprintDAG,
 } from '../../shared/collaboration/blueprint-extractor';
 import { BrowserOtelTracer } from '../../src/services/telemetry/otel-browser';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { BridgeError } from '../../shared/errors/bridge-error';
 import { WhenTokenizer, WhenParser } from '../../src/services/when/when-parser';
-import { ENGINE_MODES } from '../../src/types/verification-ui';
+import { ENGINE_MODES } from '../../shared/types/verification-ui';
 
 const tmpDirs: string[] = [];
 function makeTmpDir(): string {

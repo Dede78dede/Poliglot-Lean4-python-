@@ -4,7 +4,7 @@ import type {
   Disposable,
 } from '../../types/navigation';
 
-import { ExternalStoreBase } from '../stores/external-store-base';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
 
 export class StatusBarRegistry extends ExternalStoreBase<readonly StatusBarItemDescriptor[]> {
   private items = new Map<string, StatusBarItemDescriptor>();

@@ -9,7 +9,7 @@ import {
   redactSensitiveData,
   runWithTraceContext,
   StructuredLogger,
-} from '../../src/services/logging/logger';
+} from '../../shared/logging/logger';
 
 export async function runSuite81(): Promise<void> {
   console.log('\n--- Test Suite 81: Nomenclature, Shutdown & Structured Logging ---');

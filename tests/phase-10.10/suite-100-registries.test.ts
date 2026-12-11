@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FEATURE_FLAGS } from '../../src/services/flags/feature-flag-registry';
-import { ERROR_REGISTRY, createProblemDetails } from '../../src/services/errors/error-registry';
+import { FEATURE_FLAGS } from '../../shared/flags/feature-flag-registry';
+import { ERROR_REGISTRY, createProblemDetails } from '../../shared/errors/error-registry';
 
 export async function runSuite100(): Promise<void> {
   console.log('\n--- Test Suite 100: Registry Extensions (37 Flags, 43 Error Codes) ---');

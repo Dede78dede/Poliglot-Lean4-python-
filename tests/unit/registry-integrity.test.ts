@@ -6,8 +6,8 @@ import {
   EXECUTION_ERROR_HINTS,
   getExecutionErrorHint,
 } from '../../src/registries/execution-error-hints';
-import { ERROR_REGISTRY } from '../../src/services/errors/error-registry';
-import { FEATURE_FLAGS, featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { ERROR_REGISTRY } from '../../shared/errors/error-registry';
+import { FEATURE_FLAGS, featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import {
   AVAILABLE_LEAN_TOOLCHAINS,
   DEFAULT_LEAN_TOOLCHAIN,
@@ -149,12 +149,28 @@ describe('Registry & Boundary Integrity (Sprint 2)', () => {
     }
 
     const intentionalArchitecturalPairs = new Set(['session-manager.ts', 'verification-formula.ts']);
+    const canonicalSharedShims = new Set([
+      'policy.ts',
+      'proof-search-validator.ts',
+      'python-deterministic-fixer.ts',
+      'settings-schema.ts',
+      'settings-types.ts',
+    ]);
     const unexpectedCollisions: Record<string, string[]> = {};
 
     for (const [base, files] of byBasename.entries()) {
-      if (files.length > 1 && !intentionalArchitecturalPairs.has(base)) {
-        unexpectedCollisions[base] = files;
+      if (files.length <= 1 || intentionalArchitecturalPairs.has(base)) {
+        continue;
       }
+      if (canonicalSharedShims.has(base)) {
+        const shimFile = files.find((f) => f.startsWith('src/services/'));
+        if (shimFile) {
+          const content = fs.readFileSync(path.join(root, shimFile), 'utf-8');
+          expect(content).toMatch(/export \* from ['"].*shared\//);
+          continue;
+        }
+      }
+      unexpectedCollisions[base] = files;
     }
 
     expect(unexpectedCollisions).toEqual({});

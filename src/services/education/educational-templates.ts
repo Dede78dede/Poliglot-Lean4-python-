@@ -5,7 +5,7 @@
  * Gated by feature flag ENABLE_EDUCATIONAL_MODE (default: false).
  */
 
-import { featureFlagRegistry } from '../flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 
 export interface EducationalTemplate {
   readonly id: string;

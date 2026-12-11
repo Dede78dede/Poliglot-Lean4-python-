@@ -286,23 +286,27 @@ export function measureBundle(options?: { distDir?: string; outputFile?: string 
   fs.writeFileSync(path.resolve('reports/bundle-post-14.9.9.2.json'), JSON.stringify(metrics, null, 2), 'utf-8');
   fs.writeFileSync(path.resolve('reports/bundle-post-14.json'), JSON.stringify(metrics, null, 2), 'utf-8');
 
+  const formatDelta = (delta: number): string => (delta >= 0 ? `+${delta}` : `${delta}`);
   console.log(`Bundle metrics recorded to ${reportPath}: Status ${metrics.status}`);
   console.log(
-    `  Main Entry:   ${mainKb} KB (Budget <= ${budgetLimits.mainBundleGzipMaxKb} KB, Margin +${evalResult.marginMainKb} KB)`
+    `  Main Entry:   ${mainKb} KB (Legacy ADR-017 target <= ${budgetLimits.mainBundleGzipMaxKb} KB, Delta ${formatDelta(evalResult.marginMainKb)} KB)`
   );
   console.log(
-    `  Total JS:     ${totalJsKb} KB (Budget <= ${budgetLimits.totalJsGzipMaxKb} KB, Margin +${evalResult.marginTotalKb} KB)`
+    `  Total JS:     ${totalJsKb} KB (Legacy ADR-017 advisory <= ${budgetLimits.totalJsGzipMaxKb} KB, Enforcement: ${budgetLimits.enforcement})`
   );
   console.log(
-    `  O1 Max Chunk: ${maxSingleChunkGzipKb} KB (Budget <= ${budgetLimits.maxSingleChunkGzipKb} KB)`
+    `  O1 Max Chunk: ${maxSingleChunkGzipKb} KB (Advisory <= ${budgetLimits.maxSingleChunkGzipKb} KB)`
   );
   console.log(
-    `  O2 Init Load: ${initialLoadGzipKb} KB (Budget <= ${budgetLimits.initialLoadGzipMaxKb} KB, ${initialLoadChunks.length} initial scripts)`
+    `  O2 Init Load: ${initialLoadGzipKb} KB (Advisory <= ${budgetLimits.initialLoadGzipMaxKb} KB, ${initialLoadChunks.length} initial scripts)`
   );
   console.log(
-    `  O3 Delta:     ${accountingDiscrepancyKb} KB (Tolerance <= ${budgetLimits.maxAccountingDiscrepancyKb} KB)`
+    `  O3 Delta:     ${accountingDiscrepancyKb} KB (Active tolerance <= ${budgetLimits.maxAccountingDiscrepancyKb} KB)`
   );
   console.log(`  Methodology:  ${JSON.stringify(metrics.methodology)}`);
+  if (advisoryWarnings.length > 0) {
+    console.log(`  Advisories:   ${advisoryWarnings.length} retired legacy threshold warning(s)`);
+  }
 
   if (failureReasons.length > 0) {
     console.error(`❌ Budget violations: ${failureReasons.join('; ')}`);

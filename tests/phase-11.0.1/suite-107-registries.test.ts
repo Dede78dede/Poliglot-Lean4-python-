@@ -3,8 +3,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { FEATURE_FLAGS } from '../../src/services/flags/feature-flag-registry';
-import { ERROR_REGISTRY, createProblemDetails } from '../../src/services/errors/error-registry';
+import { FEATURE_FLAGS } from '../../shared/flags/feature-flag-registry';
+import { ERROR_REGISTRY, createProblemDetails } from '../../shared/errors/error-registry';
 
 export async function runSuite107(): Promise<void> {
   console.log('\n--- Test Suite 107: Registry Extensions (41 Flags, 46 Error Codes) ---');

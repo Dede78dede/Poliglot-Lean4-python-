@@ -10,7 +10,7 @@
 
 import assert from 'node:assert/strict';
 import { ExecutionStore, executionStore } from '../../src/services/execution/execution-store';
-import { ExternalStoreBase } from '../../src/services/stores/external-store-base';
+import { ExternalStoreBase } from '../../shared/stores/external-store-base';
 import { ExecutionError } from '../../src/types/execution';
 
 export async function runSuite135(): Promise<void> {

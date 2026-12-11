@@ -23,7 +23,7 @@ import {
   type LungoCheckedClaim,
 } from '../../../server/src/services/lungo/lungo-bridge';
 import { TOOLCHAIN_VERSIONS } from '../../../shared/config/toolchain-policy';
-import { createLogger } from '../../services/logging/logger';
+import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 
 const logger = createLogger('lungo-export-modal');

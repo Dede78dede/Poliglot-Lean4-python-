@@ -12,7 +12,7 @@ import { BaseFreeLlmProvider, type FreeProviderConfig } from './free-providers';
 import type { AiSuggestionRequest, AiSuggestion } from '../../../../server/src/services/ai/ai-provider';
 import type { StorageResult } from '../../../types/storage';
 import { PROVIDER_CAPABILITIES_MAP, type ProviderCapabilities } from './provider-capabilities';
-import { ERROR_REGISTRY, createProblemDetails } from '../../errors/error-registry';
+import { ERROR_REGISTRY, createProblemDetails } from '../../../../shared/errors/error-registry';
 
 export interface MiniMaxThinkingConfig {
   readonly type?: 'interleaved' | 'disabled';

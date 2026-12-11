@@ -19,7 +19,7 @@ import {
   ROLE_LIST,
   type AppRole,
   type PublicUserAccount,
-} from '../../services/auth/roles';
+} from '../../../shared/auth/roles';
 import {
   createUserAccount,
   createVaultToken,

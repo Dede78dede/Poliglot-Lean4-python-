@@ -17,7 +17,7 @@ import { VeriphyCasPanel } from '../../src/components/proof/panels/VeriphyCasPan
 import { Tooltip } from '../../src/shared/ui/tooltip';
 import { settingsStore } from '../../src/services/settings/settings-store';
 import { setSessionBearerToken } from '../../src/services/auth/api-client';
-import { ROLE_PERMISSIONS } from '../../src/services/auth/roles';
+import { ROLE_PERMISSIONS } from '../../shared/auth/roles';
 import { notebookKernel } from '../../src/workers/notebook.worker';
 import { veriphyClient } from '../../server/src/services/autocorrect/veriphy-client';
 

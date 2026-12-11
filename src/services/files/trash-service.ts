@@ -8,8 +8,8 @@
  * Extends ExternalStoreBase for reactive UI synchronization.
  */
 
-import { ExternalStoreBase } from '../stores/external-store-base';
-import { BridgeError } from '../errors/bridge-error';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
+import { BridgeError } from '../../../shared/errors/bridge-error';
 
 export interface TrashItemMetadata {
   readonly id: string;

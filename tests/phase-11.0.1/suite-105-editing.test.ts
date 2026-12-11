@@ -10,7 +10,7 @@ import {
 import {
   contextEngineService,
 } from '../../src/services/editor/context-engine-service';
-import { FEATURE_FLAGS } from '../../src/services/flags/feature-flag-registry';
+import { FEATURE_FLAGS } from '../../shared/flags/feature-flag-registry';
 
 export async function runSuite105(): Promise<void> {
   console.log('\n--- Test Suite 105: Advanced Editing, Snippets & CodeLens ---');

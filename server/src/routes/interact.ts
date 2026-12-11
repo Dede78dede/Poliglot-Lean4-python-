@@ -4,7 +4,7 @@ import type { KiminaClientProxy } from '../services/kimina-client-proxy';
 import {
   validateProofSearchQuery,
   type ProofSearchValidationResult,
-} from '../../../src/services/proof/proof-search-validator';
+} from '../../../shared/proof/proof-search-validator';
 import { validateRequest, getValidated } from '../middleware/validate-request';
 import { sendProblemCode } from '../middleware/error-handler';
 import { getErrorMessage } from '../../../shared/errors/error-utils';

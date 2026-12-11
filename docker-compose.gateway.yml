@@ -5,17 +5,27 @@ version: '3.8'
 
 services:
   litellm:
-    image: ghcr.io/berriai/litellm:main-latest
+    image: ${LITELLM_GATEWAY_IMAGE:-ghcr.io/berriai/litellm:v1.63.0-stable}
     container_name: polyglot-litellm-gateway
     restart: unless-stopped
     ports:
       - "4000:4000"
     environment:
       - PORT=4000
-      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:-sk-polyglot-gateway}
+      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY:?LITELLM_MASTER_KEY must be set}
       - STORE_MODEL_IN_DB=False
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:4000/health"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4000/health"]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -23,16 +33,26 @@ services:
       - gateway
 
   agentgateway:
-    image: ghcr.io/polyglot/agentgateway:latest
+    image: ${AGENTGATEWAY_IMAGE:-ghcr.io/agentgateway/agentgateway:v0.11.0}
     container_name: polyglot-agentgateway
     restart: unless-stopped
     ports:
       - "8089:8089"
     environment:
       - PORT=8089
-      - MCP_UPSTREAM_URL=http://app:3000/api/v1/mcp
+      - MCP_UPSTREAM_URL=http://studio:3000/api/v1/mcp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 512M
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8089/health"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8089/health"]
       interval: 15s
       timeout: 5s
       retries: 3

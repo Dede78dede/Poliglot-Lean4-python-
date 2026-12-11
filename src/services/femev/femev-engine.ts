@@ -22,7 +22,7 @@ import type {
 } from '../../types/femev';
 import { multiKernelVerifier } from '../verification/multi-kernel-verifier';
 import { leanCertBridge, type LeanCertVerifyRequest } from '../../../server/src/services/leancert/leancert-bridge';
-import { createLogger } from '../logging/logger';
+import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 
 const logger = createLogger('femev-engine');

@@ -2,7 +2,7 @@
  * Server-Side Telemetry Security Event Observability Emitter (Phase 14.9.3, Milestone M6)
  */
 
-import { StructuredLogger, type TraceContext } from '../../../../src/services/logging/logger';
+import { StructuredLogger, type TraceContext } from '../../../../shared/logging/logger';
 
 export interface SecurityEventRecord {
   readonly timestamp: string;

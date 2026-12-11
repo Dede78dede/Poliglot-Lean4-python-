@@ -15,11 +15,11 @@
  * - In-memory cache with 30-minute TTL
  */
 
-import { ExternalStoreBase } from '../stores/external-store-base';
-import { BridgeError } from '../errors/bridge-error';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
+import { BridgeError } from '../../../shared/errors/bridge-error';
 import { validateProofSearchQuery } from '../proof/proof-search-validator';
-import { createLogger, StructuredLogger } from '../logging/logger';
-import { featureFlagRegistry } from '../flags/feature-flag-registry';
+import { createLogger, StructuredLogger } from '../../../shared/logging/logger';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import { semanticSearchRegistry, type LeanDeclarationResult } from './semantic-search-provider';
 import './lean-finder-provider';
 import './leansearch-provider';

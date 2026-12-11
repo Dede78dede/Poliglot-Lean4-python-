@@ -5,8 +5,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FEATURE_FLAGS } from '../../src/services/flags/feature-flag-registry';
-import { ERROR_REGISTRY, createProblemDetails } from '../../src/services/errors/error-registry';
+import { FEATURE_FLAGS } from '../../shared/flags/feature-flag-registry';
+import { ERROR_REGISTRY, createProblemDetails } from '../../shared/errors/error-registry';
 import { TOOLCHAIN_POLICY } from '../../shared/config/toolchain-policy';
 
 export async function runSuite119(): Promise<void> {

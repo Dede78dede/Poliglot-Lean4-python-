@@ -2,8 +2,8 @@
 
 **Target Milestone**: Phase 15 Stabilization Sprint  
 **Release Candidate**: `2.3.0-rc`  
-**Build Provenance**: `gitSha=UNAVAILABLE_NO_GIT` · `nodeVersion=v22.23.2` · `lockfileSha256=9aac9e7109d730ab21714d523aa99361dd8ac0a5f329a1ef5b8e9eaff1db942f`  
-**Verified Dynamic Baseline**: 67 Active Suites (`Suites 134–200`, 100% PASS) / 368 Observed Sub-Test Checks
+**Build Provenance**: `gitSha=UNAVAILABLE_NO_GIT` · `nodeVersion=v22.23.5` · `lockfileSha256=6843e357b05b00e8011bbcf43f1879e09f7e7eec6db4a1488a7ee4661c4868c7`  
+**Verified Dynamic Baseline**: 67 Active Suites (`Suites 134–200`, 100% PASS) / 369 Observed Sub-Test Checks
 
 ---
 
@@ -14,8 +14,8 @@
 - [ ] **G1/G2 (Live Containers) — External Kimina & Isolated Lake Runner E2E (`BLOCKED`)**: Docker, `kimina-backend`, `lean`, and `lake` runtimes are unavailable in this container; `docker/lean-runner/server.js`, `Dockerfile`, and `docker-compose.yml` hardened for isolated `lean-isolated-net` deployment before `2.3.0-rc` -> `2.3.0` promotion.
 - [x] **G3 (In-Process W1–W4 Protocol Checks) — Activation Waves Hardened**: Suites 195–198 pass against local/in-process HTTP & `/collab` WebSocket mocks; TreeThink omits `proved` (`certified: false`, `candidateClosed`); WS close codes separate `1008` policy/auth from `1003`/`1009` protocol errors; lazy `EditorPane` + `monacoEditor` wired into `CollaborationPanel`.
 - [ ] **G3 (Browser E2E & Live Remote Services) — Two-Browser Monaco+Yjs & W1–W3 Backends (`BLOCKED / DEFERRED`)**: Playwright/Chromium not installed in sandbox (`W4` browser E2E `BLOCKED`); remote `OTel`, `LeanBeam`, `Mathesis`, and `TreeThink` services remain `DEFERRED` (default-off `false`).
-- [x] **G4 — Supply Chain & CI Security Hardened**: `bun.lock` retired; canonical `npm` `package-lock.json` synchronized at `2.3.0-rc`; `body-parser@1.20.9`, `express@4.22.3`, `vite@8.3.8` remediated; `npm audit --audit-level=high` exits `0`; all 28 runtime dependencies exact-pinned; CI actions pinned to verified 40-char SHAs with `permissions: { contents: read }`.
-- [x] **G5 — Contracts, Feature Flags & Bundle Budgets**: Zod <-> `schemas/generated_contracts.py` (Pydantic v2) <-> `schemas/openapi.json` (OpenAPI 3.1.0) in 100% sync; 62/62 flags pass `--strict` live-clock check; bundle budgets pass (`39.27 KB` main, `244.99 KB` total JS, O1 `55.67 KB`, O2 `170.42 KB`, O3 `0.02 KB`).
+- [x] **G4 — Supply Chain, HTTP Headers & CI Security Hardened**: `bun.lock` retired; canonical `npm` `package-lock.json` synchronized at `2.3.0-rc`; `express@5.3.0` and `vite@8.3.8` aligned; `npm audit --audit-level=high` exits `0`; runtime dependencies pinned; `security-headers.ts` + Vite COOP/COEP (`credentialless`) active; MCP 2026-07-28 `Origin` + RFC 9728 + `.strict()` validation enforced; CI actions pinned to verified 40-char SHAs with `permissions: { contents: read }`.
+- [x] **G5 — Contracts, Express 5 Routing, Pyodide v2 & Bundle Budgets**: Zod <-> `schemas/generated_contracts.py` (Pydantic v2) <-> `schemas/openapi.json` (OpenAPI 3.1.0) in 100% sync; dynamic JSON Schema contract parity; Express 5 centralized error propagation across refactored routes; Pyodide Worker v2 (`FileSystemSyncAccessHandle` OPFS + SHA-256 + cooperative SIGINT/Cancel UI); 62/62 flags pass `--strict` live-clock check; bundle budgets pass.
 
 ---
 

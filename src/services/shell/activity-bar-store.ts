@@ -5,7 +5,7 @@
  * Persists layout preferences to localStorage ('polyglot.activitybar.layout').
  */
 
-import { ExternalStoreBase } from '../stores/external-store-base';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
 
 export type ActivityId =
   | 'explorer'

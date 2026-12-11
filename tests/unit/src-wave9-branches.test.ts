@@ -54,10 +54,10 @@ import { Tier2InteractiveBuffer } from '../../src/services/memory/tier2-interact
 import { McpClientRegistry } from '../../src/services/mcp/mcp-client-registry';
 import { securityEvents } from '../../server/src/services/auth/auth-security-events';
 import { BlueprintWorkspaceClient } from '../../src/services/collaboration/blueprint-workspace-client';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { lp2Adapter } from '../../src/services/translation/lp2-adapter';
 import { startLiveYjsSession } from '../../src/services/collaboration/yjs-runtime';
-import { WS_CLOSE_CODES } from '../../src/types/verification-ui';
+import { WS_CLOSE_CODES } from '../../shared/types/verification-ui';
 
 vi.mock('y-monaco', () => ({
   MonacoBinding: class {

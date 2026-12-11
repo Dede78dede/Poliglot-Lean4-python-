@@ -13,10 +13,10 @@ import { EvidenceTimelinePanel } from '../../src/components/femev/EvidenceTimeli
 import { TranslationPanel } from '../../src/components/femev/TranslationPanel';
 import { ProposalLoopPanel } from '../../src/components/femev/ProposalLoopPanel';
 import { StorageModal } from '../../src/components/storage/StorageModal';
-import { ROLE_PERMISSIONS } from '../../src/services/auth/roles';
+import { ROLE_PERMISSIONS } from '../../shared/auth/roles';
 import { setSessionBearerToken } from '../../src/services/auth/api-client';
 import { chatStore } from '../../src/services/chat/chat-store';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { evidenceTimelineService } from '../../src/services/femev/evidence-timeline';
 import { localFsProvider } from '../../src/services/storage/local-fs-provider';
 import { tokenVault } from '../../src/services/storage/webcrypto-keystore';

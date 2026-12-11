@@ -1,5 +1,5 @@
 import { describe, it } from 'vitest';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { runSuite106 } from '../phase-11.0.1/suite-106-file-manager.test';
 import { runSuite107 } from '../phase-11.0.1/suite-107-registries.test';
 import { runSuite108 } from '../phase-11.0.1/suite-108-docs.test';

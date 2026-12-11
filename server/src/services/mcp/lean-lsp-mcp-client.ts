@@ -7,7 +7,7 @@ import {
 } from './mcp-client-types';
 import { createMcpTransport, type McpTransport } from './mcp-transports';
 import { mcpExternalSearchRateLimiter } from './mcp-rate-limiter';
-import { validateProofSearchQuery } from '../../../../src/services/proof/proof-search-validator';
+import { validateProofSearchQuery } from '../../../../shared/proof/proof-search-validator';
 import { hybridAdjudicator } from '../verification/hybrid-adjudicator';
 import type { ProofOutcome } from '../../../../shared/types/proof-outcome';
 

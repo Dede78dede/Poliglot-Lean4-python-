@@ -5,7 +5,7 @@ import {
   featureFlagRegistry,
   FEATURE_FLAGS,
   type FeatureFlagName,
-} from '../../src/services/flags/feature-flag-registry';
+} from '../../shared/flags/feature-flag-registry';
 
 export async function runSuite74(): Promise<void> {
   console.log('\n--- Test Suite 74: Unified Feature Flag Registry ---');

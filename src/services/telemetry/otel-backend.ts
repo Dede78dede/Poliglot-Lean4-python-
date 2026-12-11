@@ -17,9 +17,9 @@ import {
   StructuredLogger,
   redactSensitiveData,
   type LogEntry,
-} from '../logging/logger';
-import { featureFlagRegistry } from '../flags/feature-flag-registry';
-import { BridgeError } from '../errors/bridge-error';
+} from '../../../shared/logging/logger';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
+import { BridgeError } from '../../../shared/errors/bridge-error';
 
 const MAX_TRACES_IN_MEMORY = 500;
 const MAX_EXPORT_QUEUE = 256;

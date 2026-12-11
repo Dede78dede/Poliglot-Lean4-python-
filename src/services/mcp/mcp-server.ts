@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { commandRegistry } from '../navigation/command-registry';
 import { contextKeyService } from '../navigation/context-key-service';
 import { roCrateService } from '../document/ro-crate';
@@ -8,7 +9,7 @@ import {
   type McpToolResult,
   mcpServerRegistry,
 } from './mcp-server-registry';
-import { featureFlagRegistry } from '../flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import { defaultLeanBeamClient } from './lean-beam-client';
 import { hybridAdjudicator } from '../../../server/src/services/verification/hybrid-adjudicator';
 
@@ -61,10 +62,14 @@ export const FULL_MCP_SERVER_TOOLS: readonly McpServerTool[] = [
     permission: 'safe',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
         category: { type: 'string', description: 'Filter by category' },
       },
     },
+    argsSchema: z.object({
+      category: z.string().optional(),
+    }).strict(),
     handler: async (rawArgs) => {
       const args = (rawArgs ?? {}) as Record<string, unknown>;
       const all = commandRegistry.getAllCommands();
@@ -91,10 +96,14 @@ export const FULL_MCP_SERVER_TOOLS: readonly McpServerTool[] = [
     permission: 'safe',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
         keys: { type: 'array', items: { type: 'string' } },
       },
     },
+    argsSchema: z.object({
+      keys: z.array(z.string()).optional(),
+    }).strict(),
     handler: async (rawArgs) => {
       const args = (rawArgs ?? {}) as Record<string, unknown>;
       const allKeys = contextKeyService.getSnapshot();
@@ -123,8 +132,10 @@ export const FULL_MCP_SERVER_TOOLS: readonly McpServerTool[] = [
     permission: 'safe',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {},
     },
+    argsSchema: z.object({}).strict(),
     handler: async () => {
       return enforceSizeLimit('polyglot_get_proof_automation_status', {
         leanstral: {
@@ -159,10 +170,14 @@ export const FULL_MCP_SERVER_TOOLS: readonly McpServerTool[] = [
     permission: 'safe',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
         projectName: { type: 'string' },
       },
     },
+    argsSchema: z.object({
+      projectName: z.string().optional(),
+    }).strict(),
     handler: async (rawArgs) => {
       const args = (rawArgs ?? {}) as Record<string, unknown>;
       const name = typeof args['projectName'] === 'string' ? args['projectName'] : 'Polyglot-Project';
@@ -189,10 +204,14 @@ export const FULL_MCP_SERVER_TOOLS: readonly McpServerTool[] = [
     permission: 'safe',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
         style: { type: 'string', enum: ['ieee', 'apa', 'nature', 'ams'] },
       },
     },
+    argsSchema: z.object({
+      style: z.enum(['ieee', 'apa', 'nature', 'ams']).optional(),
+    }).strict(),
     handler: async (rawArgs) => {
       const args = (rawArgs ?? {}) as Record<string, unknown>;
       const items = bibliographyService.listItems();
@@ -216,11 +235,15 @@ export const FULL_MCP_SERVER_TOOLS: readonly McpServerTool[] = [
     permission: 'safe',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       required: ['query'],
       properties: {
         query: { type: 'string', description: 'Search term or regex' },
       },
     },
+    argsSchema: z.object({
+      query: z.string(),
+    }).strict(),
     handler: async (rawArgs) => {
       const args = (rawArgs ?? {}) as Record<string, unknown>;
       const query = String(args['query'] ?? '').trim();
@@ -255,8 +278,10 @@ export const FULL_MCP_SERVER_TOOLS: readonly McpServerTool[] = [
     permission: 'safe',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {},
     },
+    argsSchema: z.object({}).strict(),
     handler: async () => {
       const blueprintData = {
         nodes: [
@@ -281,6 +306,7 @@ export const FULL_MCP_SERVER_TOOLS: readonly McpServerTool[] = [
     permission: 'confirm',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       required: ['filePath', 'code'],
       properties: {
         filePath: { type: 'string' },
@@ -288,6 +314,20 @@ export const FULL_MCP_SERVER_TOOLS: readonly McpServerTool[] = [
         confirmationToken: { type: 'string', description: 'Pass token to commit application' },
       },
     },
+    argsSchema: z.union([
+      z.object({
+        filePath: z.string().min(1),
+        code: z.string(),
+        confirmationToken: z.string().min(1).optional(),
+        proposalToken: z.string().min(1).optional(),
+      }).strict(),
+      z.object({
+        confirmationToken: z.string().min(1),
+        filePath: z.string().optional(),
+        code: z.string().optional(),
+        proposalToken: z.string().min(1).optional(),
+      }).strict(),
+    ]),
     handler: async (rawArgs) => {
       const args = (rawArgs ?? {}) as Record<string, unknown>;
       const confirmationToken = args['confirmationToken'] as string | undefined;
@@ -350,11 +390,15 @@ export const FULL_MCP_SERVER_TOOLS: readonly McpServerTool[] = [
     permission: 'safe',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       required: ['goal'],
       properties: {
         goal: { type: 'string', description: 'Current Lean 4 proof goal' },
       },
     },
+    argsSchema: z.object({
+      goal: z.string(),
+    }).strict(),
     handler: async (rawArgs) => {
       const args = (rawArgs ?? {}) as Record<string, unknown>;
       const goal = String(args['goal'] ?? '');
@@ -386,6 +430,7 @@ export const FULL_MCP_SERVER_TOOLS: readonly McpServerTool[] = [
     permission: 'confirm',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       required: ['theoremName', 'goal'],
       properties: {
         theoremName: { type: 'string' },
@@ -393,6 +438,20 @@ export const FULL_MCP_SERVER_TOOLS: readonly McpServerTool[] = [
         confirmationToken: { type: 'string' },
       },
     },
+    argsSchema: z.union([
+      z.object({
+        theoremName: z.string().min(1),
+        goal: z.string(),
+        confirmationToken: z.string().min(1).optional(),
+        proposalToken: z.string().min(1).optional(),
+      }).strict(),
+      z.object({
+        confirmationToken: z.string().min(1),
+        theoremName: z.string().optional(),
+        goal: z.string().optional(),
+        proposalToken: z.string().min(1).optional(),
+      }).strict(),
+    ]),
     handler: async (rawArgs) => {
       const args = (rawArgs ?? {}) as Record<string, unknown>;
       const confirmationToken = args['confirmationToken'] as string | undefined;
@@ -508,6 +567,7 @@ export const FULL_MCP_SERVER_TOOLS: readonly McpServerTool[] = [
     permission: 'safe',
     inputSchema: {
       type: 'object',
+      additionalProperties: false,
       properties: {
         path: { type: 'string', description: 'Relative path to Lean source file' },
         version: { type: 'number', description: 'Document version' },
@@ -519,6 +579,15 @@ export const FULL_MCP_SERVER_TOOLS: readonly McpServerTool[] = [
       },
       required: ['path', 'version', 'line', 'character', 'text'],
     },
+    argsSchema: z.object({
+      path: z.string().min(1),
+      version: z.number(),
+      line: z.number().int().min(1),
+      character: z.number().int().min(0),
+      text: z.string(),
+      workspace: z.string().optional(),
+      toolchain: z.string().optional(),
+    }).strict(),
     handler: async (rawArgs): Promise<McpToolResult> => {
       const args = (rawArgs ?? {}) as Record<string, unknown>;
       if (!featureFlagRegistry.isEnabled('ENABLE_LEAN_BEAM')) {

@@ -94,6 +94,17 @@ export default defineConfig(({ command }) => {
     server: {
       hmr: process.env.DISABLE_HMR !== 'true',
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      ...(process.env.POLYGLOT_ENABLE_CROSS_ORIGIN_ISOLATION === 'true'
+        ? {
+            headers: {
+              'Cross-Origin-Opener-Policy': 'same-origin',
+              'Cross-Origin-Embedder-Policy':
+                process.env.POLYGLOT_COEP_POLICY?.trim().toLowerCase() === 'require-corp'
+                  ? 'require-corp'
+                  : 'credentialless',
+            },
+          }
+        : {}),
     },
   };
 });

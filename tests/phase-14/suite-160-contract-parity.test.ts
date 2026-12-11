@@ -15,8 +15,8 @@ import {
   type ResultEnvelope,
   createSuccessEnvelope,
   createErrorEnvelope,
-} from '../../src/shared/contracts/result-envelope';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+} from '../../shared/contracts/result-envelope';
+import { BridgeError } from '../../shared/errors/bridge-error';
 import { generatePythonContracts } from '../../scripts/generate-contracts';
 
 export async function runSuite160(): Promise<void> {

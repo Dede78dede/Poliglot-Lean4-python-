@@ -14,7 +14,7 @@ import assert from 'node:assert/strict';
 import express from 'express';
 import http from 'node:http';
 import { defaultLeanBeamClient, toLeanBeamProofOutcome } from '../../src/services/mcp/lean-beam-client';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { ProofOutcomeSchema } from '../../src/contracts';
 import { createProofAutomationRouter } from '../../server/src/routes/proof-automation';
 import { ProofCoordinator } from '../../server/src/services/proof/proof-coordinator';

@@ -24,6 +24,7 @@ import {
   createDiscoveryRouter,
   MAX_STREAM_BYTES,
 } from '../../server/src/routes/discovery';
+import { centralErrorHandler } from '../../server/src/middleware/error-handler';
 import { createProofAutomationRouter } from '../../server/src/routes/proof-automation';
 import { createWorkspacesRouter } from '../../server/src/routes/workspaces';
 import { createFilesRouter } from '../../server/src/routes/files';
@@ -36,9 +37,9 @@ import { AxleAdvancedService } from '../../server/src/services/proof/axle-advanc
 import { BlueprintSyncService } from '../../server/src/services/proof/blueprint-sync';
 import { WorkspaceStore } from '../../server/src/services/collaboration/workspace-store';
 import { defaultLeanBeamClient } from '../../src/services/mcp/lean-beam-client';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { BridgeError } from '../../shared/errors/bridge-error';
 import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-mcp-client';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import {
   CANONICAL_VERIFICATION_PROTOCOL,
   STANDARD_AXIOM_ALLOWLIST,
@@ -434,6 +435,7 @@ describe('Backend Wave 5 Gap Closure', () => {
     const app = express();
     app.use(express.json());
     app.use('/api/v1/discovery', createDiscoveryRouter());
+    app.use(centralErrorHandler);
 
     // /package/:id & /inspect
     expect((await request(app).get('/api/v1/discovery/package/missing-id')).status).toBe(404);
@@ -519,6 +521,7 @@ describe('Backend Wave 5 Gap Closure', () => {
     const app = express();
     app.use(express.json());
     app.use('/api/v1/proof', createProofAutomationRouter(coord, axle, sync, wsStore));
+    app.use(centralErrorHandler);
 
     expect((await request(app).post('/api/v1/proof/duper').send({})).status).toBe(400);
     vi.spyOn(coord, 'isDuperEnabled').mockReturnValueOnce(false);
@@ -780,6 +783,7 @@ describe('Backend Wave 5 Gap Closure', () => {
     app.use('/api/v1/projects', createProjectsRouter(simRunner));
     app.use('/api/v1/auth', createPublicAuthRouter());
     app.use('/api/v1/auth', authMiddleware, createProtectedAuthRouter());
+    app.use(centralErrorHandler);
 
     // workspaces error branches
     expect((await request(app).post('/api/v1/workspaces').send({})).status).toBe(400);

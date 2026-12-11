@@ -21,6 +21,7 @@ import { createAutomationRouter, exportProjectBundleHandler } from '../../server
 import { createFilesRouter } from '../../server/src/routes/files';
 import { createWorkspaceArchiveRouter } from '../../server/src/routes/workspace';
 import { createApp } from '../../server/src/app';
+import { centralErrorHandler } from '../../server/src/middleware/error-handler';
 
 import { ProofCoordinator } from '../../server/src/services/proof/proof-coordinator';
 import { AxleAdvancedService } from '../../server/src/services/proof/axle-advanced';
@@ -61,11 +62,11 @@ import {
   SecurityEventService,
   serverSecurityEvents,
 } from '../../server/src/services/telemetry/telemetry-security-events';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { archiveService } from '../../src/services/files/archive-service';
 import { trashService } from '../../src/services/files/trash-service';
 import { workspaceArchiveService } from '../../server/src/services/workspace/workspace-archive-service';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { BridgeError } from '../../shared/errors/bridge-error';
 import type { EngineEvidence, VerificationRequestV1 } from '../../server/src/types/verification-contracts';
 
 describe('Backend Wave 8 Branch Closure', () => {
@@ -119,6 +120,7 @@ describe('Backend Wave 8 Branch Closure', () => {
     const app = express();
     app.use(express.json());
     app.use('/api/v1/discovery', createDiscoveryRouter());
+    app.use(centralErrorHandler);
 
     vi.stubGlobal('fetch', vi.fn(async () => {
       throw new Error('offline');
@@ -193,6 +195,7 @@ describe('Backend Wave 8 Branch Closure', () => {
     const app = express();
     app.use(express.json());
     app.use('/api/v1/proof', createProofAutomationRouter(coordinator, axle, syncService, store));
+    app.use(centralErrorHandler);
 
     // /duper missing goal, disabled, validation, timeout, internal
     expect((await request(app).post('/api/v1/proof/duper').send({})).status).toBe(400);
@@ -271,6 +274,7 @@ describe('Backend Wave 8 Branch Closure', () => {
     app.use('/api/v1/files', createFilesRouter());
     app.use('/api/v1/workspace', createWorkspaceArchiveRouter());
     app.post('/direct-export/:id', exportProjectBundleHandler);
+    app.use(centralErrorHandler);
 
     // AI routes
     expect((await request(app).post('/api/v1/ai/suggest').send({ goal: 'unbalanced (((' })).status).toBe(400);

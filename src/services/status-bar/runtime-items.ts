@@ -1,5 +1,5 @@
 import { statusBarRegistry } from './status-bar-registry';
-import { FEATURE_FLAGS } from '../flags/feature-flag-registry';
+import { FEATURE_FLAGS } from '../../../shared/flags/feature-flag-registry';
 
 export function initializeDefaultStatusBarItems(): void {
   // If default items are already registered, avoid resetting to prevent store notification cascades

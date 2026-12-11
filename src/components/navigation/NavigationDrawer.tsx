@@ -41,7 +41,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { useOptionalAuthContext } from '../../context/AuthContext';
-import { ROLE_LIST, type AppRole } from '../../services/auth/roles';
+import { ROLE_LIST, type AppRole } from '../../../shared/auth/roles';
 
 export type WorkbenchToolId =
   | 'projects'

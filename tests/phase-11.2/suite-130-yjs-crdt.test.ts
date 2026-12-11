@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import fs from 'node:fs';
 import { HocuspocusServer } from '../../server/src/services/collaboration/hocuspocus-server';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 
 export async function runSuite130(): Promise<void> {
   console.log('\n--- Test Suite 130: Yjs CRDT Core & Hocuspocus Auth ---');

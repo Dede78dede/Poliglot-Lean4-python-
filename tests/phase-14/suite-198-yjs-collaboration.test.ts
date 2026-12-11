@@ -27,8 +27,8 @@ import * as decoding from 'lib0/decoding';
 import WebSocket from 'ws';
 import { MonacoYjsAdapter } from '../../src/services/collaboration/monaco-yjs-adapter';
 import { HocuspocusServer } from '../../server/src/services/collaboration/hocuspocus-server';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
+import { BridgeError } from '../../shared/errors/bridge-error';
 
 const MESSAGE_SYNC = 0;
 const MESSAGE_AWARENESS = 1;

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { chatStore, MAX_AUTONOMOUS_TOOL_CALLS, MAX_AUTONOMOUS_FILE_EDITS } from '../../src/services/chat/chat-store';
 import { AI_PROVIDERS } from '../../src/services/ai/ai-provider-registry';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { CANONICAL_SLASH_COMMANDS } from '../../src/services/chat/chat-types';
 
 export async function runSuite109(): Promise<void> {

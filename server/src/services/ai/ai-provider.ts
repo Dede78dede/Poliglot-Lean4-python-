@@ -1,5 +1,5 @@
-import type { StorageResult } from '../../../../src/types/storage';
-import { validateProofSearchQuery } from '../../../../src/services/proof/proof-search-validator';
+import type { StorageResult } from '../../../../shared/types/storage';
+import { validateProofSearchQuery } from '../../../../shared/proof/proof-search-validator';
 
 export interface AiSuggestionRequest {
   readonly goal: string;           // sanitized: max 10k, no control chars, balanced brackets

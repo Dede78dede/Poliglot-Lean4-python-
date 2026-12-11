@@ -50,9 +50,9 @@ import {
 import { MathesisProvider } from '../../src/services/formalization/mathesis-provider';
 import { UnifiedSearchService } from '../../src/services/search/unified-search-service';
 import { SemanticSearchRegistry } from '../../src/services/search/semantic-search-provider';
-import { StructuredLogger, redactSensitiveData, runWithTraceContext } from '../../src/services/logging/logger';
+import { StructuredLogger, redactSensitiveData, runWithTraceContext } from '../../shared/logging/logger';
 import { BrowserOtelTracer } from '../../src/services/telemetry/otel-browser';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 
 describe('Src Services Wave 8 Branch Closure', () => {
   const tmpDirs: string[] = [];

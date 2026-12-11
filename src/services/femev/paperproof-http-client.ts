@@ -6,9 +6,9 @@
  * When disabled or container offline, throws BridgeError(PAPERPROOF_UNAVAILABLE).
  */
 
-import { featureFlagRegistry } from '../flags/feature-flag-registry';
-import { BridgeError } from '../errors/bridge-error';
-import { createLogger, StructuredLogger } from '../logging/logger';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
+import { BridgeError } from '../../../shared/errors/bridge-error';
+import { createLogger, StructuredLogger } from '../../../shared/logging/logger';
 
 const logger = createLogger('paperproof-http-client');
 

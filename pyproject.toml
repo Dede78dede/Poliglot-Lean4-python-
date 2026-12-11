@@ -1,6 +1,6 @@
 [project]
 name = "polyglot-lean4-python"
-version = "2.1.0"
+version = "2.3.0rc0"
 description = "Polyglot Code Studio — Lean 4 and Python Epistemic Formal Prover Environment"
 readme = "README.md"
 requires-python = ">=3.11"

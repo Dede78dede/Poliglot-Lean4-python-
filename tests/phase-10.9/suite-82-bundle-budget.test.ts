@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { FEATURE_FLAGS } from '../../src/services/flags/feature-flag-registry';
+import { FEATURE_FLAGS } from '../../shared/flags/feature-flag-registry';
 
 export async function runSuite82(): Promise<void> {
   console.log('\n--- Test Suite 82: Bundle Budget Gate & Env Regeneration ---');

@@ -1,5 +1,5 @@
 /**
- * Proposal Loop Express Routes (Phase 12, Sprint 12.2 -> Sprint 4 Zod Middleware & RFC 9457)
+ * Proposal Loop Express Routes (Phase 12, Sprint 12.2 — Express 5 Error Propagation & RFC 9457)
  */
 
 import { Router } from 'express';
@@ -7,8 +7,6 @@ import { z } from 'zod';
 import { proposalLoop } from '../../../src/services/proof/proposal-loop/proposal-loop';
 import { automationMetrics } from '../../../src/services/proof/metrics/automation-metrics';
 import { validateRequest, getValidated } from '../middleware/validate-request';
-import { sendProblemCode } from '../middleware/error-handler';
-import { getErrorMessage } from '../../../shared/errors/error-utils';
 
 const ProposalLoopRequestSchema = z.object({
   declarationId: z.string().min(1),
@@ -26,25 +24,20 @@ export const proposalLoopRouter = Router();
 proposalLoopRouter.post(
   '/',
   validateRequest({ body: ProposalLoopRequestSchema }),
-  async (req, res) => {
-    try {
-      const { body } = getValidated<
-        Record<string, string>,
-        Record<string, unknown>,
-        z.infer<typeof ProposalLoopRequestSchema>
-      >(res);
+  async (_req, res) => {
+    const { body } = getValidated<
+      Record<string, string>,
+      Record<string, unknown>,
+      z.infer<typeof ProposalLoopRequestSchema>
+    >(res);
 
-      const result = await proposalLoop.run(body.declarationId, body.goal, {
-        config: body.config,
-        toolchain: body.toolchain,
-      });
+    const result = await proposalLoop.run(body.declarationId, body.goal, {
+      config: body.config,
+      toolchain: body.toolchain,
+    });
 
-      automationMetrics.recordProposal(result.proved, result.totalCostUsd);
-      return res.json(result);
-    } catch (err: unknown) {
-      sendProblemCode(req, res, 'INTERNAL_SERVER_ERROR', { detail: getErrorMessage(err) });
-      return;
-    }
+    automationMetrics.recordProposal(result.proved, result.totalCostUsd);
+    return res.json(result);
   }
 );
 

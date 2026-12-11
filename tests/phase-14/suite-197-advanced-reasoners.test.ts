@@ -16,8 +16,8 @@ import assert from 'node:assert/strict';
 import { mathesisProvider } from '../../src/services/formalization/mathesis-provider';
 import { LP2Adapter } from '../../src/services/translation/lp2-adapter';
 import { TreeThinkProvider } from '../../src/services/proof/treethink/treethink-provider';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
+import { BridgeError } from '../../shared/errors/bridge-error';
 import { startMathesisMockServer, startTreeThinkMockServer } from './mocks/reasoner-mocks';
 
 export async function runSuite197(): Promise<void> {

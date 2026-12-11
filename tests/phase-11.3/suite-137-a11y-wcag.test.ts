@@ -13,7 +13,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { ERROR_REGISTRY } from '../../src/services/errors/error-registry';
+import { ERROR_REGISTRY } from '../../shared/errors/error-registry';
 
 export async function runSuite137(): Promise<void> {
   console.log('\n[Suite 137] Accessibility WCAG 2.2 AA Tests:');

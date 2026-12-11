@@ -9,7 +9,7 @@
 
 import type { Request, Response, NextFunction } from 'express';
 import { securityEvents } from '../services/auth/auth-security-events';
-import { ERROR_REGISTRY, createProblemDetails } from '../../../src/services/errors/error-registry';
+import { ERROR_REGISTRY, createProblemDetails } from '../../../shared/errors/error-registry';
 
 export interface RateLimitOptions {
   readonly windowMs?: number;     // Window duration in ms (default: 60,000)

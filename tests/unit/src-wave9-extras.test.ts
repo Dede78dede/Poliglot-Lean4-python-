@@ -30,7 +30,7 @@ import {
   MistralProvider,
 } from '../../src/services/ai/providers/free-providers';
 import { tokenBudgetManager } from '../../src/services/ai/token-budget-manager';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 
 describe('Wave 9A-extras: Diff, Context Engine, Search, Pyodide OPFS/Worker, Blueprint, FEMEV & Free Providers', () => {
   beforeEach(() => {

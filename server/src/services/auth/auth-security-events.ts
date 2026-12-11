@@ -3,7 +3,7 @@
  * Canonical backend module for audit logging of auth/rate-limit/token lifecycle events.
  */
 
-import { createLogger } from '../../../../src/services/logging/logger';
+import { createLogger } from '../../../../shared/logging/logger';
 
 const logger = createLogger('auth-security-events');
 

@@ -11,7 +11,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { FEATURE_FLAGS } from '../../src/services/flags/feature-flag-registry';
+import { FEATURE_FLAGS } from '../../shared/flags/feature-flag-registry';
 import { checkFlagExpiry } from '../../scripts/check-flag-expiry';
 
 export async function runSuite185(): Promise<void> {

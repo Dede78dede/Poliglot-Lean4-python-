@@ -9,8 +9,8 @@ import {
   type EngineEvidence,
   type VerificationRequestV1,
 } from './verification/hybrid-adjudicator';
-import { ENGINE_MODES } from '../../../src/types/verification-ui';
-import { createLogger } from '../../../src/services/logging/logger';
+import { ENGINE_MODES } from '../../../shared/types/verification-ui';
+import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 
 const logger = createLogger('kimina-client-proxy');

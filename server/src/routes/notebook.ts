@@ -1,10 +1,10 @@
 /**
- * Notebook Express Routes (Phase 13, Sprint 13.3 -> Sprint 4 Zod Middleware & RFC 9457)
+ * Notebook Express Routes (Phase 13, Sprint 13.3 — Express 5 Error Propagation & RFC 9457)
  */
 
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { featureFlagRegistry } from '../../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import { notebookKernel } from '../../../shared/notebook/persistent-notebook-kernel';
 import { validateRequest, getValidated } from '../middleware/validate-request';
 import { sendProblemCode } from '../middleware/error-handler';

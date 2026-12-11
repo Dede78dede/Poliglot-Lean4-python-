@@ -43,6 +43,8 @@ services:
       - ENABLE_LEANSAGE=false
     volumes:
       - polyglot-projects:/workspace/projects:rw
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=256m
     networks:
       - polyglot-net
       - lean-isolated-net
@@ -50,6 +52,7 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    pids_limit: 256
     depends_on:
       lean-runner:
         condition: service_healthy
@@ -58,11 +61,16 @@ services:
       kimina-backend:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000/readyz"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/readyz"]
       interval: 15s
       timeout: 5s
       retries: 3
       start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
 
   # Dedicated Kimina Lean Server container implementing POST /api/check and GET /health
   # Digest-pinned image reference required (never use floating :latest in production)
@@ -81,11 +89,16 @@ services:
       - no-new-privileges:true
     pids_limit: 256
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/health"]
       interval: 15s
       timeout: 5s
       retries: 3
       start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: '4.0'
+          memory: 8G
 
   lean-runner:
     build:
@@ -95,11 +108,12 @@ services:
     environment:
       - SESSION_STORE_ROOT=/workspace/projects
       - LEAN_RUNNER_AUTH_TOKEN=${LEAN_RUNNER_AUTH_TOKEN:?LEAN_RUNNER_AUTH_TOKEN is required}
+      - NODE_ENV=production
     networks:
       - lean-isolated-net
     volumes:
       - mathlib-cache:/home/leanrunner/.cache/mathlib
-      - polyglot-projects:/workspace/projects:ro
+      - polyglot-projects:/workspace/projects:rw
     tmpfs:
       - /tmp:rw,nosuid,nodev,size=512m
     cap_drop:
@@ -108,7 +122,7 @@ services:
       - no-new-privileges:true
     pids_limit: 256
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/readyz"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/readyz"]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -128,7 +142,9 @@ services:
       - lean-isolated-net
     volumes:
       # Read-only mount prevents concurrent cache corruption
-      - mathlib-cache:/root/.cache/mathlib:ro
+      - mathlib-cache:/home/pantograph/.cache/mathlib:ro
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=256m
     environment:
       - LEAN_TOOLCHAIN=leanprover/lean4:v4.33.1
     cap_drop:
@@ -137,7 +153,7 @@ services:
       - no-new-privileges:true
     pids_limit: 256
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8081/readyz"]
+      test: ["CMD", "test", "-x", "/opt/pantograph/.lake/build/bin/pantograph"]
       interval: 15s
       timeout: 5s
       retries: 3

@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ActivityBarStore } from '../../src/services/shell/activity-bar-store';
 import { SidePanelStore, SIDE_PANEL_LIMITS } from '../../src/services/shell/side-panel-store';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 
 export async function runSuite121(): Promise<void> {
   console.log('\n--- Test Suite 121: Mobile Smoke Tests (390x844 & 360x800) ---');

@@ -9,7 +9,7 @@
  */
 
 import assert from 'node:assert/strict';
-import { StructuredLogger, createLogger } from '../../src/services/logging/logger';
+import { StructuredLogger, createLogger } from '../../shared/logging/logger';
 import { serverSecurityEvents } from '../../server/src/services/telemetry/telemetry-security-events';
 
 export async function runSuite179(): Promise<void> {

@@ -14,9 +14,9 @@
 ## Core Metrics Table
 | Metric | Measured Value | Standard Target | Evaluation |
 |---|---|---|---|
-| **V8 Global Coverage (363 files)** | Stmts `96.24%` · Branches `90.11%` · Fns `93.33%` · Lines `97.17%` | >= 90.00% all metrics | PASS (17 sharded buckets, 45 Vitest files) |
-| **Dynamic Verification Suites** | 67/67 suites (`Suites 134–200`, 368 checks) | 100% passing | 100% Passing (`0` skipped) |
-| **Architecture & Epistemic Gates** | `0` violations across `356+` TS/TSX modules | 0 violations | Verified (`hybrid-adjudicator.ts:264` sole certifier) |
+| **V8 Global Coverage (396 files)** | Stmts `96.29%` · Branches `90.05%` · Fns `93.76%` · Lines `97.23%` | >= 90.00% all metrics | PASS (22 sharded buckets, 58 Vitest files) |
+| **Dynamic Verification Suites** | 67/67 suites (`Suites 134–200`, 369 checks) + 6/6 MCP (`Suite 156`) | 100% passing | 100% Passing (`0` skipped) |
+| **Architecture & Epistemic Gates** | `0` violations across `396` TS/TSX modules (`397` prod files audited) | 0 violations | Verified (`hybrid-adjudicator.ts` sole certifier) |
 | **Feature Flag Governance** | 62/62 flags (`--strict` compliant) | 0 expired / missing | Verified against live clock |
 | **Known High/Critical CVEs** | 0 high / 0 critical | 0 | Clean (`npm audit --audit-level=high`) |
-| **Bundle Budgets (`bundle-post-15`)** | Main `58.66 KB` · Initial `208.76 KB` · Total `447.69 KB` | Main <= 180 KB, Init <= 220 KB | PASS (lazy-split workspace panels) |
+| **Bundle Budgets (`bundle-post-15`)** | Main `60.06 KB` · Initial `212.92 KB` · Total `459.26 KB` | Main <= 180 KB, Init <= 220 KB | PASS (lazy-split panels; legacy `290 KB` advisory only) |

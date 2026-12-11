@@ -16,7 +16,7 @@ import {
   blueprintStubGenerator,
   type BlueprintStubResult,
 } from '../../services/blueprint/blueprint-stub-generator';
-import { createLogger } from '../../services/logging/logger';
+import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 
 const logger = createLogger('blueprint-canvas');

@@ -12,7 +12,7 @@ import { NotebookSessionManager } from '../../src/services/notebook/session-mana
 import { HttpCacheService } from '../../src/services/storage/http-cache';
 import { computeSha256 } from '../../src/services/storage/hash-utils';
 import { educationalService } from '../../src/services/education/educational-templates';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { contextUpdaters } from '../../src/services/context/context-updaters';
 import { contextKeyService } from '../../src/services/navigation/context-key-service';
 import { ActivityBarStore } from '../../src/services/shell/activity-bar-store';

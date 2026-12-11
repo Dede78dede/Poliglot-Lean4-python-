@@ -7,7 +7,7 @@ import { CONTEXT_KEYS } from '../../types/navigation';
 
 export type ContextListener = () => void;
 
-import { ExternalStoreBase } from '../stores/external-store-base';
+import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
 
 export class ContextKeyService extends ExternalStoreBase<ContextSnapshot> {
   private values = new Map<ContextKey, ContextValue>();

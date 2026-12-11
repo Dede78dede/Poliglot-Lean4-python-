@@ -9,12 +9,12 @@ import fs from 'node:fs';
 import { exportWorkspace, restoreWorkspace, inspectArchive } from '../../server/src/services/workspace/workspace-archive-service';
 import { browserOtelTracer } from '../../src/services/telemetry/otel-browser';
 import { backendOtelEngine } from '../../src/services/telemetry/otel-backend';
-import { StructuredLogger } from '../../src/services/logging/logger';
+import { StructuredLogger } from '../../shared/logging/logger';
 import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-mcp-client';
 import { mathesisProvider } from '../../src/services/formalization/mathesis-provider';
 import { HocuspocusServer } from '../../server/src/services/collaboration/hocuspocus-server';
-import { FEATURE_FLAGS, featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
-import { ERROR_REGISTRY } from '../../src/services/errors/error-registry';
+import { FEATURE_FLAGS, featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
+import { ERROR_REGISTRY } from '../../shared/errors/error-registry';
 
 export async function runSuite133(): Promise<void> {
   console.log('\n--- Test Suite 133: Cross-Cutting Phase 11.2 Integration ---');

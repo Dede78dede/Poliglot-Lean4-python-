@@ -16,6 +16,7 @@ import { createDiscoveryRouter, derivePythonMetadata, processRepositoryZipBytes 
 import { createProofAutomationRouter } from '../../server/src/routes/proof-automation';
 import { createWorkspaceArchiveRouter } from '../../server/src/routes/workspace';
 import { createWorkspacesRouter } from '../../server/src/routes/workspaces';
+import { centralErrorHandler } from '../../server/src/middleware/error-handler';
 import { LeanProjectRunner, ToolchainNotInstalledError } from '../../server/src/services/lean-project-runner';
 import { KiminaClientProxy, KiminaCorrelationMismatchError } from '../../server/src/services/kimina-client-proxy';
 import { BlueprintRelay } from '../../server/src/services/collaboration/blueprint-relay';
@@ -51,14 +52,14 @@ import {
 } from '../../server/src/services/ai/ai-provider';
 import { tokenVault } from '../../server/src/services/auth/token-vault';
 import type { AuthenticatedRequest } from '../../server/src/middleware/auth';
-import { APP_ROLES, type AppRole } from '../../src/services/auth/roles';
-import { featureFlagRegistry } from '../../src/services/flags/feature-flag-registry';
+import { APP_ROLES, type AppRole } from '../../shared/auth/roles';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { lspecCiTemplateGenerator } from '../../server/src/services/lean-tooling/lspec-ci-template-generator';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { BridgeError } from '../../shared/errors/bridge-error';
 import { workspaceArchiveService } from '../../server/src/services/workspace/workspace-archive-service';
 import { defaultLeanBeamClient } from '../../src/services/mcp/lean-beam-client';
 import { defaultPaperproofClient } from '../../src/services/mcp/paperproof-mcp-client';
-import { ENGINE_MODES } from '../../src/types/verification-ui';
+import { ENGINE_MODES } from '../../shared/types/verification-ui';
 import type { EngineEvidence, VerificationRequestV1 } from '../../server/src/types/verification-contracts';
 
 function signProvenance(subject: ProvenanceSubject, keyId: string, secret: string, overrides: Partial<ServerExecutionProvenance> = {}): ServerExecutionProvenance {
@@ -127,6 +128,7 @@ describe('Backend Wave 7 Branch & Function Closure', () => {
       },
       createProtectedAuthRouter(),
     );
+    app.use(centralErrorHandler);
 
     vi.stubEnv('POLYGLOT_ADMIN_PASSCODE', 'supersecretpass');
     expect((await request(app).get('/api/v1/auth/status')).body.envPasscodeConfigured).toBe(true);
@@ -256,6 +258,7 @@ describe('Backend Wave 7 Branch & Function Closure', () => {
 
     const wsStore = new WorkspaceStore();
     app.use('/api/v1/workspaces', createWorkspacesRouter(wsStore));
+    app.use(centralErrorHandler);
 
     const sid = crypto.randomUUID();
     await sessionManager.createOrTouchSession(sid);
@@ -429,6 +432,7 @@ describe('Backend Wave 7 Branch & Function Closure', () => {
     const axle = new AxleAdvancedService();
     const syncService = new BlueprintSyncService();
     app.use('/api/v1/proof', createProofAutomationRouter(coordinator, axle, syncService, wsStore));
+    app.use(centralErrorHandler);
 
     // discovery /search GitHub rate-limit + success items
     vi.stubGlobal(

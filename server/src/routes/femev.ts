@@ -7,9 +7,9 @@
 
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { featureFlagRegistry } from '../../../src/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import { paperproofClient } from '../../../src/services/femev/paperproof-http-client';
-import { BridgeError } from '../../../src/services/errors/bridge-error';
+import { BridgeError } from '../../../shared/errors/bridge-error';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 import { validateRequest, getValidated, extractCorrelationId } from '../middleware/validate-request';
 import { sendProblem, sendProblemCode } from '../middleware/error-handler';

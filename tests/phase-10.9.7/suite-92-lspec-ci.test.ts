@@ -9,7 +9,7 @@ import {
   lspecCiTemplateGenerator,
   validateYamlSyntax,
 } from '../../server/src/services/lean-tooling/lspec-ci-template-generator';
-import { BridgeError } from '../../src/services/errors/bridge-error';
+import { BridgeError } from '../../shared/errors/bridge-error';
 
 export async function runSuite92(): Promise<void> {
   console.log('\n--- Test Suite 92: LSpec CI Template ---');
