@@ -12,6 +12,8 @@ volumes:
     driver: local
   polyglot-projects:
     driver: local
+  polyglot-data:
+    driver: local
 
 services:
   studio:
@@ -41,8 +43,14 @@ services:
       - CLAIM_TTL_MS=1800000
       - ENABLE_DUPER=false
       - ENABLE_LEANSAGE=false
+      - POLYGLOT_DB_DIALECT=${POLYGLOT_DB_DIALECT:-sqlite}
+      - POLYGLOT_SQLITE_PATH=${POLYGLOT_SQLITE_PATH:-/app/data/polyglot.db}
+      - DATABASE_URL=${DATABASE_URL:-}
+      - POLYGLOT_DEFAULT_TENANT_ID=${POLYGLOT_DEFAULT_TENANT_ID:-default}
+      - POLYGLOT_SETTINGS_ENCRYPTION_KEY=${POLYGLOT_SETTINGS_ENCRYPTION_KEY:?POLYGLOT_SETTINGS_ENCRYPTION_KEY is required in production}
     volumes:
       - polyglot-projects:/workspace/projects:rw
+      - polyglot-data:/app/data:rw
     tmpfs:
       - /tmp:rw,nosuid,nodev,size=256m
     networks:

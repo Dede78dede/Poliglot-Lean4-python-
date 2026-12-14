@@ -33,10 +33,6 @@ import { executionStore } from '../../src/services/execution/execution-store';
 import { localFsProvider, LocalFileSystemProvider } from '../../src/services/storage/local-fs-provider';
 import { githubProvider } from '../../src/services/storage/github-provider';
 import { tokenVault } from '../../src/services/storage/webcrypto-keystore';
-import { pastaLeanBridge } from '../../server/src/services/pastalean/pastalean-bridge';
-import { leanFlowBridge } from '../../server/src/services/leanflow/leanflow-bridge';
-import { leanScreenBridge } from '../../server/src/services/leanscreen/leanscreen-bridge';
-import { leanCertBridge } from '../../server/src/services/leancert/leancert-bridge';
 import { ROLE_PERMISSIONS } from '../../shared/auth/roles';
 import type { Project } from '../../src/types/projects';
 import type { ArchonWorkspace, BlueprintNode } from '../../shared/types/blueprint';
@@ -218,6 +214,8 @@ describe('Frontend Wave 7 Branch & Interaction Coverage', () => {
 
   afterEach(() => {
     cleanup();
+    settingsStore.closeModal();
+    settingsStore.resetAllToDefaults();
     featureFlagRegistry.reset();
     tokenVault.clear();
     executionStore.reset();
@@ -704,7 +702,7 @@ describe('Frontend Wave 7 Branch & Interaction Coverage', () => {
     expect(screen.getByRole('dialog', { name: /Inspect Proposed Code Diff/i })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Reject/i }));
     fireEvent.click(screen.getByRole('button', { name: /Apply this tactic/i }));
-    fireEvent.change(screen.getByLabelText(/Select Model/i), { target: { value: 'gemini-2.5-pro' } });
+    fireEvent.change(screen.getByLabelText(/Select Model/i), { target: { value: 'gemini-3.5-flash-lite' } });
     fireEvent.click(screen.getByTitle(/Autonomous Mode/i));
     fireEvent.click(screen.getByTitle(/Show Sessions/i));
     const delButtons = screen.queryAllByTitle(/Delete Session/i);
@@ -748,18 +746,12 @@ describe('Frontend Wave 7 Branch & Interaction Coverage', () => {
     await waitFor(() => expect(screen.getByText(/FIDELITY_CONFIRMED/i)).toBeTruthy());
     cleanup();
 
-    // 4. FemevDrawer error catch branches
-    vi.spyOn(pastaLeanBridge, 'generateTwoFileBundle').mockRejectedValueOnce(new Error('AST fail'));
-    vi.spyOn(leanFlowBridge, 'formalize').mockRejectedValueOnce(new Error('Lemex down'));
-    vi.spyOn(leanCertBridge, 'verifyNumeric').mockRejectedValueOnce(new Error('Interval fail'));
+    // 4. FemevDrawer active tabs
     render(<FemevDrawer isOpen={true} onClose={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: /^PastaLean$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Translate AST/i }));
-    fireEvent.click(screen.getByRole('button', { name: /LeanFlow & LaTeX/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^Formalize$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^LeanCert$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Verify Bounds/i }));
-    await waitFor(() => expect(leanCertBridge.verifyNumeric).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: /^Paperproof$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Timeline$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^6-Kernel$/i }));
+    expect(screen.getByText(/Lean 4\.35\.0 Multi-Kernel Matrix/i)).toBeTruthy();
   });
 
   it('covers WorkspaceGrid (mobile + desktop resize + diff), InteractionPanel, MonacoTabs & ProjectDiscoveryModal', async () => {
@@ -895,8 +887,10 @@ describe('Frontend Wave 7 Branch & Interaction Coverage', () => {
     await waitFor(() => expect(screen.getByText(/Autenticazione richiesta/i)).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /Apri Login \/ Cambia Ruolo/i }));
 
-    // Open left dock and switch through workbench dock tabs
+    // Core mode hides Lab dock tabs initially, then switch to Laboratorio avanzato
     fireEvent.click(screen.getByRole('button', { name: /Toggle Workbench Dock/i }));
+    expect(screen.queryByRole('button', { name: 'LSpec' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Laboratorio avanzato$/i }));
     for (const tabName of ['Chat', 'LSpec', 'Pipeline', 'Archon', 'DAG', 'Files']) {
       fireEvent.click(screen.getByRole('button', { name: tabName }));
     }
@@ -907,6 +901,7 @@ describe('Frontend Wave 7 Branch & Interaction Coverage', () => {
 
     // NavigationDrawer workbench tools: open FEMEV drawer & Auto-Correction
     fireEvent.click(screen.getByRole('button', { name: /Apri menu navigazione/i }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /FEMEV Drawer/i })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /FEMEV Drawer/i }));
     await waitFor(() => expect(screen.getByText(/FEMEV Epistemic Workflow/i)).toBeTruthy(), { timeout: 5000 });
     fireEvent.click(screen.getByTitle(/Close Drawer/i));

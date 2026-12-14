@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
 import { leanBlueprintClient } from '../../server/src/services/blueprint/leanblueprint-client';
 import { leanArchitectBridge } from '../../server/src/services/blueprint/leanarchitect-bridge';
-import { versoBlueprintExportService } from '../../src/services/blueprint/verso-blueprint-export';
-import { versoBlueprintService } from '../../src/services/lean-tooling/verso';
 import { ATLAS_EDGE_DESCRIPTIONS, type AtlasEdgeKind } from '../../src/components/blueprint/LeanAtlasViewer';
 import type { BlueprintNode, BlueprintEdge } from '../../shared/types/blueprint';
 
@@ -54,7 +52,7 @@ export async function runSuite72(): Promise<void> {
   assert.ok(html.includes('Mathematical Blueprint Dependency Graph'));
   assert.ok(html.includes('Nat.Prime'));
   assert.ok(html.includes('Nat.exists_infinite_primes'));
-  assert.ok(html.includes('#10B981')); // Green for verified node
+  assert.ok(html.includes('#10B981'));
 
   const latexBlueprint = leanBlueprintClient.exportToLatexBlueprint(sampleNodes, sampleEdges);
   assert.ok(latexBlueprint.includes('\\usepackage{leanblueprint}'));
@@ -90,36 +88,11 @@ theorem Nat.exists_infinite_primes (n : Nat) : ∃ p >= n, Nat.Prime p := by
   assert.ok(edgeKinds.includes('backward_auxiliary_unproven'));
   console.log('  ✓ 72.3 Lean Atlas viewer models all 8 edge kinds along direction, necessity, and proof status');
 
-  // 72.4: Verso Blueprint export generates HTML and PDF
-  versoBlueprintService.setEnabled(true);
-  const versoExport = await versoBlueprintExportService.exportBlueprint({
-    nodes: sampleNodes,
-    edges: sampleEdges,
-  });
-  assert.equal(versoExport.success, true);
-  assert.ok(versoExport.webDocumentPath.endsWith('build/html/index.html'));
-  assert.ok(versoExport.pdfDocumentPath.endsWith('build/pdf/blueprint.pdf'));
-  versoBlueprintService.setEnabled(false);
-  console.log('  ✓ 72.4 Verso Blueprint export produces web and PDF document artifacts');
-
-  // 72.5: DAG sync adds new nodes from LeanArchitect
+  // 72.4: DAG sync adds new nodes from LeanArchitect
   const syncedDag = leanArchitectBridge.syncWithBlueprintDag(
     { nodes: sampleNodes, edges: sampleEdges },
     extracted.items
   );
-  assert.equal(syncedDag.nodes.length, 2); // IDs already matched, no duplication
-  console.log('  ✓ 72.5 LeanArchitect bi-directionally synchronizes newly extracted items into the Blueprint DAG');
-
-  // 72.6: All feature flags off by default return error or disabled status
-  versoBlueprintService.setEnabled(false);
-  await assert.rejects(
-    async () => {
-      await versoBlueprintExportService.exportBlueprint({ nodes: sampleNodes, edges: sampleEdges });
-    },
-    (err: Error) => {
-      assert.ok(err.message.includes('VERSO_UNAVAILABLE'));
-      return true;
-    }
-  );
-  console.log('  ✓ 72.6 All feature flags default to false and fail safely with explicit error codes');
+  assert.equal(syncedDag.nodes.length, 2);
+  console.log('  ✓ 72.4 LeanArchitect bi-directionally synchronizes newly extracted items into the Blueprint DAG');
 }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { ChevronLeft, ChevronRight, Eye, RotateCcw, X, Check } from 'lucide-react';
-import type { CodeExample } from '../examples/example-registry';
+import type { CodeExample } from '../examples/example-catalog';
 
 export interface GuidedPathBarProps {
   readonly currentStepIndex: number;

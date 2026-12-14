@@ -14,6 +14,7 @@ import type {
 import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
 import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
+import { authorizedFetch } from '../auth/api-client';
 
 const logger = createLogger('blueprint-workspace-client');
 
@@ -178,7 +179,7 @@ export class BlueprintWorkspaceClient {
   // REST API Helpers with Dual Transport Fallback
   public async fetchWorkspaces(): Promise<WorkspaceSummary[]> {
     try {
-      const res = await fetch(API_ENDPOINTS.workspaces.list);
+      const res = await authorizedFetch(API_ENDPOINTS.workspaces.list);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       return data.workspaces || [];
@@ -189,7 +190,7 @@ export class BlueprintWorkspaceClient {
 
   public async fetchWorkspace(id: string): Promise<ArchonWorkspace | null> {
     try {
-      const res = await fetch(API_ENDPOINTS.workspaces.byId(id));
+      const res = await authorizedFetch(API_ENDPOINTS.workspaces.byId(id));
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       return data.workspace || null;
@@ -215,7 +216,7 @@ export class BlueprintWorkspaceClient {
 
     // Also execute via REST for reliable confirmation
     try {
-      const res = await fetch(API_ENDPOINTS.workspaces.claim(workspaceId), {
+      const res = await authorizedFetch(API_ENDPOINTS.workspaces.claim(workspaceId), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -227,7 +228,16 @@ export class BlueprintWorkspaceClient {
           notes,
         }),
       });
-      return await res.json();
+      const data = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        node?: BlueprintNode;
+        message?: string;
+        detail?: string;
+      };
+      if (!res.ok) {
+        return { success: false, message: data.detail || data.message || `HTTP ${res.status}` };
+      }
+      return { success: data.success ?? true, node: data.node, message: data.message };
     } catch (err) {
       return { success: false, message: String(err) };
     }
@@ -246,7 +256,7 @@ export class BlueprintWorkspaceClient {
     }
 
     try {
-      const res = await fetch(API_ENDPOINTS.workspaces.release(workspaceId), {
+      const res = await authorizedFetch(API_ENDPOINTS.workspaces.release(workspaceId), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -254,7 +264,16 @@ export class BlueprintWorkspaceClient {
           userId: this.userId,
         }),
       });
-      return await res.json();
+      const data = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        node?: BlueprintNode;
+        message?: string;
+        detail?: string;
+      };
+      if (!res.ok) {
+        return { success: false, message: data.detail || data.message || `HTTP ${res.status}` };
+      }
+      return { success: data.success ?? true, node: data.node, message: data.message };
     } catch (err) {
       return { success: false, message: String(err) };
     }
@@ -274,7 +293,7 @@ export class BlueprintWorkspaceClient {
     }
 
     try {
-      const res = await fetch(API_ENDPOINTS.workspaces.verify(workspaceId), {
+      const res = await authorizedFetch(API_ENDPOINTS.workspaces.verify(workspaceId), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -284,7 +303,22 @@ export class BlueprintWorkspaceClient {
           userName: this.userName,
         }),
       });
-      return await res.json();
+      const data = (await res.json().catch(() => ({}))) as {
+        success?: boolean;
+        certificate?: KernelVerificationCertificate;
+        node?: BlueprintNode;
+        message?: string;
+        detail?: string;
+      };
+      if (!res.ok) {
+        return { success: false, message: data.detail || data.message || `HTTP ${res.status}` };
+      }
+      return {
+        success: data.success ?? true,
+        certificate: data.certificate,
+        node: data.node,
+        message: data.message,
+      };
     } catch (err) {
       return { success: false, message: String(err) };
     }

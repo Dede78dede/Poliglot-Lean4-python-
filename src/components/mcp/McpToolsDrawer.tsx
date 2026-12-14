@@ -14,12 +14,12 @@ import {
   type McpToolDeclaration,
 } from '../../../server/src/services/mcp/mcp-client-types';
 import { mcpExternalSearchRateLimiter } from '../../../server/src/services/mcp/mcp-rate-limiter';
-import { leanLspMcpClient } from '../../../server/src/services/mcp/lean-lsp-mcp-client';
+import { defaultLeanLspClient } from '../../services/mcp/lean-lsp-client';
 import {
   mcpServerRegistry,
   type McpServerTool,
 } from '../../services/mcp/mcp-server-registry';
-import '../../services/mcp/mcp-server'; // ensure 10 tools are registered
+import { MCP_SERVER_TOOL_CATALOG, type McpServerToolSummary } from '../../services/mcp/mcp-tool-catalog';
 
 export interface McpToolsDrawerProps {
   readonly isOpen: boolean;
@@ -51,8 +51,8 @@ export function McpToolsDrawer({
   const [selectedTool, setSelectedTool] = useState<string | null>(null);
 
   const clientSnapshot = useSyncExternalStore(
-    leanLspMcpClient.subscribe,
-    leanLspMcpClient.getSnapshot,
+    defaultLeanLspClient.subscribe,
+    defaultLeanLspClient.getSnapshot,
   );
   const serverSnapshot = useSyncExternalStore(
     mcpServerRegistry.subscribe,
@@ -75,7 +75,10 @@ export function McpToolsDrawer({
     return true;
   });
 
-  const filteredServerTools = serverSnapshot.tools.filter((t) => {
+  const availableServerTools: readonly (McpServerTool | McpServerToolSummary)[] =
+    serverSnapshot.tools.length > 0 ? serverSnapshot.tools : MCP_SERVER_TOOL_CATALOG;
+
+  const filteredServerTools = availableServerTools.filter((t) => {
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       return t.name.toLowerCase().includes(q) || t.description.toLowerCase().includes(q);
@@ -147,7 +150,7 @@ export function McpToolsDrawer({
           }`}
         >
           <Server className="w-3.5 h-3.5" />
-          <span>Server Hub Tools ({serverSnapshot.toolsCount})</span>
+          <span>Server Hub Tools ({serverSnapshot.toolsCount > 0 ? serverSnapshot.toolsCount : MCP_SERVER_TOOL_CATALOG.length})</span>
         </button>
       </div>
 
@@ -261,7 +264,7 @@ export function McpToolsDrawer({
             );
           })
         ) : (
-          filteredServerTools.map((tool: McpServerTool) => {
+          filteredServerTools.map((tool: McpServerTool | McpServerToolSummary) => {
             const isSelected = selectedTool === tool.name;
             return (
               <div

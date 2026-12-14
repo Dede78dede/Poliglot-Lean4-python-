@@ -6,6 +6,12 @@ interface SubtleDigestLike {
   digest(algorithm: string, data: Uint8Array): Promise<ArrayBuffer>;
 }
 
+interface NodeCryptoModule {
+  createHash(algorithm: string): {
+    update(data: Uint8Array): { digest(encoding: 'hex'): string };
+  };
+}
+
 export async function computeSha256(content: string | Uint8Array): Promise<string> {
   const data = typeof content === 'string' ? new TextEncoder().encode(content) : content;
 
@@ -18,10 +24,13 @@ export async function computeSha256(content: string | Uint8Array): Promise<strin
     return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
   }
 
-  try {
-    const nodeCrypto = await import('node:crypto');
+  const getBuiltinModule = (
+    globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } }
+  ).process?.getBuiltinModule;
+  const nodeCrypto = getBuiltinModule?.('node:crypto') as NodeCryptoModule | undefined;
+  if (nodeCrypto) {
     return nodeCrypto.createHash('sha256').update(data).digest('hex');
-  } catch {
-    throw new Error('CRYPTO_UNAVAILABLE: Cryptographic SHA-256 digest unavailable in current runtime.');
   }
+
+  throw new Error('CRYPTO_UNAVAILABLE: Cryptographic SHA-256 digest unavailable in current runtime.');
 }

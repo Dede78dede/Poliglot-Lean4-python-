@@ -18,7 +18,127 @@ import {
   type SettingsCategory,
   type AppearanceSettings,
 } from './settings-types';
-import { PolyglotSettingsSchema } from './settings-schema';
+
+const ROOT_KEYS = new Set(['editor', 'appearance', 'runtime', 'providers', 'flags', 'mcp', 'chat', 'privacy', 'advanced']);
+const EDITOR_KEYS = new Set(['fontSize', 'tabSize', 'wordWrap', 'minimap', 'lineNumbers', 'renderWhitespace', 'bracketPairColorization', 'stickyScroll', 'formatOnSave', 'autoSaveDelay']);
+const APPEARANCE_KEYS = new Set(['theme', 'accentColor', 'activityBarSize', 'sidePanelPosition', 'workspaceMode']);
+const RUNTIME_KEYS = new Set(['pyodideVersion', 'defaultLeanToolchain', 'containerHealthCheckIntervalMs', 'idleTimeoutMinutes', 'memoryLimitMb']);
+const PROVIDER_KEYS = new Set(['id', 'enabled', 'apiKey', 'defaultModel', 'priorityOrder']);
+const MCP_KEYS = new Set(['serverEnabled', 'httpTransportEnabled', 'bearerToken', 'toolSearchEnabled', 'gateway']);
+const CHAT_KEYS = new Set(['defaultProvider', 'systemPrompt', 'maxToolCalls', 'maxFileEdits', 'streamingEnabled', 'sessionRetentionDays', 'autoArchiveEnabled', 'autoArchiveIdleHours']);
+const PRIVACY_KEYS = new Set(['telemetryEnabled', 'localOnlyNoticeAcknowledged']);
+const ADVANCED_KEYS = new Set(['debugMode', 'logLevel', 'enableCorrelationHeaders']);
+
+function hasOnlyKeys(obj: Record<string, unknown>, allowed: Set<string>): boolean {
+  const keys = Object.keys(obj);
+  for (const k of keys) {
+    if (!allowed.has(k) || k === '__proto__' || k === 'constructor' || k === 'prototype') return false;
+  }
+  return true;
+}
+
+function isPlainObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function parsePolyglotSettingsStrict(raw: unknown): { success: true; data: PolyglotSettings } | { success: false; error: Error } {
+  if (!isPlainObj(raw) || !hasOnlyKeys(raw, ROOT_KEYS)) {
+    return { success: false, error: new Error('Invalid or unrecognized root settings key') };
+  }
+  const { editor, appearance, runtime, providers, flags, mcp, chat, privacy, advanced } = raw;
+  if (
+    !isPlainObj(editor) || !hasOnlyKeys(editor, EDITOR_KEYS) ||
+    typeof editor.fontSize !== 'number' || editor.fontSize < 8 || editor.fontSize > 36 ||
+    typeof editor.tabSize !== 'number' || editor.tabSize < 1 || editor.tabSize > 8 ||
+    (editor.wordWrap !== 'on' && editor.wordWrap !== 'off' && editor.wordWrap !== 'wordWrapColumn') ||
+    typeof editor.minimap !== 'boolean' ||
+    (editor.lineNumbers !== 'on' && editor.lineNumbers !== 'off' && editor.lineNumbers !== 'relative') ||
+    (editor.renderWhitespace !== 'none' && editor.renderWhitespace !== 'boundary' && editor.renderWhitespace !== 'selection' && editor.renderWhitespace !== 'all') ||
+    typeof editor.bracketPairColorization !== 'boolean' ||
+    typeof editor.stickyScroll !== 'boolean' ||
+    typeof editor.formatOnSave !== 'boolean' ||
+    typeof editor.autoSaveDelay !== 'number' || editor.autoSaveDelay < 0 || editor.autoSaveDelay > 60000
+  ) {
+    return { success: false, error: new Error('Invalid editor settings') };
+  }
+  if (
+    !isPlainObj(appearance) || !hasOnlyKeys(appearance, APPEARANCE_KEYS) ||
+    (appearance.theme !== 'dark' && appearance.theme !== 'light' && appearance.theme !== 'high-contrast' && appearance.theme !== 'system') ||
+    typeof appearance.accentColor !== 'string' ||
+    (appearance.activityBarSize !== 'default' && appearance.activityBarSize !== 'compact') ||
+    (appearance.sidePanelPosition !== 'left' && appearance.sidePanelPosition !== 'right') ||
+    (appearance.workspaceMode !== undefined && appearance.workspaceMode !== 'core' && appearance.workspaceMode !== 'lab')
+  ) {
+    return { success: false, error: new Error('Invalid appearance settings') };
+  }
+  if (
+    !isPlainObj(runtime) || !hasOnlyKeys(runtime, RUNTIME_KEYS) ||
+    typeof runtime.pyodideVersion !== 'string' ||
+    typeof runtime.defaultLeanToolchain !== 'string' ||
+    typeof runtime.containerHealthCheckIntervalMs !== 'number' || runtime.containerHealthCheckIntervalMs < 1000 ||
+    typeof runtime.idleTimeoutMinutes !== 'number' || runtime.idleTimeoutMinutes < 1 ||
+    typeof runtime.memoryLimitMb !== 'number' || runtime.memoryLimitMb < 128
+  ) {
+    return { success: false, error: new Error('Invalid runtime settings') };
+  }
+  if (!isPlainObj(providers)) return { success: false, error: new Error('Invalid providers settings') };
+  for (const [k, p] of Object.entries(providers)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype') return { success: false, error: new Error('Unsafe provider key') };
+    if (
+      !isPlainObj(p) || !hasOnlyKeys(p, PROVIDER_KEYS) ||
+      typeof p.id !== 'string' || typeof p.enabled !== 'boolean' ||
+      (p.apiKey !== undefined && typeof p.apiKey !== 'string') ||
+      typeof p.defaultModel !== 'string' || typeof p.priorityOrder !== 'number'
+    ) {
+      return { success: false, error: new Error(`Invalid provider config: ${k}`) };
+    }
+  }
+  if (!isPlainObj(flags)) return { success: false, error: new Error('Invalid flags settings') };
+  for (const [k, v] of Object.entries(flags)) {
+    if (k === '__proto__' || k === 'constructor' || k === 'prototype' || typeof v !== 'boolean') {
+      return { success: false, error: new Error(`Invalid flag entry: ${k}`) };
+    }
+  }
+  if (
+    !isPlainObj(mcp) || !hasOnlyKeys(mcp, MCP_KEYS) ||
+    typeof mcp.serverEnabled !== 'boolean' ||
+    typeof mcp.httpTransportEnabled !== 'boolean' ||
+    typeof mcp.bearerToken !== 'string' ||
+    typeof mcp.toolSearchEnabled !== 'boolean' ||
+    (mcp.gateway !== 'none' && mcp.gateway !== 'litellm' && mcp.gateway !== 'agentgateway')
+  ) {
+    return { success: false, error: new Error('Invalid mcp settings') };
+  }
+  if (
+    !isPlainObj(chat) || !hasOnlyKeys(chat, CHAT_KEYS) ||
+    typeof chat.defaultProvider !== 'string' ||
+    typeof chat.systemPrompt !== 'string' ||
+    typeof chat.maxToolCalls !== 'number' || chat.maxToolCalls < 1 || chat.maxToolCalls > 200 ||
+    typeof chat.maxFileEdits !== 'number' || chat.maxFileEdits < 1 || chat.maxFileEdits > 50 ||
+    typeof chat.streamingEnabled !== 'boolean' ||
+    typeof chat.sessionRetentionDays !== 'number' || chat.sessionRetentionDays < 1 ||
+    typeof chat.autoArchiveEnabled !== 'boolean' ||
+    typeof chat.autoArchiveIdleHours !== 'number' || chat.autoArchiveIdleHours < 1
+  ) {
+    return { success: false, error: new Error('Invalid chat settings') };
+  }
+  if (
+    !isPlainObj(privacy) || !hasOnlyKeys(privacy, PRIVACY_KEYS) ||
+    typeof privacy.telemetryEnabled !== 'boolean' ||
+    typeof privacy.localOnlyNoticeAcknowledged !== 'boolean'
+  ) {
+    return { success: false, error: new Error('Invalid privacy settings') };
+  }
+  if (
+    !isPlainObj(advanced) || !hasOnlyKeys(advanced, ADVANCED_KEYS) ||
+    typeof advanced.debugMode !== 'boolean' ||
+    (advanced.logLevel !== 'debug' && advanced.logLevel !== 'info' && advanced.logLevel !== 'warn' && advanced.logLevel !== 'error') ||
+    typeof advanced.enableCorrelationHeaders !== 'boolean'
+  ) {
+    return { success: false, error: new Error('Invalid advanced settings') };
+  }
+  return { success: true, data: raw as unknown as PolyglotSettings };
+}
 
 export { DEFAULT_SETTINGS };
 
@@ -87,7 +207,7 @@ export class SettingsStore extends ExternalStoreBase<SettingsStoreSnapshot> {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          const validated = PolyglotSettingsSchema.safeParse(parsed);
+          const validated = parsePolyglotSettingsStrict(parsed);
           if (validated.success) {
             loaded = validated.data;
           }
@@ -100,7 +220,7 @@ export class SettingsStore extends ExternalStoreBase<SettingsStoreSnapshot> {
   }
 
   public applyServerSettings(remoteSettings: PolyglotSettings): void {
-    const validated = PolyglotSettingsSchema.safeParse(remoteSettings);
+    const validated = parsePolyglotSettingsStrict(remoteSettings);
     if (!validated.success) return;
     this.settings = validated.data;
     syncFlagsToRegistry(this.settings.flags);
@@ -258,9 +378,12 @@ export class SettingsStore extends ExternalStoreBase<SettingsStoreSnapshot> {
   public importJson(jsonStr: string): { success: boolean; error?: string } {
     try {
       const parsed = JSON.parse(jsonStr);
-      const validated = PolyglotSettingsSchema.parse(parsed); // Strict check: unknown keys rejected
+      const validated = parsePolyglotSettingsStrict(parsed); // Strict check: unknown keys rejected
+      if (validated.success === false) {
+        throw validated.error;
+      }
       this.snapshotForUndo('Imported settings from JSON');
-      this.settings = validated;
+      this.settings = validated.data;
       syncFlagsToRegistry(this.settings.flags);
       applyThemeToDocument(this.settings.appearance.theme);
       this.persist();

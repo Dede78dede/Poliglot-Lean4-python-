@@ -12,13 +12,12 @@ import { BridgeError } from '../../shared/errors/bridge-error';
 export async function runSuite86(): Promise<void> {
   console.log('\n--- Test Suite 86: Selective Integrations (Feature-Flagged) ---');
 
-  // 86.1: AutoformalizationRouter registers strategies for pastalean, leanflow, and mathesis
+  // 86.1: AutoformalizationRouter registers strategies for pastalean and mathesis
   const router = new AutoformalizationRouter();
   const providers = router.listProviders();
   assert.ok(providers.some((p) => p.name === 'pastalean'));
-  assert.ok(providers.some((p) => p.name === 'leanflow'));
   assert.ok(providers.some((p) => p.name === 'mathesis'));
-  console.log('  ✓ 86.1 AutoformalizationRouter registers all 3 autoformalization strategies');
+  console.log('  ✓ 86.1 AutoformalizationRouter registers active autoformalization strategies');
 
   // 86.2: Router throws ROUTER_NO_PROVIDER_AVAILABLE when no provider is enabled for an input type
   let routerBlocked = false;

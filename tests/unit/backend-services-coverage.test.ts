@@ -13,12 +13,9 @@ import { WorkspaceLeaseService } from '../../server/src/services/collaboration/w
 import { latexIngestionService } from '../../server/src/services/latex/latex-ingestion';
 import { AutoLeanServer, LeanServerPool } from '../../server/src/services/lean/lean-interact-bridge';
 import { VeriphyClient } from '../../server/src/services/autocorrect/veriphy-client';
-import { lungoBridge } from '../../server/src/services/lungo/lungo-bridge';
 import { ProofCoordinator } from '../../server/src/services/proof/proof-coordinator';
 import { AxleAdvancedService } from '../../server/src/services/proof/axle-advanced';
 import { BlueprintSyncService } from '../../server/src/services/proof/blueprint-sync';
-import { leanFlowBridge } from '../../server/src/services/leanflow/leanflow-bridge';
-import { leanScreenBridge } from '../../server/src/services/leanscreen/leanscreen-bridge';
 import { LeanProbeClient, classifyLeanError } from '../../server/src/services/autocorrect/leanprobe-client';
 import { pastaLeanBridge } from '../../server/src/services/pastalean/pastalean-bridge';
 import { classifyPythonTypeDiagnostic, analyzePythonFeedback } from '../../server/src/services/autocorrect/python-feedback';
@@ -217,19 +214,7 @@ describe('Backend Services Coverage Suite', () => {
     });
   });
 
-  describe('LungoBridge & PastaLeanBridge & LeanFlow & LeanScreen', () => {
-    it('generates multi-target code, IR, and zip bundle via LungoBridge', async () => {
-      const bundle = await lungoBridge.exportMultiTargetBundle({
-        leanCode: 'theorem id_thm (x : Int) : x = x := rfl\ndef compute (x : Int) := x * 2',
-        packageName: 'demo_pkg',
-        moduleName: 'DemoMod',
-      });
-      expect(bundle.totalFiles).toBeGreaterThanOrEqual(8);
-      expect(bundle.bundleZip.byteLength).toBeGreaterThan(100);
-      expect(lungoBridge.verifyIntegrity(bundle.runtimeDigestSha256, bundle.runtimeDigestSha256).valid).toBe(true);
-      expect(lungoBridge.verifyIntegrity('abc', bundle.runtimeDigestSha256).valid).toBe(false);
-    });
-
+  describe('PastaLeanBridge', () => {
     it('translates Python to dual Lean 4 modules via PastaLeanBridge', async () => {
       const py = [
         'def add_vals(a: int, b, c: float, s: str, flag: bool, li: list[int], ls: List[str], d: Dict) -> int:',
@@ -252,65 +237,6 @@ describe('Backend Services Coverage Suite', () => {
 
       const boolRes = await pastaLeanBridge.translate({ pythonCode: 'def check() -> bool:\n  return True', target: 'term' });
       expect(boolRes.provableFunction).toContain('Bool');
-    });
-
-    it('runs LeanFlowBridge formalize, prove, resume, and status lifecycle', async () => {
-      const form1 = await leanFlowBridge.autoformalize({
-        sourcePath: 'paper.tex',
-        projectName: 'PrimeProj',
-        latexSource: '\\begin{theorem}[Primes]\\label{thm:p}\nInfinite primes.\n\\end{theorem}',
-      });
-      expect(form1.residualSorries).toBe(1);
-      const formFallback = await leanFlowBridge.formalize({
-        sourcePath: 'paper.tex',
-        projectName: 'DefaultProj',
-        latexSource: 'No environments here',
-      });
-      expect(formFallback.declarations.length).toBe(1);
-      const formMock = await leanFlowBridge.formalize({ sourcePath: 'mock.tex', projectName: 'MockProj' });
-      expect(formMock.declarations.length).toBe(1);
-
-      const proveRes = await leanFlowBridge.autoprove({ projectPath: form1.projectPath, researchWorkers: 2 });
-      expect(proveRes.proved).toBe(1);
-      const resumed = await leanFlowBridge.resume('r1');
-      expect(resumed.proved).toBe(1);
-      expect((await leanFlowBridge.getStatus('unknown-run')).status).toBe('idle');
-    });
-
-    it('runs LeanScreenBridge fast and deep faithfulness checks', async () => {
-      const vacuous = await leanScreenBridge.checkFast({
-        informal: 'Trivial claim',
-        lean: 'theorem vac (unused : Nat) : x = x := by sorry',
-      });
-      expect(vacuous.passed).toBe(false);
-      expect(vacuous.lintWarnings.length).toBeGreaterThan(0);
-
-      const natUnderflow = await leanScreenBridge.checkFast({
-        informal: 'Subtraction on Nat',
-        lean: 'theorem sub (n m : Nat) : ∃ k, n - m = k ∧ True := by trivial',
-      });
-      expect(natUnderflow.passed).toBe(true);
-      expect(natUnderflow.lintWarnings.length).toBeGreaterThanOrEqual(2);
-
-      const cleanDeep = await leanScreenBridge.checkDeep({
-        informal: 'Positivity',
-        lean: 'theorem pos (n : Nat) : n + 1 > 0 := by omega',
-      }, 2.0);
-      expect(cleanDeep.passed).toBe(true);
-      expect(cleanDeep.judgesConsensus).toBe(true);
-
-      const overBudget = await leanScreenBridge.checkDeep({
-        informal: 'Positivity',
-        lean: 'theorem pos (n : Nat) : n + 1 > 0 := by omega',
-      }, 0.05);
-      expect(overBudget.budgetExceeded).toBe(true);
-      expect(overBudget.exitCode).toBe(2);
-
-      const failDeep = await leanScreenBridge.checkDeep({
-        informal: 'Vacuous',
-        lean: 'theorem vac : True := trivial',
-      }, 2.0);
-      expect(failDeep.counterexampleFound).toBe(true);
     });
   });
 

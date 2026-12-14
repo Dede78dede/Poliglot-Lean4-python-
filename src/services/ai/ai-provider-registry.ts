@@ -50,9 +50,9 @@ export const AI_PROVIDERS: readonly AiProviderDescriptor[] = [
   },
   {
     id: 'gemini',
-    name: 'Google Gemini 2.5 Flash',
+    name: 'Google Gemini 4 Hydrogen',
     isLocal: false,
-    description: 'Google Multimodal reasoning with native MCP and function calling',
+    description: 'Google Gemini 4 fast multimodal reasoning via server proxy',
     capabilities: PROVIDER_CAPABILITIES_MAP['gemini']!,
   },
   {

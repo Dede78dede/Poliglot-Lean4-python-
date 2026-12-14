@@ -8,6 +8,8 @@ import { PyodideProvider } from '../../src/context/PyodideContext';
 import { ProjectProvider, useProjectContext } from '../../src/context/ProjectContext';
 import { StorageProvider, useStorageProvider } from '../../src/context/StorageContext';
 import { FemevDrawer } from '../../src/components/femev/FemevDrawer';
+import { FemevNumericTab } from '../../src/components/femev/FemevNumericTab';
+import { leanCertBridge, type LeanCertVerifyResult } from '../../server/src/services/leancert/leancert-bridge';
 import { FileExplorer } from '../../src/components/project/FileExplorer';
 import { MonacoTabs } from '../../src/components/project/MonacoTabs';
 import { BlueprintWorkspaceModal } from '../../src/components/collaboration/BlueprintWorkspaceModal';
@@ -199,45 +201,43 @@ describe('Frontend Wave 6 Panels, Modals, Drawers & Contexts Closure', () => {
     await waitFor(() => expect(screen.getByText(/6\/6 Kernels Agreed/i)).toBeTruthy());
     mkSpy.mockRestore();
 
-    // LeanFlow & LaTeX tab: Formalize -> AutoProve -> Deep Screen + Copy/Apply
-    fireEvent.click(screen.getByRole('button', { name: /LeanFlow & LaTeX/i }));
-    fireEvent.change(screen.getByTitle(/Lean project \/ paper identifier/i), { target: { value: 'euclid_paper' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Formalize$/i }));
-    await waitFor(() => expect(screen.getByText(/span Alignment Ledger/i)).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /AutoProve/i }));
-    await waitFor(() => expect(screen.getByRole('button', { name: /AutoProve/i })).toBeTruthy());
-    fireEvent.change(screen.getByTitle(/Deep Screen budget cap/i), { target: { value: '5' } });
-    fireEvent.click(screen.getByRole('button', { name: /Deep Screen/i }));
-    await waitFor(() => expect(screen.getByText(/Deep Consensus/i)).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /Apply to Editor/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^Copy$/i }));
+    // Active FemevDrawer tabs: Paperproof, Timeline, 6-Kernel + Close
+    fireEvent.click(screen.getByRole('button', { name: /^Paperproof$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Timeline$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^6-Kernel$/i }));
+    expect(screen.getByText(/Lean 4\.35\.0 Multi-Kernel Matrix/i)).toBeTruthy();
+    fireEvent.click(screen.getByTitle(/Close Drawer/i));
+    cleanup();
 
-    // PastaLean tab
-    fireEvent.click(screen.getByRole('button', { name: /^PastaLean$/i }));
-    fireEvent.change(container.querySelector('textarea')!, { target: { value: 'def inc(n: int) -> int:\n    return n + 1\n' } });
-    fireEvent.click(screen.getByRole('button', { name: /Translate AST/i }));
-    await waitFor(() => expect(screen.getByText(/Apply Generated\.lean to Editor/i)).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /Apply Generated\.lean to Editor/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Apply Proofs\.lean to Editor/i }));
-    for (const cpy of screen.getAllByRole('button', { name: /^Copy$/i })) {
-      fireEvent.click(cpy);
+    // Direct coverage of standalone FemevNumericTab
+    function FemevNumericHarness() {
+      const [numericClaim, setNumericClaim] = React.useState('sin(x) < 1 for all x in [0, 2]');
+      const [numericMethod, setNumericMethod] = React.useState<'interval' | 'taylor-model' | 'solver'>('interval');
+      const [numericResult, setNumericResult] = React.useState<LeanCertVerifyResult | null>(null);
+
+      return (
+        <FemevNumericTab
+          numericClaim={numericClaim}
+          onNumericClaimChange={setNumericClaim}
+          numericMethod={numericMethod}
+          onNumericMethodChange={setNumericMethod}
+          isVerifyingNumeric={false}
+          numericResult={numericResult}
+          onVerifyNumeric={async () => {
+            setNumericResult(
+              await leanCertBridge.verifyNumeric({ claim: numericClaim, method: numericMethod }),
+            );
+          }}
+        />
+      );
     }
 
-    // LeanCert tab: toggle radios + Verify Bounds
-    fireEvent.click(screen.getByRole('button', { name: /^LeanCert$/i }));
+    render(<FemevNumericHarness />);
     fireEvent.change(screen.getByPlaceholderText(/sin\(x\) < 1/i), { target: { value: 'x^2 >= 0' } });
     fireEvent.click(screen.getByDisplayValue('taylor-model'));
     fireEvent.click(screen.getByDisplayValue('solver'));
     fireEvent.click(screen.getByRole('button', { name: /Verify Bounds/i }));
     await waitFor(() => expect(screen.getByText(/Certificate Inspection/i)).toBeTruthy());
-
-    // Paperproof, Timeline, 6-Kernel tabs + Lungo modal
-    fireEvent.click(screen.getByRole('button', { name: /^Paperproof$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^Timeline$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^6-Kernel$/i }));
-    fireEvent.click(screen.getByTitle(/Export verified Lean theorems via Lungo/i));
-    fireEvent.click(screen.getByTitle(/Close Drawer/i));
-    expect(onApplyCodeToEditor).toHaveBeenCalled();
   });
 
   it('covers FileExplorer delete confirm/cancel/F2/archive error + MonacoTabs Ctrl+W / context close actions / drag-drop', async () => {

@@ -40,8 +40,6 @@ export async function runSuite82(): Promise<void> {
   }
   assert.ok(envExample.includes('ENABLE_FEMEV='));
   assert.ok(envExample.includes('ENABLE_PASTALEAN='));
-  assert.ok(envExample.includes('ENABLE_LUNGO='));
-  assert.ok(envExample.includes('ENABLE_LEANFLOW='));
   assert.ok(envExample.includes('ENABLE_LEANCERT='));
   assert.ok(envExample.includes('PIPELINE_STRICT_GOALS='));
   console.log(`  ✓ 82.3 .env.example verified synchronized with all ${Object.keys(FEATURE_FLAGS).length} flags`);

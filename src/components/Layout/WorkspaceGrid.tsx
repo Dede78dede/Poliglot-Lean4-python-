@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback, useSyncExternalStore } from 'react';
 import type { SupportedLanguage } from '../../types/language';
 import type { AuxiliaryTab, WorkspaceLayout } from '../../types/workspace';
-import { WorkspaceLayoutSchema } from '../../types/workspace';
 import { APP_CONSTANTS } from '../../registries/constants';
 import { Compass, Terminal, Layers, PanelLeftClose, PanelLeft } from 'lucide-react';
 import { activityBarStore } from '../../services/shell/activity-bar-store';
@@ -24,15 +23,50 @@ export interface WorkspaceGridProps {
   readonly isDiffActive?: boolean;
 }
 
+const DEFAULT_WORKSPACE_LAYOUT: WorkspaceLayout = {
+  editorWidthRatio: 0.55,
+  infoviewHeightRatio: 0.65,
+  activeAuxiliaryTab: 'infoview',
+  isInfoviewVisible: true,
+  isOutputVisible: true,
+};
+
+function sanitizeLayout(raw: unknown): WorkspaceLayout {
+  if (typeof raw !== 'object' || raw === null) return { ...DEFAULT_WORKSPACE_LAYOUT };
+  const rec = raw as Record<string, unknown>;
+  const editorWidthRatio =
+    typeof rec.editorWidthRatio === 'number' && rec.editorWidthRatio >= 0.25 && rec.editorWidthRatio <= 0.8
+      ? rec.editorWidthRatio
+      : DEFAULT_WORKSPACE_LAYOUT.editorWidthRatio;
+  const infoviewHeightRatio =
+    typeof rec.infoviewHeightRatio === 'number' && rec.infoviewHeightRatio >= 0.2 && rec.infoviewHeightRatio <= 0.8
+      ? rec.infoviewHeightRatio
+      : DEFAULT_WORKSPACE_LAYOUT.infoviewHeightRatio;
+  const activeAuxiliaryTab =
+    rec.activeAuxiliaryTab === 'infoview' ||
+    rec.activeAuxiliaryTab === 'output' ||
+    rec.activeAuxiliaryTab === 'pipeline' ||
+    rec.activeAuxiliaryTab === 'problems'
+      ? rec.activeAuxiliaryTab
+      : DEFAULT_WORKSPACE_LAYOUT.activeAuxiliaryTab;
+  const isInfoviewVisible =
+    typeof rec.isInfoviewVisible === 'boolean'
+      ? rec.isInfoviewVisible
+      : DEFAULT_WORKSPACE_LAYOUT.isInfoviewVisible;
+  const isOutputVisible =
+    typeof rec.isOutputVisible === 'boolean'
+      ? rec.isOutputVisible
+      : DEFAULT_WORKSPACE_LAYOUT.isOutputVisible;
+  return { editorWidthRatio, infoviewHeightRatio, activeAuxiliaryTab, isInfoviewVisible, isOutputVisible };
+}
+
 function loadInitialLayout(): WorkspaceLayout {
   try {
     const raw = localStorage.getItem(APP_CONSTANTS.LOCAL_STORAGE_LAYOUT_KEY);
-    if (!raw) return WorkspaceLayoutSchema.parse({});
-    const parsed = JSON.parse(raw);
-    const valid = WorkspaceLayoutSchema.safeParse(parsed);
-    return valid.success ? valid.data : WorkspaceLayoutSchema.parse({});
+    if (!raw) return { ...DEFAULT_WORKSPACE_LAYOUT };
+    return sanitizeLayout(JSON.parse(raw));
   } catch {
-    return WorkspaceLayoutSchema.parse({});
+    return { ...DEFAULT_WORKSPACE_LAYOUT };
   }
 }
 

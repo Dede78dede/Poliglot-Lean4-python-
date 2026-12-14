@@ -30,7 +30,6 @@ import { DefaultProposalLoop } from '../../src/services/proof/proposal-loop/prop
 import { proofReuseService } from '../../src/services/proof/reuse/proof-reuse-service';
 import { UnifiedSearchService } from '../../src/services/search/unified-search-service';
 import { semanticSearchRegistry } from '../../src/services/search/semantic-search-provider';
-import { cramfBridge } from '../../server/src/services/cramf/cramf-bridge';
 import { SettingsStore, applyThemeToDocument, syncFlagsToRegistry } from '../../src/services/settings/settings-store';
 import { ScheduledWorkflowsService } from '../../src/services/automation/scheduled-workflows';
 import { GitHubProvider } from '../../src/services/storage/github-provider';
@@ -112,7 +111,6 @@ describe('Wave 9A — Services & Workers branch closure', () => {
     featureFlagRegistry.set('ENABLE_YJS_COLLABORATION', false);
     featureFlagRegistry.set('ENABLE_LEAN_BEAM', false);
     featureFlagRegistry.set('ENABLE_OTEL_NODE', false);
-    featureFlagRegistry.set('ENABLE_CRAMF', false);
   });
 
   it('covers json-schema-exporter Zod v3 _def fallbacks, contextUpdaters empty arms, and citation-cff branches', () => {
@@ -552,12 +550,9 @@ describe('Wave 9A — Services & Workers branch closure', () => {
 
     // UnifiedSearchService
     const us = new UnifiedSearchService();
-    featureFlagRegistry.set('ENABLE_CRAMF', true);
-    vi.spyOn(cramfBridge, 'augmentLeanFlow').mockRejectedValueOnce(new Error('cramf fail'));
     us.setLeanExploreTokens(0);
     const partRes = await us.search({
       query: 'Nat add comm',
-      useCramf: true,
       providers: ['lean-finder', 'leanexplore', 'missing-prov' as 'lean-finder'],
     });
     expect(partRes.partial).toBe(true);

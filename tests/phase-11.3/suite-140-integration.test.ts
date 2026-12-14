@@ -16,11 +16,11 @@ import { executionStore } from '../../src/services/execution/execution-store';
 export async function runSuite140(): Promise<void> {
   console.log('\n[Suite 140] Cross-Cutting Integration & Certification Tests:');
 
-  // 140.1: Cumulative registries
+  // 140.1: Cumulative registries (post Sprint 6 flag pruning: 50 flags)
   const flagCount = Object.keys(FEATURE_FLAGS).length;
   assert.ok(
-    flagCount >= 53,
-    `Feature flag registry must have at least 53 flags (got ${flagCount})`
+    flagCount >= 50,
+    `Feature flag registry must have at least 50 flags (got ${flagCount})`
   );
   assert.ok('ENABLE_REACT_COMPILER' in FEATURE_FLAGS);
   assert.ok('ENABLE_VIRTUALIZED_LISTS' in FEATURE_FLAGS);

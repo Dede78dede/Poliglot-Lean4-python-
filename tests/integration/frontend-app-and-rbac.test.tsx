@@ -78,6 +78,12 @@ vi.mock('@monaco-editor/react', () => {
         />
       );
     },
+    DiffEditor: ({ original, modified }: { original?: string; modified?: string }) => (
+      <div data-testid="mock-diff-editor">
+        <span>{original ?? ''}</span>
+        <span>{modified ?? ''}</span>
+      </div>
+    ),
   };
 });
 
@@ -538,6 +544,7 @@ describe('Frontend App, Auth, RBAC, NavigationDrawer & SettingsModal Integration
       expect(screen.getByText(/Result: 42/i)).toBeTruthy();
     });
 
+    fireEvent.click(screen.getByRole('button', { name: /^Laboratorio avanzato$/i }));
     fireEvent.click(screen.getByRole('button', { name: /Toggle Workbench Dock/i }));
     await waitFor(() => {
       expect(screen.getByRole('complementary', { name: /Workbench Left Dock/i })).toBeTruthy();

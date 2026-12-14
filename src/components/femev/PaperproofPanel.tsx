@@ -18,7 +18,6 @@ import {
 } from 'lucide-react';
 import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import { paperproofClient, type PaperproofTree } from '../../services/femev/paperproof-http-client';
-import { ERROR_REGISTRY, createProblemDetails } from '../../../shared/errors/error-registry';
 
 export interface PaperproofPanelProps {
   readonly leanCode?: string;
@@ -37,15 +36,17 @@ export function PaperproofPanel({
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [showTechnicalDetails, setShowTechnicalDetails] = useState<boolean>(false);
 
-  const problemDetails = createProblemDetails(
-    ERROR_REGISTRY.PAPERPROOF_UNAVAILABLE,
-    'corr-paperproof-ui-gate',
-    {
-      featureFlag: 'ENABLE_PAPERPROOF',
-      requiredVersion: 'paperproof-mcp v1.2',
-      solution: 'Toggle ENABLE_PAPERPROOF in Settings -> Feature Flags to activate proof tree visualization.',
-    }
-  );
+  const problemDetails = {
+    type: 'https://polyglot.dev/errors/paperproof-unavailable',
+    title: 'Paperproof Service Unavailable',
+    status: 503,
+    detail: 'Paperproof interactive proof tree service is not reachable.',
+    code: 'PAPERPROOF_UNAVAILABLE',
+    correlationId: 'corr-paperproof-ui-gate',
+    featureFlag: 'ENABLE_PAPERPROOF',
+    requiredVersion: 'paperproof-mcp v1.2',
+    solution: 'Toggle ENABLE_PAPERPROOF in Settings -> Feature Flags to activate proof tree visualization.',
+  };
 
   const handleGenerateTree = async () => {
     setIsLoading(true);

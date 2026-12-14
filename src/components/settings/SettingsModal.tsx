@@ -415,6 +415,28 @@ export function SettingsModal(): React.JSX.Element | null {
                       <option value="compact">Compact (40px)</option>
                     </select>
                   </div>
+
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="font-semibold text-slate-200">Workspace Focus Mode</div>
+                      <div className="text-slate-500 text-[11px]">
+                        Core focuses on Dual Editor, Chat, Notebook, and Settings; Advanced Lab reveals FEMEV, Ledger, DAG, and Swarm tools.
+                      </div>
+                    </div>
+                    <select
+                      aria-label="Workspace Focus Mode"
+                      value={settings.appearance.workspaceMode ?? 'core'}
+                      onChange={(e) =>
+                        applySettingPatch('appearance', {
+                          workspaceMode: e.target.value as 'core' | 'lab',
+                        })
+                      }
+                      className="px-3 py-1 bg-neutral-900 border border-neutral-700 rounded text-slate-200"
+                    >
+                      <option value="core">Core (Focused)</option>
+                      <option value="lab">Laboratorio avanzato</option>
+                    </select>
+                  </div>
                 </div>
               )}
 
@@ -442,31 +464,38 @@ export function SettingsModal(): React.JSX.Element | null {
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-400">{prov.description}</p>
-                        {!prov.isLocal && prov.id !== 'no-ai' && (
-                          <div className="relative">
-                            <input
-                              type={revealedKeys[prov.id] ? 'text' : 'password'}
-                              placeholder="Enter API Key / Token"
-                              defaultValue={settings.providers[prov.id]?.apiKey || ''}
-                              onBlur={(e) =>
-                                settingsStore.updateProviderCredential(prov.id, e.target.value)
-                              }
-                              className="w-full pr-8 pl-2.5 py-1 bg-neutral-950 border border-neutral-700 rounded text-xs text-slate-200 font-mono"
-                            />
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setRevealedKeys((k) => ({ ...k, [prov.id]: !k[prov.id] }))
-                              }
-                              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
-                            >
-                              {revealedKeys[prov.id] ? (
-                                <EyeOff className="w-3.5 h-3.5" />
-                              ) : (
-                                <Eye className="w-3.5 h-3.5" />
-                              )}
-                            </button>
+                        {prov.id === 'gemini' ? (
+                          <div className="px-2.5 py-1.5 bg-neutral-950/70 border border-neutral-800 rounded text-[11px] font-mono text-slate-400">
+                            Managed server-side via environment configuration
                           </div>
+                        ) : (
+                          !prov.isLocal &&
+                          prov.id !== 'no-ai' && (
+                            <div className="relative">
+                              <input
+                                type={revealedKeys[prov.id] ? 'text' : 'password'}
+                                placeholder="Enter API Key / Token"
+                                defaultValue={settings.providers[prov.id]?.apiKey || ''}
+                                onBlur={(e) =>
+                                  settingsStore.updateProviderCredential(prov.id, e.target.value)
+                                }
+                                className="w-full pr-8 pl-2.5 py-1 bg-neutral-950 border border-neutral-700 rounded text-xs text-slate-200 font-mono"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setRevealedKeys((k) => ({ ...k, [prov.id]: !k[prov.id] }))
+                                }
+                                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                              >
+                                {revealedKeys[prov.id] ? (
+                                  <EyeOff className="w-3.5 h-3.5" />
+                                ) : (
+                                  <Eye className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            </div>
+                          )
                         )}
                       </div>
                     ))}

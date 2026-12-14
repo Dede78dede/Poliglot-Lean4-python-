@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
-import * as fflate from 'fflate';
+import { unzipSync } from 'fflate';
 import type { Project, ProjectFile } from '../types/projects';
 import { vfs, type TreeNode } from '../services/vfs';
 import { validateZipEntries, type ZipValidationEntry } from '../../shared/archive/zip-validator';
@@ -200,7 +200,7 @@ export function ProjectProvider({ children }: { readonly children: React.ReactNo
         const rawBytes = new Uint8Array(arrayBuffer);
 
         // 1. Inspect ZIP entries with fflate without unpacking
-        const unzipped = fflate.unzipSync(rawBytes);
+        const unzipped = unzipSync(rawBytes);
         const entries: ZipValidationEntry[] = Object.entries(unzipped).map(([path, data]) => ({
           path,
           uncompressedSize: data.length,

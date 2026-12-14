@@ -7,14 +7,12 @@
 
 import {
   CommandPaletteFixture,
-  MenuBarFixture,
   type FixturePage,
 } from '../fixtures';
 
 export interface NavigationTestContext {
   page: FixturePage;
   commandPalette: CommandPaletteFixture;
-  menuBar: MenuBarFixture;
 }
 
 export const NAVIGATION_TESTS = [
@@ -68,36 +66,10 @@ export const NAVIGATION_TESTS = [
     },
   },
   {
-    name: '5. Menu Bar renders all top-level menus with correct WAI-ARIA role',
-    run: async ({ menuBar, page }: NavigationTestContext) => {
-      const menubar = await menuBar.getMenuBar();
-      await menubar.waitFor();
-      const text = await menubar.textContent();
-      const requiredMenus = ['File', 'Edit', 'View', 'Runtime', 'Proof', 'Help'];
-      for (const m of requiredMenus) {
-        if (!text?.includes(m)) {
-          throw new Error(`Menu Bar missing expected menu: ${m}`);
-        }
-      }
-    },
-  },
-  {
-    name: '6. Menu Bar keyboard navigation (arrows, Home/End, Escape)',
-    run: async ({ menuBar }: NavigationTestContext) => {
-      await menuBar.openMenu('File');
-      await menuBar.pressKey('ArrowDown');
-      await menuBar.pressKey('ArrowRight');
-      await menuBar.pressKey('Escape');
-    },
-  },
-  {
-    name: '7. Menu Bar item disabled reactively by when-clause',
-    run: async ({ menuBar, page }: NavigationTestContext) => {
-      await menuBar.openMenu('File');
-      // When hasUnsavedChanges is false, Save is disabled
-      const saveItem = page.getByRole('menuitem', { name: /save/i });
-      // Clean close
-      await menuBar.closeMenu();
+    name: '5. Guided Core vs Lab Banner or Command Palette accessible via keyboard',
+    run: async ({ commandPalette }: NavigationTestContext) => {
+      await commandPalette.open();
+      await commandPalette.close();
     },
   },
   {

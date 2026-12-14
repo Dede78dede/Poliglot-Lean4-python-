@@ -97,10 +97,10 @@ export async function runSuite133(): Promise<void> {
     assert.equal(proofSteps.success, true);
     console.log('  ✓ 133.3 Collaborative Formalization: Mathesis candidate -> CRDT buffer -> Paperproof steps');
 
-    // 133.4: Complete Feature Flag matrix smoke test (>= 51 baseline, currently 62 flags)
+    // 133.4: Complete Feature Flag matrix smoke test (>= 50 baseline after Sprint 6 flag pruning)
     const flagKeys = Object.keys(FEATURE_FLAGS);
-    assert.ok(flagKeys.length >= 51, `Expected at least 51 flags, found ${flagKeys.length}`);
-    assert.equal(flagKeys.length, 62, `Expected 62 canonical flags, found ${flagKeys.length}`);
+    assert.ok(flagKeys.length >= 50, `Expected at least 50 flags, found ${flagKeys.length}`);
+    assert.equal(flagKeys.length, 50, `Expected 50 canonical flags, found ${flagKeys.length}`);
     assert.ok('ENABLE_WORKSPACE_ARCHIVE' in FEATURE_FLAGS);
     assert.ok('ENABLE_PAPERPROOF_PLAYBACK' in FEATURE_FLAGS);
     assert.ok('ENABLE_OTEL_BROWSER' in FEATURE_FLAGS);

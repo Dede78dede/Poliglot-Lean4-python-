@@ -14,7 +14,6 @@ import { SettingsModal } from '../../src/components/settings/SettingsModal';
 import { AuthModal } from '../../src/components/auth/AuthModal';
 import { ProjectDiscoveryModal } from '../../src/components/discovery/ProjectDiscoveryModal';
 import { LeanAtlasViewer } from '../../src/components/blueprint/LeanAtlasViewer';
-import { MenuBar } from '../../src/components/navigation/MenuBar';
 import { OutlinePanel } from '../../src/components/shell/OutlinePanel';
 import { WorkspaceGrid } from '../../src/components/Layout/WorkspaceGrid';
 import { CollaborationPanel } from '../../src/components/collaboration/CollaborationPanel';
@@ -481,7 +480,6 @@ describe('Frontend Wave 5 UI Closure (Explorer, Tabs, Drawer, Settings, Auth, Di
 
     const { rerender } = render(
       <AppShell>
-        <MenuBar onOpenCommandPalette={vi.fn()} />
         <OutlinePanel code={'theorem th1 : True := trivial\nlemma l1 : True := trivial\ndef d1 := 1\nstructure S where\n  x : Nat\n'} language="lean4" onSelectSymbol={onSymbol} />
         <LeanAtlasViewer nodes={atlasNodes} edges={atlasEdges} isEnabled={true} onSelectNode={vi.fn()} />
         <ProjectDiscoveryModal isOpen={true} onClose={vi.fn()} onImportProject={vi.fn()} />
@@ -522,10 +520,6 @@ describe('Frontend Wave 5 UI Closure (Explorer, Tabs, Drawer, Settings, Auth, Di
     fireEvent.click(screen.getByTitle('Reset Zoom'));
     fireEvent.click(screen.getByText('VerifiedNode'));
     fireEvent.click(screen.getByText('Fwd · Strict · Proven'));
-
-    // MenuBar open dropdown + command palette trigger
-    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^File$/i }));
 
     // ARIA Menu trigger click
     fireEvent.click(screen.getByRole('button', { name: /Open ARIA Menu/i }));

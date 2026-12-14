@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, ShieldCheck, Play, ArrowRight, Download } from 'lucide-react';
+import { Sparkles, ShieldCheck, Play, ArrowRight } from 'lucide-react';
 import { femevEngine } from '../../services/femev/femev-engine';
 import { EPISTEMIC_PALETTE, type EpistemicStatus } from '../../types/epistemic-status';
 
@@ -11,7 +11,6 @@ export interface FemevWorkflowTabProps {
   readonly onFormulateConjecture: () => void;
   readonly onRunHeuristic: () => Promise<void>;
   readonly onVerifyFormalProof: () => Promise<void>;
-  readonly onOpenLungoModal: () => void;
 }
 
 export function FemevWorkflowTab({
@@ -20,7 +19,6 @@ export function FemevWorkflowTab({
   onFormulateConjecture,
   onRunHeuristic,
   onVerifyFormalProof,
-  onOpenLungoModal,
 }: FemevWorkflowTabProps): React.JSX.Element {
   const isFormallyCertified = Boolean(
     state.phase4Certificate?.kernelCheckPassed && state.phase4?.verified,
@@ -207,14 +205,9 @@ export function FemevWorkflowTab({
               <span className="text-slate-400 text-[10px]">
                 CVE-2026-72844: <span className="text-emerald-400 font-bold">NOT AFFECTED</span>
               </span>
-              <button
-                type="button"
-                onClick={onOpenLungoModal}
-                className="px-2.5 py-1 bg-cyan-600 hover:bg-cyan-500 text-black text-xs font-mono font-medium flex items-center gap-1 transition-colors"
-              >
-                <Download className="w-3 h-3" />
-                <span>Export via Lungo</span>
-              </button>
+              <span className="text-emerald-300 text-[10px] font-bold">
+                VERIFIED ARTIFACT READY
+              </span>
             </div>
           </div>
         ) : (

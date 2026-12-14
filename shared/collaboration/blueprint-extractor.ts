@@ -148,9 +148,10 @@ export function extractPythonWitnesses(filePath: string, content: string): Bluep
 
   for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
     const line = lines[lineIdx] ?? '';
+    if (/^\s+/.test(line)) continue;
     const trimmed = line.trimStart();
 
-    const match = trimmed.match(/^def\s+(test_[A-Za-z0-9_]+|verify_[A-Za-z0-9_]+|witness_[A-Za-z0-9_]+)\s*\(([^)]*)\):/);
+    const match = trimmed.match(/^def\s+([A-Za-z0-9_]+)\s*\(([^)]*)\)(?:\s*->\s*[^:]+)?:/);
     if (match && match[1]) {
       const funcName = match[1];
       const startLine = lineIdx + 1;
@@ -159,7 +160,12 @@ export function extractPythonWitnesses(filePath: string, content: string): Bluep
 
       for (let lookahead = lineIdx + 1; lookahead < lines.length; lookahead++) {
         const nextLine = lines[lookahead] ?? '';
-        if (lookahead > lineIdx + 1 && /^(def\s+|class\s+)/.test(nextLine.trimStart())) {
+        const nextTrimmed = nextLine.trimStart();
+        if (
+          lookahead > lineIdx + 1 &&
+          nextTrimmed.length > 0 &&
+          !/^\s+/.test(nextLine)
+        ) {
           break;
         }
         funcLines.push(nextLine);
@@ -167,16 +173,26 @@ export function extractPythonWitnesses(filePath: string, content: string): Bluep
       }
 
       const funcCode = funcLines.join('\n');
-      const contentHash = computeContentHash(funcCode);
+      const isPrefixedWitness = /^(test_|verify_|witness_|check_)/.test(funcName);
+      const hasInlineAssert = /\bassert\b/.test(funcCode);
+      const escapedName = funcName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const hasFileAssert = new RegExp(`\\bassert\\b[^\\n]*\\b${escapedName}\\b`).test(content);
 
+      if (!isPrefixedWitness && !hasInlineAssert && !hasFileAssert) {
+        continue;
+      }
+
+      const contentHash = computeContentHash(funcCode);
       const witnessTargetMatch = funcCode.match(/(?:witness\s+for|targets?|validates?):\s*([A-Za-z0-9_.]+)/i);
       const targetStatement = witnessTargetMatch?.[1]
         ? `Validates invariant for ${witnessTargetMatch[1]}`
+        : hasFileAssert || hasInlineAssert
+        ? `Assert-verified Python invariant (${funcName})`
         : 'Empirical Python test harness';
 
       nodes.push({
         id: funcName,
-        name: funcName.replace(/^(test_|verify_|witness_)/, ''),
+        name: funcName.startsWith('check_') ? funcName : funcName.replace(/^(test_|verify_|witness_)/, ''),
         kind: 'python_witness',
         language: 'python',
         filePath,

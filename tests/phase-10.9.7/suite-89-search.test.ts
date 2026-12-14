@@ -12,8 +12,6 @@ import {
   type SemanticSearchProvider,
   type LeanDeclarationResult,
 } from '../../src/services/search/semantic-search-provider';
-import { cramfBridge } from '../../server/src/services/cramf/cramf-bridge';
-import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { BridgeError } from '../../shared/errors/bridge-error';
 
 export async function runSuite89(): Promise<void> {
@@ -204,21 +202,12 @@ export async function runSuite89(): Promise<void> {
   assert.ok(threwExpected, 'Complete outage throws BridgeError(UNIFIED_SEARCH_PARTIAL_FAILURE)');
   console.log('  ✓ 89.4 Complete outage throws RFC 9457 UNIFIED_SEARCH_PARTIAL_FAILURE');
 
-  // 89.5: CRAMF enrichment rewrites query before dispatch
-  cramfBridge.setEnabled(true);
+  // 89.5: Search result caching returns referentially consistent cached hit
   unifiedSearchService.clearCache();
-  const cramfRes = await unifiedSearchService.search({
-    query: 'Prime numbers',
-    useCramf: true,
-  });
-
-  assert.ok(cramfRes.augmentedQuery, 'CRAMF augmented query is returned');
-  assert.ok(
-    cramfRes.augmentedQuery.includes('Nat.Prime'),
-    'CRAMF enriched the query with Mathlib definition'
-  );
-  cramfBridge.setEnabled(false);
-  console.log('  ✓ 89.5 CRAMF query enrichment rewrites search query when feature flag is active');
+  const firstRun = await unifiedSearchService.search({ query: 'Nat.add_comm' });
+  const secondRun = await unifiedSearchService.search({ query: 'Nat.add_comm' });
+  assert.equal(firstRun, secondRun, 'Cached search must return identical cached snapshot');
+  console.log('  ✓ 89.5 UnifiedSearchService caches identical queries within TTL cleanly');
 
   // 89.6: LeanExplore rate limit (30 req / 60s) enforced via token bucket
   unifiedSearchService.resetRateLimits();

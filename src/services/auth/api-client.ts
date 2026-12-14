@@ -54,7 +54,7 @@ export async function authorizedFetch(
     urlStr.includes(API_ENDPOINTS.auth.bootstrap) ||
     urlStr.includes(API_ENDPOINTS.auth.status);
 
-  if (response.status === 401 && !isPublicAuthRoute && inMemoryBearerToken) {
+  if (response.status === 401 && !isPublicAuthRoute) {
     inMemoryBearerToken = null;
     for (const listener of unauthorizedListeners) {
       try {

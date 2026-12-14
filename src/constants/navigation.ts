@@ -68,6 +68,7 @@ export interface NavigationSection {
   readonly route: string;
   readonly description: string;
   readonly shortcut?: string;
+  readonly tier: 'core' | 'lab';
 }
 
 export const NAVIGATION_SECTIONS: ReadonlyArray<NavigationSection> = [
@@ -77,6 +78,7 @@ export const NAVIGATION_SECTIONS: ReadonlyArray<NavigationSection> = [
     route: ROUTES.HOME,
     description: 'Lean 4 kernel verifier and Python 3.14 symbolic editor with live infoview',
     shortcut: 'Alt+1',
+    tier: 'core',
   },
   {
     id: VIEWS.NOTEBOOK,
@@ -84,6 +86,7 @@ export const NAVIGATION_SECTIONS: ReadonlyArray<NavigationSection> = [
     route: ROUTES.NOTEBOOK,
     description: 'Reactive compute cells, shared session memory, and theorem evaluator',
     shortcut: 'Alt+2',
+    tier: 'core',
   },
   {
     id: VIEWS.FEMEV,
@@ -91,6 +94,7 @@ export const NAVIGATION_SECTIONS: ReadonlyArray<NavigationSection> = [
     route: ROUTES.FEMEV,
     description: 'AX-PROVER proposal loop and translation fidelity gate',
     shortcut: 'Alt+3',
+    tier: 'lab',
   },
   {
     id: VIEWS.LEDGER,
@@ -98,6 +102,7 @@ export const NAVIGATION_SECTIONS: ReadonlyArray<NavigationSection> = [
     route: ROUTES.LEDGER,
     description: 'Virtualized ledger of 150+ formal claims with microsecond verification telemetry',
     shortcut: 'Alt+4',
+    tier: 'lab',
   },
   {
     id: VIEWS.SHOWCASE,
@@ -105,6 +110,7 @@ export const NAVIGATION_SECTIONS: ReadonlyArray<NavigationSection> = [
     route: ROUTES.SHOWCASE,
     description: 'Accessible tokens, color contrast ratios, and design components',
     shortcut: 'Alt+5',
+    tier: 'lab',
   },
   {
     id: VIEWS.SETTINGS,
@@ -112,5 +118,6 @@ export const NAVIGATION_SECTIONS: ReadonlyArray<NavigationSection> = [
     route: ROUTES.SETTINGS,
     description: 'Compiler optimizations, WCAG 2.2 AA preferences, and adaptive recommendations',
     shortcut: 'Alt+6',
+    tier: 'core',
   },
 ];

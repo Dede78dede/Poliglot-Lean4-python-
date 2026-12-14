@@ -1,10 +1,8 @@
 import { Router, type Request, type Response } from 'express';
 import * as fflate from 'fflate';
 import { z } from 'zod';
-import {
-  CURATED_PACKAGES,
-  discoveryEngine,
-} from '../../../src/services/discovery/DiscoveryEngine';
+import { discoveryEngine } from '../../../src/services/discovery/DiscoveryEngine';
+import { CURATED_PACKAGES } from '../data/curated-packages';
 import { evaluateLeanCompatibility } from '../../../src/services/discovery/LeanDependencyResolver';
 import {
   evaluatePythonCompatibility,
@@ -277,6 +275,15 @@ export function createDiscoveryRouter(): Router {
   const router = Router();
   const serverCache = new Map<string, { result: DiscoverySearchResult; expiresAt: number }>();
   const CACHE_TTL_MS = 10 * 60 * 1000;
+
+  // GET /api/v1/discovery/curated
+  router.get('/curated', (_req: Request, res: Response): void => {
+    res.json({
+      packages: CURATED_PACKAGES,
+      total: CURATED_PACKAGES.length,
+      source: 'curated-cache',
+    });
+  });
 
   // GET /api/v1/discovery/search
   router.get(
@@ -592,7 +599,9 @@ export function createDiscoveryRouter(): Router {
     validateRequest({ params: PackageIdParamSchema }),
     (req: Request, res: Response) => {
       const { params } = getValidated<PackageIdParam, Record<string, unknown>, unknown>(res);
-      const pkg = discoveryEngine.getPackageById(params.id);
+      const pkg =
+        CURATED_PACKAGES.find((p) => p.id === params.id) ??
+        discoveryEngine.getPackageById(params.id);
       if (!pkg) {
         sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', {
           detail: `Package ${params.id} not found`,

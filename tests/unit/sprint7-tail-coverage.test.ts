@@ -406,33 +406,16 @@ describe('Sprint 7 Tail Branch Coverage (Contracts, SHA-256, Error Handler, Brid
     });
   });
 
-  describe('bridgeAdapters ResultEnvelope registry (all 18 adapters)', () => {
+  describe('bridgeAdapters ResultEnvelope registry (all 12 active adapters)', () => {
     it('executes envelope-wrapped adapter calls with correlationId propagation', async () => {
-      expect(MIGRATED_BRIDGES).toHaveLength(18);
+      expect(MIGRATED_BRIDGES).toHaveLength(12);
 
       const results = await Promise.all([
-        bridgeAdapters.pastaLean.translate({ sourceCode: 'def f(x): return x', targetDirection: 'python_to_lean' }),
+        bridgeAdapters.pastaLean.translate({ pythonCode: 'def f(x): return x', target: 'command' }),
         bridgeAdapters.pastaLean.attemptProof('theorem t : True := trivial', 't'),
-        bridgeAdapters.pastaLean.generateTwoFileBundle({ sourceCode: 'def f(x): return x', targetDirection: 'python_to_lean' }),
-        bridgeAdapters.lungo.generateBridgeIr('theorem t : 1 = 1 := rfl'),
-        bridgeAdapters.lungo.generateCode({
-          leanIr: { declarations: [{ name: 'id', params: [{ name: 'x', type: 'Nat' }], returnType: 'Nat', body: 'x', verified: true }] },
-          targetLanguage: 'typescript',
-          moduleName: 'mod',
-        }),
-        bridgeAdapters.lungo.exportMultiTargetBundle({
-          leanIr: { declarations: [{ name: 'id', params: [{ name: 'x', type: 'Nat' }], returnType: 'Nat', body: 'x', verified: true }] },
-          targetLanguage: 'rust',
-          moduleName: 'mod',
-        }),
-        bridgeAdapters.leanFlow.formalize({ specification: 'add zero', declarationName: 'add_zero' }),
-        bridgeAdapters.leanFlow.prove({ theoremCode: 'theorem t : True := by sorry', theoremName: 't' }),
-        bridgeAdapters.leanFlow.getStatus('nonexistent-run'),
-        bridgeAdapters.leanCert.verifyNumeric({ expression: 'x^2', domain: '[0, 1]', assertionType: 'bounds' }),
-        bridgeAdapters.numpySpec.checkMatrixOperation({ op: 'matmul', shapeA: [2, 3], shapeB: [3, 4] }),
-        bridgeAdapters.nerodia.compileModule({ moduleName: 'm', sourceCode: 'def f(x: int) -> int: return x' }),
-        bridgeAdapters.provepy.verifyFunction({ functionName: 'f', pythonCode: 'def f(x: int) -> int:\n  return x' }),
-        bridgeAdapters.faithfulnessGate.checkFast({ naturalLanguage: 'x equals x', leanCode: 'theorem t (x : Nat) : x = x := rfl' }),
+        bridgeAdapters.pastaLean.generateTwoFileBundle({ pythonCode: 'def f(x): return x', target: 'command' }),
+        bridgeAdapters.leanCert.verifyNumeric({ claim: 'sin(x) < 1 for all x in [0, 2]', method: 'interval' }),
+        bridgeAdapters.provepy.verifyFunction({ functionName: 'f', pythonSource: 'def f(x: int) -> int:\n  return x' }),
         bridgeAdapters.span.extractEnvironments('\\begin{theorem}1=1\\end{theorem}'),
         bridgeAdapters.span.generateSpanLedger('paper', []),
         bridgeAdapters.span.translateLatexToSympy('x^2 + 1'),
@@ -441,17 +424,16 @@ describe('Sprint 7 Tail Branch Coverage (Contracts, SHA-256, Error Handler, Brid
         bridgeAdapters.leanBlueprint.renderGraph({ nodes: [], edges: [] }),
         bridgeAdapters.leanArchitect.extractBlueprintFromLean('theorem a : True := trivial', 'main.lean'),
         bridgeAdapters.leanArchitect.syncWithBlueprintDag({ nodes: [], edges: [] }, []),
-        bridgeAdapters.cramf.augmentLeanFlow('group homomorphism'),
         bridgeAdapters.proofReuse.search({ goal: 'theorem a : 1 = 1', leanToolchain: 'v4.8.0' }),
         bridgeAdapters.proposalLoop.run('thm1', '1 = 1', { config: { maxIterations: 1 } }),
-        bridgeAdapters.translationFidelity.check({ sourceCode: 'def f(x): return x', targetCode: 'def f (x : Nat) := x', direction: 'py_to_lean' }),
+        bridgeAdapters.translationFidelity.check({ source: 'def f(x): return x', target: 'def f (x : Nat) := x', direction: 'py2lean' }),
         bridgeAdapters.lp2.pyToLean('def f(x: int) -> int:\n  return x'),
         bridgeAdapters.lp2.leanToPy('def f (x : Nat) : Nat := x'),
-        bridgeAdapters.mathesis.formalize({ problemText: 'prove 1 + 1 = 2' }),
-        bridgeAdapters.treeThink.treeSearch({ goal: 'True', theoremName: 't', maxExpansions: 2 }),
+        bridgeAdapters.mathesis.formalize({ naturalLanguagePrompt: 'prove 1 + 1 = 2' }),
+        bridgeAdapters.treeThink.treeSearch({ goal: 'True', declarationName: 't', maxDepth: 2 }),
       ]);
 
-      expect(results.length).toBe(30);
+      expect(results.length).toBe(20);
       for (const env of results) {
         expect(typeof env.ok).toBe('boolean');
         expect(typeof env.correlationId).toBe('string');
@@ -1469,7 +1451,148 @@ describe('Sprint 7 Tail Branch Coverage (Contracts, SHA-256, Error Handler, Brid
       expect(sLogger.getRecentLogs()).toHaveLength(100);
     });
   });
+
+  describe('AutoformalizationRouter & SettingsStore strict branch coverage', () => {
+    it('covers Python parameter type branches and multi-provider fallback routing', async () => {
+      const { AutoformalizationRouter } = await import('../../src/services/formalization/autoformalization-router');
+      featureFlagRegistry.set('ENABLE_PASTALEAN', true);
+      const router = new AutoformalizationRouter();
+
+      const resTyped = await router.routeFormalization({
+        inputType: 'python',
+        sourceCode: 'def calc(a: int, b: bool, c: float, d: str, : int):\n    return 1',
+      });
+      expect(resTyped.providerUsed).toBe('pastalean');
+      expect(resTyped.generatedLeanCode).toContain('(a : Int)');
+      expect(resTyped.generatedLeanCode).toContain('(b : Bool)');
+      expect(resTyped.generatedLeanCode).toContain('(c : Float)');
+
+      const resNoDef = await router.routeFormalization({
+        inputType: 'python',
+        sourceCode: 'x = 1 + 2',
+      });
+      expect(resNoDef.declarations).toContain('generated_lean_program');
+
+      // Fallback when primary throws & secondary succeeds
+      const fallbackRouter = new AutoformalizationRouter();
+      fallbackRouter.registerProvider({
+        name: 'pastalean',
+        isAvailable: () => true,
+        canHandle: (t) => t === 'latex',
+        formalize: async () => {
+          throw new Error('Primary latex crash');
+        },
+      });
+      fallbackRouter.registerProvider({
+        name: 'mathesis',
+        isAvailable: () => true,
+        canHandle: (t) => t === 'latex',
+        formalize: async () => ({
+          providerUsed: 'fallback',
+          generatedLeanCode: 'theorem f : True := trivial',
+          declarations: ['f'],
+          executionDurationMs: 1,
+        }),
+      });
+      const fbRes = await fallbackRouter.routeFormalization({ inputType: 'latex', sourceCode: '1=1' });
+      expect(fbRes.providerUsed).toBe('fallback');
+
+      // Rethrow when only 1 eligible provider fails
+      const singleFailRouter = new AutoformalizationRouter();
+      singleFailRouter.registerProvider({
+        name: 'pastalean',
+        isAvailable: () => true,
+        canHandle: (t) => t === 'latex',
+        formalize: async () => {
+          throw new Error('Solo failure');
+        },
+      });
+      await expect(singleFailRouter.routeFormalization({ inputType: 'latex', sourceCode: '1=1' })).rejects.toThrow(
+        'Solo failure',
+      );
+    });
+
+    it('covers SettingsStore strict schema parser errors, undo, reset sections, applyServerSettings & theme system resolution', async () => {
+      const { SettingsStore, DEFAULT_SETTINGS } = await import('../../src/services/settings/settings-store');
+      const store = new SettingsStore();
+      const base = () => JSON.parse(JSON.stringify(DEFAULT_SETTINGS)) as Record<string, Record<string, unknown>>;
+
+      // Invalid sections exercising parsePolyglotSettingsStrict branches
+      const badRoot = store.importJson(JSON.stringify({ ...base(), extra: 1 }));
+      expect(badRoot.success).toBe(false);
+
+      const badAppearance = base();
+      badAppearance.appearance.theme = 'invalid-theme';
+      expect(store.importJson(JSON.stringify(badAppearance)).success).toBe(false);
+
+      const badRuntime = base();
+      badRuntime.runtime.memoryLimitMb = 32;
+      expect(store.importJson(JSON.stringify(badRuntime)).success).toBe(false);
+
+      const badProvidersObj = base();
+      badProvidersObj.providers = 'bad' as unknown as Record<string, unknown>;
+      expect(store.importJson(JSON.stringify(badProvidersObj)).success).toBe(false);
+
+      const badProviderEntry = base();
+      badProviderEntry.providers = { p1: { id: 123 } };
+      expect(store.importJson(JSON.stringify(badProviderEntry)).success).toBe(false);
+
+      const badFlagsObj = base();
+      badFlagsObj.flags = 'bad' as unknown as Record<string, unknown>;
+      expect(store.importJson(JSON.stringify(badFlagsObj)).success).toBe(false);
+
+      const badFlagVal = base();
+      badFlagVal.flags = { f1: 'yes' };
+      expect(store.importJson(JSON.stringify(badFlagVal)).success).toBe(false);
+
+      const badMcp = base();
+      badMcp.mcp.gateway = 'unknown-gw';
+      expect(store.importJson(JSON.stringify(badMcp)).success).toBe(false);
+
+      const badChat = base();
+      badChat.chat.maxToolCalls = 9999;
+      expect(store.importJson(JSON.stringify(badChat)).success).toBe(false);
+
+      const badPrivacy = base();
+      badPrivacy.privacy.telemetryEnabled = 'true';
+      expect(store.importJson(JSON.stringify(badPrivacy)).success).toBe(false);
+
+      const badAdvanced = base();
+      badAdvanced.advanced.logLevel = 'trace';
+      expect(store.importJson(JSON.stringify(badAdvanced)).success).toBe(false);
+
+      // Non-Error throw branch in importJson & undo/reset flows
+      expect(store.importJson('not json')).toEqual(expect.objectContaining({ success: false }));
+      expect(store.undoLastChange()).toBe(false);
+
+      store.updateSettings('editor', { fontSize: 18 });
+      expect(store.undoLastChange()).toBe(true);
+
+      store.resetSectionToDefaults('appearance');
+      store.resetSectionToDefaults('runtime');
+      store.resetSectionToDefaults('mcp');
+      store.resetSectionToDefaults('chat');
+      store.resetSectionToDefaults('privacy');
+      store.resetSectionToDefaults('advanced');
+
+      const remoteValid = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+      remoteValid.appearance.theme = 'system';
+      remoteValid.appearance.sidePanelPosition = 'right';
+      remoteValid.appearance.workspaceMode = 'lab';
+      remoteValid.editor.wordWrap = 'wordWrapColumn';
+      remoteValid.editor.lineNumbers = 'relative';
+      remoteValid.editor.renderWhitespace = 'all';
+      remoteValid.mcp.gateway = 'litellm';
+      remoteValid.advanced.logLevel = 'warn';
+      store.applyServerSettings(remoteValid);
+      expect(store.getSnapshot().settings.appearance.workspaceMode).toBe('lab');
+
+      store.applyServerSettings({ invalid: true } as never);
+      store.resetAllToDefaults();
+    });
+  });
 });
+
 
 
 

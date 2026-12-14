@@ -1,0 +1,19 @@
+{
+  "releaseCandidate": "2.3.0-ga",
+  "timestamp": "2026-12-14T12:00:18Z",
+  "g0": {
+    "gitSha": "UNAVAILABLE_NO_GIT",
+    "nodeVersion": "v22.23.5",
+    "lockfileSha256": "6843e357b05b00e8011bbcf43f1879e09f7e7eec6db4a1488a7ee4661c4868c7",
+    "status": "passed"
+  },
+  "g1g2": {
+    "dockerAvailable": false,
+    "composeValidated": false,
+    "kimina": "skipped_no_docker",
+    "leanRunner": "skipped_no_docker"
+  },
+  "w4": {
+    "status": "in_process_verified"
+  }
+}

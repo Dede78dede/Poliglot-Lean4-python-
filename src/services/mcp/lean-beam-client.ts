@@ -11,11 +11,10 @@
  * - Epistemic barrier: speculative probes never certify proofs (verified: false / ProofOutcome preflight)
  */
 
-import { z } from 'zod';
 import { BridgeError } from '../../../shared/errors/bridge-error';
 import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import { validateProofSearchQuery } from '../proof/proof-search-validator';
-import { ProofOutcomeSchema, type ProofOutcome } from '../../contracts';
+import type { ProofOutcome } from '../../contracts';
 import type {
   McpToolCallRequest,
   McpToolCallResult,
@@ -105,34 +104,100 @@ export interface LeanBeamClient extends McpClientInterface {
   listMcpTools(): Promise<readonly McpTool[]>;
 }
 
-const ProbePayloadSchema = z.object({
-  valid: z.boolean(),
-  goalsBefore: z.array(z.string()).default([]),
-  goalsAfter: z.array(z.string()).default([]),
-  errors: z.array(z.string()).default([]),
-  handle: z.string().optional(),
-  durationMs: z.number().nonnegative().optional(),
-  speculativelyTested: z.boolean().optional(),
-});
+interface ParsedProbePayload {
+  valid: boolean;
+  goalsBefore: string[];
+  goalsAfter: string[];
+  errors: string[];
+  handle?: string;
+  durationMs?: number;
+  speculativelyTested?: boolean;
+}
 
-const TodoItemSchema = z.object({
-  path: z.string(),
-  line: z.number(),
-  type: z.string().default('sorry'),
-  goal: z.string().default(''),
-});
+const isStringArray = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
-const JsonRpcEnvelopeSchema = z.object({
-  jsonrpc: z.literal('2.0').optional(),
-  id: z.union([z.string(), z.number()]).optional(),
-  error: z
-    .object({
-      code: z.number(),
-      message: z.string(),
-    })
-    .optional(),
-  result: z.unknown().optional(),
-});
+const ProbePayloadSchema = {
+  safeParse(raw: unknown): { success: true; data: ParsedProbePayload } | { success: false; error: { message: string } } {
+    if (typeof raw !== 'object' || raw === null) return { success: false, error: { message: 'Expected object' } };
+    const r = raw as Record<string, unknown>;
+    if (typeof r.valid !== 'boolean') return { success: false, error: { message: 'valid: expected boolean' } };
+    const goalsBefore = r.goalsBefore === undefined ? [] : isStringArray(r.goalsBefore) ? r.goalsBefore : null;
+    const goalsAfter = r.goalsAfter === undefined ? [] : isStringArray(r.goalsAfter) ? r.goalsAfter : null;
+    const errors = r.errors === undefined ? [] : isStringArray(r.errors) ? r.errors : null;
+    if (!goalsBefore || !goalsAfter || !errors) {
+      return { success: false, error: { message: 'goals/errors must be string[]' } };
+    }
+    if (r.handle !== undefined && typeof r.handle !== 'string') return { success: false, error: { message: 'handle invalid' } };
+    if (r.durationMs !== undefined && (typeof r.durationMs !== 'number' || r.durationMs < 0)) {
+      return { success: false, error: { message: 'durationMs invalid' } };
+    }
+    if (r.speculativelyTested !== undefined && typeof r.speculativelyTested !== 'boolean') {
+      return { success: false, error: { message: 'speculativelyTested invalid' } };
+    }
+    return {
+      success: true,
+      data: {
+        valid: r.valid,
+        goalsBefore,
+        goalsAfter,
+        errors,
+        ...(r.handle !== undefined ? { handle: r.handle } : {}),
+        ...(r.durationMs !== undefined ? { durationMs: r.durationMs } : {}),
+        ...(r.speculativelyTested !== undefined ? { speculativelyTested: r.speculativelyTested } : {}),
+      },
+    };
+  },
+};
+
+function parseTodoItems(raw: unknown):
+  | { success: true; data: Array<{ path: string; line: number; type: string; goal: string }> }
+  | { success: false; error: { message: string } } {
+  if (!Array.isArray(raw)) return { success: false, error: { message: 'Expected array' } };
+  const items: Array<{ path: string; line: number; type: string; goal: string }> = [];
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) return { success: false, error: { message: 'Expected object item' } };
+    const r = item as Record<string, unknown>;
+    if (typeof r.path !== 'string' || typeof r.line !== 'number') {
+      return { success: false, error: { message: 'Invalid todo item' } };
+    }
+    items.push({
+      path: r.path,
+      line: r.line,
+      type: typeof r.type === 'string' ? r.type : 'sorry',
+      goal: typeof r.goal === 'string' ? r.goal : '',
+    });
+  }
+  return { success: true, data: items };
+}
+
+function parseJsonRpcEnvelope(raw: unknown):
+  | { success: true; data: { jsonrpc?: '2.0'; id?: string | number; error?: { code: number; message: string }; result?: unknown } }
+  | { success: false; error: { message: string } } {
+  if (typeof raw !== 'object' || raw === null) return { success: false, error: { message: 'Expected JSON-RPC object' } };
+  const r = raw as Record<string, unknown>;
+  if (r.jsonrpc !== undefined && r.jsonrpc !== '2.0') return { success: false, error: { message: 'Invalid jsonrpc version' } };
+  if (r.id !== undefined && typeof r.id !== 'string' && typeof r.id !== 'number') {
+    return { success: false, error: { message: 'Invalid jsonrpc id' } };
+  }
+  let parsedError: { code: number; message: string } | undefined;
+  if (r.error !== undefined) {
+    if (typeof r.error !== 'object' || r.error === null) return { success: false, error: { message: 'Invalid jsonrpc error' } };
+    const er = r.error as Record<string, unknown>;
+    if (typeof er.code !== 'number' || typeof er.message !== 'string') {
+      return { success: false, error: { message: 'Invalid jsonrpc error payload' } };
+    }
+    parsedError = { code: er.code, message: er.message };
+  }
+  return {
+    success: true,
+    data: {
+      ...(r.jsonrpc === '2.0' ? { jsonrpc: '2.0' as const } : {}),
+      ...(r.id !== undefined ? { id: r.id as string | number } : {}),
+      ...(parsedError ? { error: parsedError } : {}),
+      result: r.result,
+    },
+  };
+}
 
 // Validated Lean toolchains officially supported by lean-beam
 export const VALIDATED_LEAN_BEAM_TOOLCHAINS = Object.freeze([
@@ -238,46 +303,22 @@ const CURATED_LEAN_BEAM_TOOLS: readonly McpTool[] = Object.freeze([
   },
 ]);
 
-const CTX_TOOLS: readonly string[] = Object.freeze([
-  'ctx_compose',
-  'ctx_explore',
-  'ctx_knowledge',
-  'ctx_callgraph',
-  'ctx_graph',
-  'ctx_delta',
-  'ctx_execute',
-  'ctx_expand',
-  'ctx_overview',
-  'ctx_url_read',
-  'ctx_patch',
-]);
+const CTX_TOOLS = 'compose|explore|knowledge|callgraph|graph|delta|execute|expand|overview|url_read|patch'.split('|');
 
 function buildProjectedTools(): readonly McpTool[] {
-  const tools: McpTool[] = [];
-  for (const name of CTX_TOOLS) {
-    tools.push({
-      name,
-      description: `lean-beam context orchestration tool: ${name}`,
-      permission: 'safe',
-      readOnlyHint: true,
-      destructiveHint: false,
-    });
+  const mk = (name: string, description: string): McpTool => ({
+    name,
+    description,
+    permission: 'safe',
+    readOnlyHint: true,
+    destructiveHint: false,
+  });
+  const tools = CTX_TOOLS.map((t) => mk(`ctx_${t}`, `lean-beam ctx_${t}`));
+  const cats = ['file_ops', 'semantic_nav', 'code_actions', 'save_sync', 'version_stats', 'feedback_report'];
+  for (let i = tools.length; i < 74; i++) {
+    const c = cats[i % cats.length]!;
+    tools.push(mk(`lean_projected_${c}_${i + 1}`, `${c} #${i + 1}`));
   }
-
-  const categories = ['file_ops', 'semantic_nav', 'code_actions', 'save_sync', 'version_stats', 'feedback_report'];
-  let count = CTX_TOOLS.length;
-  while (count < 74) {
-    const cat = categories[count % categories.length];
-    tools.push({
-      name: `lean_projected_${cat}_${count + 1}`,
-      description: `lean-beam projected capability: ${cat} #${count + 1}`,
-      permission: 'safe',
-      readOnlyHint: true,
-      destructiveHint: false,
-    });
-    count++;
-  }
-
   return Object.freeze(tools);
 }
 
@@ -288,7 +329,7 @@ export const ALL_LEAN_BEAM_TOOLS: readonly McpTool[] = Object.freeze([
 ]);
 
 export function toLeanBeamProofOutcome(result: LeanBeamProbeResult): ProofOutcome {
-  const outcome: ProofOutcome = {
+  return {
     kind: 'preflight',
     certificationTier: 'SYNTAX_ONLY_UNVERIFIED',
     verified: false,
@@ -298,7 +339,6 @@ export function toLeanBeamProofOutcome(result: LeanBeamProbeResult): ProofOutcom
       ? 'Speculative tactic probe succeeded via lean-beam MCP (requires kernel consensus to certify)'
       : result.errors[0] || 'Speculative tactic probe failed via lean-beam MCP',
   };
-  return ProofOutcomeSchema.parse(outcome);
 }
 
 function extractMcpToolPayload(result: unknown): unknown {
@@ -464,8 +504,8 @@ export class DefaultLeanBeamClient implements LeanBeamClient {
       }
 
       const rawJson: unknown = await response.json();
-      const envelope = JsonRpcEnvelopeSchema.safeParse(rawJson);
-      if (!envelope.success) {
+      const envelope = parseJsonRpcEnvelope(rawJson);
+      if (envelope.success === false) {
         throw new BridgeError('LEAN_BEAM_UNAVAILABLE', requestId, {
           message: `Malformed JSON-RPC response from lean-beam MCP server: ${envelope.error.message}`,
         });
@@ -529,7 +569,7 @@ export class DefaultLeanBeamClient implements LeanBeamClient {
     );
 
     const parsed = ProbePayloadSchema.safeParse(payload);
-    if (!parsed.success) {
+    if (parsed.success === false) {
       throw new BridgeError('LEAN_BEAM_UNAVAILABLE', `beam-schema-${Date.now()}`, {
         message: `Invalid lean_run_at response contract: ${parsed.error.message}`,
       });
@@ -578,7 +618,7 @@ export class DefaultLeanBeamClient implements LeanBeamClient {
     );
 
     const parsed = ProbePayloadSchema.safeParse(payload);
-    if (!parsed.success) {
+    if (parsed.success === false) {
       throw new BridgeError('LEAN_BEAM_UNAVAILABLE', `beam-schema-${Date.now()}`, {
         message: `Invalid lean_run_at_handle response contract: ${parsed.error.message}`,
       });
@@ -631,7 +671,7 @@ export class DefaultLeanBeamClient implements LeanBeamClient {
     );
 
     const parsed = ProbePayloadSchema.safeParse(payload);
-    if (!parsed.success) {
+    if (parsed.success === false) {
       throw new BridgeError('LEAN_BEAM_UNAVAILABLE', `beam-schema-${Date.now()}`, {
         message: `Invalid lean_run_with response contract: ${parsed.error.message}`,
       });
@@ -676,7 +716,7 @@ export class DefaultLeanBeamClient implements LeanBeamClient {
     );
 
     const parsed = ProbePayloadSchema.safeParse(payload);
-    if (!parsed.success) {
+    if (parsed.success === false) {
       throw new BridgeError('LEAN_BEAM_UNAVAILABLE', `beam-schema-${Date.now()}`, {
         message: `Invalid lean_run_with_linear response contract: ${parsed.error.message}`,
       });
@@ -721,8 +761,8 @@ export class DefaultLeanBeamClient implements LeanBeamClient {
       }
     );
 
-    const parsed = z.array(TodoItemSchema).safeParse(payload);
-    if (!parsed.success) {
+    const parsed = parseTodoItems(payload);
+    if (parsed.success === false) {
       throw new BridgeError('LEAN_BEAM_UNAVAILABLE', `beam-schema-${Date.now()}`, {
         message: `Invalid lean_todo response contract: ${parsed.error.message}`,
       });

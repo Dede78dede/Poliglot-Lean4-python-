@@ -32,3 +32,5 @@ projects_store/*
 data/tokens.json
 data/users.json
 data/settings.json
+data/.settings.key
+data/chat-sessions.json

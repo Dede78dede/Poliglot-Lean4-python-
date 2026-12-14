@@ -1,4 +1,4 @@
-import * as fflate from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { Project, ProjectFile } from '../../types/projects';
 import type {
   ColdStorageMetadata,
@@ -67,7 +67,7 @@ export class Tier5ColdStorage {
 
     // Serialize project files into fflate structure
     for (const file of project.files) {
-      const encoded = fflate.strToU8(file.content);
+      const encoded = strToU8(file.content);
       archiveFiles[file.path] = encoded;
       rawSizeBytes += encoded.byteLength;
     }
@@ -84,12 +84,12 @@ export class Tier5ColdStorage {
       contentSha256,
       fileCount: project.files.length,
     });
-    const manifestBytes = fflate.strToU8(manifestJson);
+    const manifestBytes = strToU8(manifestJson);
     archiveFiles['manifest.json'] = manifestBytes;
     rawSizeBytes += manifestBytes.byteLength;
 
     // Fast compact compression via fflate (level 6 gzip)
-    const compressedPayload = fflate.zipSync(archiveFiles, { level: 6 });
+    const compressedPayload = zipSync(archiveFiles, { level: 6 });
     const compressedSizeBytes = compressedPayload.byteLength;
 
     // Check if duplicate hash exists in cold storage
@@ -149,7 +149,7 @@ export class Tier5ColdStorage {
     }
 
     // Decompress with fflate
-    const unzipped = fflate.unzipSync(compressedPayload);
+    const unzipped = unzipSync(compressedPayload);
     const files: ProjectFile[] = [];
 
     let projectName = metadata.projectName;
@@ -157,7 +157,7 @@ export class Tier5ColdStorage {
     let isPinned = metadata.isPinned;
 
     for (const [filePath, fileBytes] of Object.entries(unzipped)) {
-      const content = fflate.strFromU8(fileBytes);
+      const content = strFromU8(fileBytes);
       if (filePath === 'manifest.json') {
         try {
           const manifest = JSON.parse(content) as {

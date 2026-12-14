@@ -625,8 +625,6 @@ exit 3
         'lean-runner',
         'femev-runner',
         'leancert-runner',
-        'heron-runner',
-        'leanflow-runner',
         'pantograph',
         'pastalean-runner',
       ];

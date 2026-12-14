@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import type { ZodTypeAny } from 'zod';
 
 export interface Disposable {
   dispose(): void;
@@ -20,7 +20,7 @@ export interface McpServerTool {
   readonly name: string;
   readonly description: string;
   readonly inputSchema: Record<string, unknown>;
-  readonly argsSchema?: z.ZodTypeAny;
+  readonly argsSchema?: ZodTypeAny;
   readonly permission: McpToolPermission;
   readonly handler: (args: unknown) => Promise<McpToolResult>;
 }

@@ -1,11 +1,35 @@
 import type { ExecutionErrorCode } from '../types/execution';
-import { ERROR_REGISTRY, type ErrorCode } from '../../shared/errors/error-registry';
+import type { ErrorCode } from '../../shared/errors/error-registry';
 
 export interface ExecutionErrorHint {
   readonly errorCode: ErrorCode;
   readonly title: string;
   readonly recovery: string;
 }
+
+const EXECUTION_ERROR_RFC_META: Readonly<
+  Record<
+    'SERVICE_UNAVAILABLE' | 'UNPROCESSABLE_ENTITY' | 'REQUEST_TIMEOUT' | 'INVALID_JSON_INPUT',
+    { readonly httpStatus: number; readonly problemType: string }
+  >
+> = Object.freeze({
+  SERVICE_UNAVAILABLE: {
+    httpStatus: 503,
+    problemType: 'https://polyglot.dev/errors/service-unavailable',
+  },
+  UNPROCESSABLE_ENTITY: {
+    httpStatus: 422,
+    problemType: 'https://polyglot.dev/errors/unprocessable-entity',
+  },
+  REQUEST_TIMEOUT: {
+    httpStatus: 408,
+    problemType: 'https://polyglot.dev/errors/request-timeout',
+  },
+  INVALID_JSON_INPUT: {
+    httpStatus: 400,
+    problemType: 'https://polyglot.dev/errors/invalid-json-input',
+  },
+});
 
 /**
  * UI execution error hints linked programmatically to canonical RFC 9457 ERROR_REGISTRY keys.
@@ -57,7 +81,7 @@ export const EXECUTION_ERROR_HINTS = Object.freeze({
 
 export function getExecutionErrorHint(code: ExecutionErrorCode) {
   const hint = EXECUTION_ERROR_HINTS[code];
-  const rfcDef = ERROR_REGISTRY[hint.errorCode];
+  const rfcDef = EXECUTION_ERROR_RFC_META[hint.errorCode];
   return {
     ...hint,
     rfcStatus: rfcDef.httpStatus,

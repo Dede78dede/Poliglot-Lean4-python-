@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Search, X, Compass, Sparkles, ArrowRight, Tag } from 'lucide-react';
-import { FULL_GALLERY_EXAMPLES, type CodeExample } from '../../examples/example-registry';
+import { FULL_GALLERY_EXAMPLES, type CodeExample } from '../../examples/example-catalog';
 import type { SupportedLanguage } from '../../types/language';
 
 export interface GalleryModalProps {

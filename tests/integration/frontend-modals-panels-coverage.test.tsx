@@ -9,7 +9,6 @@ import { StorageProvider, useStorageProvider } from '../../src/context/StorageCo
 import { AutoCorrectionPanel } from '../../src/components/autocorrect/AutoCorrectionPanel';
 import { ProofAutomationPanel } from '../../src/components/proof/ProofAutomationPanel';
 import { FemevDrawer } from '../../src/components/femev/FemevDrawer';
-import { LungoExportModal } from '../../src/components/femev/LungoExportModal';
 import { ProposalLoopPanel } from '../../src/components/femev/ProposalLoopPanel';
 import { TranslationPanel } from '../../src/components/femev/TranslationPanel';
 import { MathesisPanel } from '../../src/components/femev/MathesisPanel';
@@ -603,7 +602,7 @@ describe('Frontend Modals & Panels Wave 3C Coverage', () => {
     await waitFor(() => expect(screen.getAllByText(/Kernel-Verified/i).length).toBeGreaterThan(0));
     cleanup();
 
-    // 3. FemevDrawer + LungoExportModal + Paperproof + Timeline + ProposalLoop + Translation + Mathesis
+    // 3. FemevDrawer + Paperproof + Timeline + ProposalLoop + Translation + Mathesis
     featureFlagRegistry.set('ENABLE_PAPERPROOF', true);
     featureFlagRegistry.set('ENABLE_MATHESIS', true);
     process.env.MATHESIS_ENDPOINT = 'http://localhost:8088/v1/mathesis';
@@ -626,40 +625,6 @@ describe('Frontend Modals & Panels Wave 3C Coverage', () => {
     fireEvent.click(screen.getByRole('button', { name: /Validate via Veriphy CAS/i }));
     await waitFor(() => expect(screen.getByRole('button', { name: /Verify 6-Kernel Consensus/i })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /Verify 6-Kernel Consensus/i }));
-
-    // LungoExportModal open -> compile -> export
-    fireEvent.click(screen.getByRole('button', { name: /^Lungo$/i }));
-    await waitFor(() => expect(screen.getByRole('button', { name: /Compile Bridge IR/i })).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /Compile Bridge IR/i }));
-    await waitFor(() => expect(screen.getByText(/PROOF-CARRYING CLAIMS:/i)).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /^rust$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Export ZIP Bundle/i }));
-    // Exercise active code Copy button then close Lungo modal via its top-right X button
-    const lungoCopyBtn = screen.queryByRole('button', { name: /^Copy$/i });
-    if (lungoCopyBtn) fireEvent.click(lungoCopyBtn);
-    const lungoHeading = screen.getByText(/Lungo Multi-Target Bridge & Codegen/i);
-    const lungoHeaderClose = lungoHeading.closest('.justify-between')!.querySelector('button')!;
-    fireEvent.click(lungoHeaderClose);
-
-    // LeanFlow & LaTeX tab
-    fireEvent.click(screen.getByRole('button', { name: /LeanFlow & LaTeX/i }));
-    fireEvent.click(screen.getAllByRole('button', { name: /^Formalize$/i })[0]!);
-    await waitFor(() => expect(screen.getByText(/span Alignment Ledger/i)).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /AutoProve/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Deep Screen/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Apply to Editor/i }));
-
-    // PastaLean tab
-    fireEvent.click(screen.getByRole('button', { name: /^PastaLean$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Translate AST/i }));
-    await waitFor(() => expect(screen.getByRole('button', { name: /Apply Generated\.lean to Editor/i })).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /Apply Generated\.lean to Editor/i }));
-
-    // LeanCert tab
-    fireEvent.click(screen.getByRole('button', { name: /^LeanCert$/i }));
-    fireEvent.click(screen.getByLabelText(/taylor-model/i));
-    fireEvent.click(screen.getByRole('button', { name: /Verify Bounds/i }));
-    await waitFor(() => expect(screen.getByText(/Certificate Inspection:/i)).toBeTruthy());
 
     // Paperproof tab
     fireEvent.click(screen.getByRole('button', { name: /^Paperproof$/i }));

@@ -1,6 +1,6 @@
 import type { ExecutionRequest, ExecutionResult } from '../types/execution';
 import { ExecutionError } from '../types/execution';
-import { LeanExecuteResponseSchema } from '../types/contracts';
+import type { LeanExecuteResponse } from '../types/contracts';
 import { browserOtelTracer } from './telemetry/otel-browser';
 import { authorizedFetch } from './auth/api-client';
 
@@ -54,17 +54,31 @@ export async function executeLean(request: ExecutionRequest): Promise<ExecutionR
       );
     }
 
-    const json = await response.json();
-    const parsed = LeanExecuteResponseSchema.safeParse(json);
-
-    if (!parsed.success) {
+    const json: unknown = await response.json();
+    const rec = typeof json === 'object' && json !== null ? (json as Record<string, unknown>) : null;
+    if (
+      !rec ||
+      typeof rec.stdout !== 'string' ||
+      typeof rec.stderr !== 'string' ||
+      typeof rec.exitCode !== 'number' ||
+      !Number.isInteger(rec.exitCode) ||
+      typeof rec.durationMs !== 'number' ||
+      rec.durationMs < 0
+    ) {
       throw new ExecutionError(
         'LEAN_EXECUTION_FAILED',
-        `Backend response failed schema contract validation: ${parsed.error.message}`,
+        'Backend response failed schema contract validation: invalid LeanExecuteResponse payload',
       );
     }
 
-    const data = parsed.data;
+    const data: LeanExecuteResponse = {
+      stdout: rec.stdout,
+      stderr: rec.stderr,
+      exitCode: rec.exitCode,
+      durationMs: rec.durationMs,
+      simulated: typeof rec.simulated === 'boolean' ? rec.simulated : false,
+      verified: typeof rec.verified === 'boolean' ? rec.verified : false,
+    };
     const isSimulated = Boolean(data.simulated || isSimulatedHeader);
 
     return {

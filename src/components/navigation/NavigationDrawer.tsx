@@ -71,6 +71,8 @@ interface NavigationDrawerProps {
   readonly onOpenAuthModal?: () => void;
   readonly onOpenSettingsModal?: () => void;
   readonly onOpenTool?: (toolId: WorkbenchToolId) => void;
+  readonly workspaceMode?: 'core' | 'lab';
+  readonly onChangeWorkspaceMode?: (mode: 'core' | 'lab') => void;
 }
 
 const ICON_MAP: Record<ActiveView, React.ComponentType<{ className?: string }>> = {
@@ -86,24 +88,25 @@ const WORKBENCH_TOOLS: readonly {
   readonly id: WorkbenchToolId;
   readonly label: string;
   readonly icon: React.ComponentType<{ className?: string }>;
+  readonly tier: 'core' | 'lab';
 }[] = [
-  { id: 'dock-explorer', label: 'File Explorer', icon: Layers },
-  { id: 'projects', label: 'Progetti', icon: FolderOpen },
-  { id: 'new-project', label: 'Nuovo Progetto', icon: FolderPlus },
-  { id: 'discovery', label: 'Discovery Hub', icon: Compass },
-  { id: 'autocorrect', label: 'Auto-Correct L1-L5', icon: Wrench },
-  { id: 'proof', label: 'Proof Automation', icon: Sparkles },
-  { id: 'femev-drawer', label: 'FEMEV Drawer', icon: FlaskConical },
-  { id: 'blueprint-modal', label: 'Blueprint DAG', icon: Network },
-  { id: 'dock-chat', label: 'AI Chat Studio', icon: MessageSquare },
-  { id: 'dock-lspec', label: 'LSpec & CI', icon: Terminal },
-  { id: 'dock-pipeline', label: 'Pyodide Pipeline', icon: Cpu },
-  { id: 'dock-archon', label: 'Archon Monitor', icon: ShieldCheck },
-  { id: 'diff', label: 'Diff Viewer', icon: GitCompare },
-  { id: 'storage', label: 'GitHub & Storage', icon: HardDrive },
-  { id: 'memory', label: '5-Tier Memory', icon: Database },
-  { id: 'secrets', label: 'Token Secrets', icon: KeyRound },
-  { id: 'mcp', label: 'MCP Tools', icon: Network },
+  { id: 'dock-explorer', label: 'File Explorer', icon: Layers, tier: 'core' },
+  { id: 'projects', label: 'Progetti', icon: FolderOpen, tier: 'core' },
+  { id: 'new-project', label: 'Nuovo Progetto', icon: FolderPlus, tier: 'core' },
+  { id: 'discovery', label: 'Discovery Hub', icon: Compass, tier: 'lab' },
+  { id: 'autocorrect', label: 'Auto-Correct L1-L5', icon: Wrench, tier: 'lab' },
+  { id: 'proof', label: 'Proof Automation', icon: Sparkles, tier: 'lab' },
+  { id: 'femev-drawer', label: 'FEMEV Drawer', icon: FlaskConical, tier: 'lab' },
+  { id: 'blueprint-modal', label: 'Blueprint DAG', icon: Network, tier: 'lab' },
+  { id: 'dock-chat', label: 'AI Chat Studio', icon: MessageSquare, tier: 'core' },
+  { id: 'dock-lspec', label: 'LSpec & CI', icon: Terminal, tier: 'lab' },
+  { id: 'dock-pipeline', label: 'Pyodide Pipeline', icon: Cpu, tier: 'lab' },
+  { id: 'dock-archon', label: 'Archon Monitor', icon: ShieldCheck, tier: 'lab' },
+  { id: 'diff', label: 'Diff Viewer', icon: GitCompare, tier: 'core' },
+  { id: 'storage', label: 'GitHub & Storage', icon: HardDrive, tier: 'core' },
+  { id: 'memory', label: '5-Tier Memory', icon: Database, tier: 'lab' },
+  { id: 'secrets', label: 'Token Secrets', icon: KeyRound, tier: 'core' },
+  { id: 'mcp', label: 'MCP Tools', icon: Network, tier: 'lab' },
 ];
 
 const ROLE_RANK: Readonly<Record<AppRole, number>> = {
@@ -121,6 +124,8 @@ export function NavigationDrawer({
   onOpenAuthModal,
   onOpenSettingsModal,
   onOpenTool,
+  workspaceMode = 'lab',
+  onChangeWorkspaceMode,
 }: NavigationDrawerProps): React.JSX.Element | null {
   const drawerRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -282,9 +287,52 @@ export function NavigationDrawer({
             </section>
           )}
 
-          {/* Core 6 Sections */}
+          {onChangeWorkspaceMode && (
+            <section
+              aria-label="Modalita spazio di lavoro"
+              className="p-2.5 rounded-xl border border-slate-800 bg-slate-950/70 space-y-2"
+            >
+              <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                Focus Spazio di Lavoro
+              </div>
+              <div
+                role="group"
+                aria-label="Modalita spazio di lavoro drawer"
+                className="grid grid-cols-2 gap-1.5"
+              >
+                <button
+                  type="button"
+                  aria-pressed={workspaceMode === 'core'}
+                  onClick={() => onChangeWorkspaceMode('core')}
+                  className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500 ${
+                    workspaceMode === 'core'
+                      ? 'bg-blue-600/20 border-blue-500 text-blue-300'
+                      : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  Core
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={workspaceMode === 'lab'}
+                  onClick={() => onChangeWorkspaceMode('lab')}
+                  className={`min-h-[38px] px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors focus:outline-hidden focus:ring-2 focus:ring-blue-500 ${
+                    workspaceMode === 'lab'
+                      ? 'bg-blue-600/20 border-blue-500 text-blue-300'
+                      : 'bg-slate-900 border-slate-700 text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  Laboratorio avanzato
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* Workspace Sections */}
           <div className="space-y-1.5">
-            {NAVIGATION_SECTIONS.map((section) => {
+            {NAVIGATION_SECTIONS.filter(
+              (section) => workspaceMode === 'lab' || section.tier === 'core',
+            ).map((section) => {
               const Icon = ICON_MAP[section.id];
               const isSelected = activeView === section.id;
 
@@ -351,7 +399,9 @@ export function NavigationDrawer({
                 Strumenti & Pannelli Collegati
               </div>
               <div className="grid grid-cols-2 gap-1.5">
-                {WORKBENCH_TOOLS.map((tool) => {
+                {WORKBENCH_TOOLS.filter(
+                  (tool) => workspaceMode === 'lab' || tool.tier === 'core',
+                ).map((tool) => {
                   const ToolIcon = tool.icon;
                   return (
                     <button

@@ -12,7 +12,6 @@ import { BaseFreeLlmProvider, type FreeProviderConfig } from './free-providers';
 import type { AiSuggestionRequest, AiSuggestion } from '../../../../server/src/services/ai/ai-provider';
 import type { StorageResult } from '../../../types/storage';
 import { PROVIDER_CAPABILITIES_MAP, type ProviderCapabilities } from './provider-capabilities';
-import { ERROR_REGISTRY, createProblemDetails } from '../../../../shared/errors/error-registry';
 
 export interface MiniMaxThinkingConfig {
   readonly type?: 'interleaved' | 'disabled';
@@ -38,17 +37,12 @@ export class MiniMaxProvider extends BaseFreeLlmProvider {
   public async suggest(request: MiniMaxSuggestionRequest, modelOverride?: string): Promise<StorageResult<AiSuggestion[]>> {
     // MiniMax policy: thinking mode must not be disabled
     if (request.thinking?.type === 'disabled') {
-      const problem = createProblemDetails(
-        ERROR_REGISTRY.MINIMAX_THINKING_DISABLED_REJECTED,
-        `minimax-${Date.now()}`,
-        { provider: this.id }
-      );
       return {
         success: false,
         error: {
           code: 'VALIDATION_FAILED',
-          message: problem.detail,
-          details: ERROR_REGISTRY.MINIMAX_THINKING_DISABLED_REJECTED.code,
+          message: 'MiniMax provider requires interleaved thinking mode; thinking cannot be disabled.',
+          details: 'MINIMAX_THINKING_DISABLED_REJECTED',
         },
       };
     }

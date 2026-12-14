@@ -23,6 +23,7 @@ import {
   buildWwwAuthenticateHeader,
   isAllowedOrigin,
 } from '../../../shared/security/mcp-origin';
+import { DEFAULT_TENANT_ID, resolveTenantId } from '../persistence/persistence-types';
 
 const logger = createLogger('auth-middleware');
 
@@ -33,7 +34,21 @@ export interface AuthenticatedRequest extends Request {
   userId?: string;
   userRole?: AppRole;
   userBaseRole?: AppRole;
+  tenantId?: string;
   mcpAuthenticated?: boolean;
+}
+
+export function extractRequestTenantId(req: Request): string {
+  const authReq = req as AuthenticatedRequest;
+  if (authReq.tenantId) {
+    return authReq.tenantId;
+  }
+  const raw = req.headers['x-tenant-id'];
+  try {
+    return resolveTenantId(raw);
+  } catch {
+    return DEFAULT_TENANT_ID;
+  }
 }
 
 interface AuthEvalOptions {
@@ -63,6 +78,16 @@ function authenticateRequest(
     }
     res.status(401).json(problem);
   };
+
+  try {
+    authReq.tenantId = resolveTenantId(req.headers['x-tenant-id']);
+  } catch {
+    const problem = createProblemDetails(ERROR_REGISTRY.INVALID_JSON_INPUT, correlationId, {
+      reason: 'Invalid X-Tenant-Id header format. Expected 1-64 characters matching [a-zA-Z0-9._-].',
+    });
+    res.status(400).json(problem);
+    return;
+  }
 
   const testSecret = req.headers['x-polyglot-test-secret'];
   if (typeof testSecret === 'string' && (testSecret === expectedCiSecret || testSecret === DEFAULT_CI_TEST_SECRET)) {

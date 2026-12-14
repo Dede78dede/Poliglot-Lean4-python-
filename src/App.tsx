@@ -13,11 +13,9 @@ import { Button } from './shared/ui/button';
 import { Badge } from './shared/ui/badge';
 import { Breadcrumbs } from './components/editor/Breadcrumbs';
 import { StatusBar } from './components/navigation/StatusBar';
-import { NavigationDrawer } from './components/navigation/NavigationDrawer';
 import { LeftWorkbenchDock } from './components/shell/LeftWorkbenchDock';
-import { ProofLedgerView } from './components/shell/ProofLedgerView';
-import { StudioPreferencesView } from './components/shell/StudioPreferencesView';
 import { WorkspaceModalsHost } from './components/shell/WorkspaceModalsHost';
+import { GuidedCoreLabBanner } from './components/shell/GuidedCoreLabBanner';
 import { ViewFallback } from './components/shell/ViewFallback';
 import {
   DEFAULT_WORKBENCH_FILES,
@@ -77,6 +75,19 @@ const EditorPane = React.lazy(() =>
 );
 const DiffViewer = React.lazy(() =>
   import('./components/shell/DiffViewer').then((m) => ({ default: m.DiffViewer })),
+);
+const NavigationDrawer = React.lazy(() =>
+  import('./components/navigation/NavigationDrawer').then((m) => ({
+    default: m.NavigationDrawer,
+  })),
+);
+const ProofLedgerView = React.lazy(() =>
+  import('./components/shell/ProofLedgerView').then((m) => ({ default: m.ProofLedgerView })),
+);
+const StudioPreferencesView = React.lazy(() =>
+  import('./components/shell/StudioPreferencesView').then((m) => ({
+    default: m.StudioPreferencesView,
+  })),
 );
 
 function AppShell(): React.JSX.Element {
@@ -179,7 +190,9 @@ function AppShell(): React.JSX.Element {
             aria-label="Studio Navigation"
             className="hidden md:flex items-center gap-5 text-xs font-medium text-slate-400"
           >
-            {NAVIGATION_SECTIONS.map((sec) => (
+            {NAVIGATION_SECTIONS.filter(
+              (sec) => shell.workspaceMode === 'lab' || sec.tier === 'core',
+            ).map((sec) => (
               <button
                 key={sec.id}
                 type="button"
@@ -269,6 +282,62 @@ function AppShell(): React.JSX.Element {
 
         {/* Main Workspace Body */}
         <main className="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col pb-14 md:pb-0">
+          {/* Workspace Mode Toolbar (Core Focus vs. Advanced Lab) */}
+          <div className="border-b border-slate-800 bg-[#0b1220] px-3 sm:px-6 min-h-[38px] flex items-center justify-between gap-3 text-xs shrink-0">
+            <div className="text-[11px] font-mono text-slate-400 truncate">
+              <span>
+                Spazio di lavoro:{' '}
+                <span className="text-slate-200 font-semibold">
+                  {shell.workspaceMode === 'lab' ? 'Laboratorio avanzato' : 'Core'}
+                </span>
+              </span>
+              <span className="mx-1.5 text-slate-600" aria-hidden="true">
+                ·
+              </span>
+              <span className="text-slate-300">{activeTab}</span>
+            </div>
+
+            <div
+              role="group"
+              aria-label="Modalita spazio di lavoro"
+              className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-950/90 p-0.5 shrink-0"
+            >
+              <button
+                type="button"
+                aria-pressed={shell.workspaceMode === 'core'}
+                onClick={() => shell.setWorkspaceMode('core')}
+                className={`min-h-[28px] px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap focus:outline-hidden focus:ring-2 focus:ring-blue-500 ${
+                  shell.workspaceMode === 'core'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Core
+              </button>
+              <button
+                type="button"
+                aria-pressed={shell.workspaceMode === 'lab'}
+                onClick={() => shell.setWorkspaceMode('lab')}
+                className={`min-h-[28px] px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap focus:outline-hidden focus:ring-2 focus:ring-blue-500 ${
+                  shell.workspaceMode === 'lab'
+                    ? 'bg-blue-600 text-white'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Laboratorio avanzato
+              </button>
+            </div>
+          </div>
+
+          <GuidedCoreLabBanner
+            workspaceMode={shell.workspaceMode}
+            blueprintNodeCount={shell.blueprintNodes.length}
+            onChangeWorkspaceMode={shell.setWorkspaceMode}
+            onNavigateView={navigateToView}
+            onOpenTool={shell.handleOpenTool}
+            onFocusRun={() => void handleExecute()}
+          />
+
           {activeView === VIEWS.EDITOR && (
             <div className="flex flex-col flex-1 min-h-0 min-w-0 h-full overflow-hidden">
               {/* Editor Tabs Bar */}
@@ -345,27 +414,31 @@ function AppShell(): React.JSX.Element {
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => shell.setIsAutoCorrectOpen(true)}
-                    className="px-2 min-h-[36px] flex items-center gap-1 hover:text-slate-200 rounded touch-manipulation whitespace-nowrap shrink-0"
-                    title="Open 5-Level Auto-Correction"
-                    aria-label="Auto-Correction"
-                  >
-                    <Wrench className="w-3.5 h-3.5" />
-                    <span className="hidden lg:inline">Fix</span>
-                  </button>
+                  {shell.workspaceMode === 'lab' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => shell.setIsAutoCorrectOpen(true)}
+                        className="px-2 min-h-[36px] flex items-center gap-1 hover:text-slate-200 rounded touch-manipulation whitespace-nowrap shrink-0"
+                        title="Open 5-Level Auto-Correction"
+                        aria-label="Auto-Correction"
+                      >
+                        <Wrench className="w-3.5 h-3.5" />
+                        <span className="hidden lg:inline">Fix</span>
+                      </button>
 
-                  <button
-                    type="button"
-                    onClick={() => shell.setIsProofAutomationOpen(true)}
-                    className="px-2 min-h-[36px] flex items-center gap-1 hover:text-slate-200 rounded touch-manipulation whitespace-nowrap shrink-0"
-                    title="Open Proof Automation Drawer"
-                    aria-label="Proof Automation"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span className="hidden lg:inline">Provers</span>
-                  </button>
+                      <button
+                        type="button"
+                        onClick={() => shell.setIsProofAutomationOpen(true)}
+                        className="px-2 min-h-[36px] flex items-center gap-1 hover:text-slate-200 rounded touch-manipulation whitespace-nowrap shrink-0"
+                        title="Open Proof Automation Drawer"
+                        aria-label="Proof Automation"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span className="hidden lg:inline">Provers</span>
+                      </button>
+                    </>
+                  )}
 
                   <button
                     type="button"
@@ -380,19 +453,21 @@ function AppShell(): React.JSX.Element {
                     <span className="hidden lg:inline">Diff</span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setIsCollabDrawerOpen((prev) => !prev)}
-                    className={`px-2.5 min-h-[36px] flex items-center gap-1.5 hover:text-slate-200 rounded touch-manipulation whitespace-nowrap shrink-0 ${
-                      isCollabDrawerOpen ? 'text-blue-400 bg-slate-800/60' : ''
-                    }`}
-                    title="Toggle Real-Time CRDT Collaboration"
-                    aria-label="Toggle Real-Time Collaboration"
-                    aria-expanded={isCollabDrawerOpen}
-                  >
-                    <Users className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Collab</span>
-                  </button>
+                  {shell.workspaceMode === 'lab' && (
+                    <button
+                      type="button"
+                      onClick={() => setIsCollabDrawerOpen((prev) => !prev)}
+                      className={`px-2.5 min-h-[36px] flex items-center gap-1.5 hover:text-slate-200 rounded touch-manipulation whitespace-nowrap shrink-0 ${
+                        isCollabDrawerOpen ? 'text-blue-400 bg-slate-800/60' : ''
+                      }`}
+                      title="Toggle Real-Time CRDT Collaboration"
+                      aria-label="Toggle Real-Time Collaboration"
+                      aria-expanded={isCollabDrawerOpen}
+                    >
+                      <Users className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Collab</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => editorTabsStore.toggleSplit(activeTab)}
@@ -428,6 +503,8 @@ function AppShell(): React.JSX.Element {
                     blueprintEdges={shell.blueprintEdges}
                     onImportZipClick={() => zipInputRef.current?.click()}
                     onApplyCode={applyCodeInEditor}
+                    onSelectBlueprintNode={shell.handleSelectBlueprintNode}
+                    workspaceMode={shell.workspaceMode}
                   />
                 )}
 
@@ -681,7 +758,11 @@ function AppShell(): React.JSX.Element {
             </React.Suspense>
           )}
 
-          {activeView === VIEWS.LEDGER && <ProofLedgerView />}
+          {activeView === VIEWS.LEDGER && (
+            <React.Suspense fallback={<ViewFallback />}>
+              <ProofLedgerView />
+            </React.Suspense>
+          )}
 
           {activeView === VIEWS.SHOWCASE && (
             <div className="h-full overflow-y-auto">
@@ -692,11 +773,13 @@ function AppShell(): React.JSX.Element {
           )}
 
           {activeView === VIEWS.SETTINGS && (
-            <StudioPreferencesView
-              activeRole={auth.activeRole}
-              onOpenAuthModal={() => auth.openAuthModal()}
-              onOpenSettingsModal={() => settingsStore.openModal('editor')}
-            />
+            <React.Suspense fallback={<ViewFallback />}>
+              <StudioPreferencesView
+                activeRole={auth.activeRole}
+                onOpenAuthModal={() => auth.openAuthModal()}
+                onOpenSettingsModal={() => settingsStore.openModal('editor')}
+              />
+            </React.Suspense>
           )}
         </main>
 
@@ -729,17 +812,31 @@ function AppShell(): React.JSX.Element {
             <span className="text-[10px] mt-0.5">Notebook</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => navigateToView(VIEWS.FEMEV)}
-            className={`flex flex-col items-center justify-center min-h-[44px] min-w-[56px] py-1 transition-colors ${
-              activeView === VIEWS.FEMEV ? 'text-blue-400 font-semibold' : 'text-slate-400 hover:text-slate-200'
-            }`}
-            aria-label="Vai a Femev"
-          >
-            <ShieldCheck className="w-5 h-5" />
-            <span className="text-[10px] mt-0.5">Femev</span>
-          </button>
+          {shell.workspaceMode === 'lab' ? (
+            <button
+              type="button"
+              onClick={() => navigateToView(VIEWS.FEMEV)}
+              className={`flex flex-col items-center justify-center min-h-[44px] min-w-[56px] py-1 transition-colors ${
+                activeView === VIEWS.FEMEV ? 'text-blue-400 font-semibold' : 'text-slate-400 hover:text-slate-200'
+              }`}
+              aria-label="Vai a Femev"
+            >
+              <ShieldCheck className="w-5 h-5" />
+              <span className="text-[10px] mt-0.5">Femev</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => navigateToView(VIEWS.SETTINGS)}
+              className={`flex flex-col items-center justify-center min-h-[44px] min-w-[56px] py-1 transition-colors ${
+                activeView === VIEWS.SETTINGS ? 'text-blue-400 font-semibold' : 'text-slate-400 hover:text-slate-200'
+              }`}
+              aria-label="Vai alle impostazioni"
+            >
+              <SettingsIcon className="w-5 h-5" />
+              <span className="text-[10px] mt-0.5">Settings</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -758,15 +855,21 @@ function AppShell(): React.JSX.Element {
         </div>
 
         {/* Navigation Drawer Modal (Top-Left triggered) */}
-        <NavigationDrawer
-          isOpen={isDrawerOpen}
-          activeView={activeView}
-          onSelectView={navigateToView}
-          onClose={() => setIsDrawerOpen(false)}
-          onOpenAuthModal={() => auth.openAuthModal()}
-          onOpenSettingsModal={() => settingsStore.openModal('editor')}
-          onOpenTool={shell.handleOpenTool}
-        />
+        {isDrawerOpen && (
+          <React.Suspense fallback={null}>
+            <NavigationDrawer
+              isOpen={isDrawerOpen}
+              activeView={activeView}
+              onSelectView={navigateToView}
+              onClose={() => setIsDrawerOpen(false)}
+              onOpenAuthModal={() => auth.openAuthModal()}
+              onOpenSettingsModal={() => settingsStore.openModal('editor')}
+              onOpenTool={shell.handleOpenTool}
+              workspaceMode={shell.workspaceMode}
+              onChangeWorkspaceMode={shell.setWorkspaceMode}
+            />
+          </React.Suspense>
+        )}
 
         {/* Lazily mounted Workspace Drawers & Modals */}
         <WorkspaceModalsHost

@@ -14,7 +14,6 @@
  * Only SEAL_KERNEL_VERIFIED_TIER5 certifies truth.
  */
 
-import { z } from 'zod';
 import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import { BridgeError } from '../../../shared/errors/bridge-error';
 import { createLogger, StructuredLogger } from '../../../shared/logging/logger';
@@ -54,21 +53,86 @@ export interface MathesisFormalizeResult {
   readonly candidates: readonly MathesisCandidate[];
 }
 
-const MathesisRemoteCandidateSchema = z.object({
-  declarationName: z.string().min(1),
-  leanCode: z.string().min(1),
-  rawScore: z.number().min(0).max(1).optional(),
-  leanScorerScore: z.number().min(0).max(1),
-  fallbackCompilationScore: z.number().min(0).max(1).optional(),
-});
+interface MathesisRemoteCandidate {
+  declarationName: string;
+  leanCode: string;
+  rawScore?: number;
+  leanScorerScore: number;
+  fallbackCompilationScore?: number;
+}
 
-const MathesisRemoteResponseSchema = z.object({
-  leanCode: z.string().min(1).optional(),
-  declarations: z.array(z.string().min(1)).optional(),
-  leanScorerScore: z.number().min(0).max(1).optional(),
-  confidenceScore: z.number().min(0).max(1).optional(),
-  candidates: z.array(MathesisRemoteCandidateSchema).min(1),
-});
+interface MathesisRemoteResponse {
+  leanCode?: string;
+  declarations?: string[];
+  leanScorerScore?: number;
+  confidenceScore?: number;
+  candidates: MathesisRemoteCandidate[];
+}
+
+function parseMathesisRemoteResponse(raw: unknown):
+  | { success: true; data: MathesisRemoteResponse }
+  | { success: false; issues: string[] } {
+  if (typeof raw !== 'object' || raw === null) {
+    return { success: false, issues: ['root: expected object'] };
+  }
+  const r = raw as Record<string, unknown>;
+  if (!Array.isArray(r.candidates) || r.candidates.length === 0) {
+    return { success: false, issues: ['candidates: must be a non-empty array'] };
+  }
+  const inUnit = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
+  const candidates: MathesisRemoteCandidate[] = [];
+  for (let i = 0; i < r.candidates.length; i++) {
+    const c = r.candidates[i];
+    if (typeof c !== 'object' || c === null) {
+      return { success: false, issues: [`candidates.${i}: expected object`] };
+    }
+    const cr = c as Record<string, unknown>;
+    if (typeof cr.declarationName !== 'string' || cr.declarationName.length < 1) {
+      return { success: false, issues: [`candidates.${i}.declarationName: required string`] };
+    }
+    if (typeof cr.leanCode !== 'string' || cr.leanCode.length < 1) {
+      return { success: false, issues: [`candidates.${i}.leanCode: required string`] };
+    }
+    if (!inUnit(cr.leanScorerScore)) {
+      return { success: false, issues: [`candidates.${i}.leanScorerScore: number [0,1] required`] };
+    }
+    if (cr.rawScore !== undefined && !inUnit(cr.rawScore)) {
+      return { success: false, issues: [`candidates.${i}.rawScore: must be in [0,1]`] };
+    }
+    if (cr.fallbackCompilationScore !== undefined && !inUnit(cr.fallbackCompilationScore)) {
+      return { success: false, issues: [`candidates.${i}.fallbackCompilationScore: must be in [0,1]`] };
+    }
+    candidates.push({
+      declarationName: cr.declarationName,
+      leanCode: cr.leanCode,
+      leanScorerScore: cr.leanScorerScore,
+      ...(cr.rawScore !== undefined ? { rawScore: cr.rawScore } : {}),
+      ...(cr.fallbackCompilationScore !== undefined ? { fallbackCompilationScore: cr.fallbackCompilationScore } : {}),
+    });
+  }
+  if (r.leanCode !== undefined && (typeof r.leanCode !== 'string' || r.leanCode.length < 1)) {
+    return { success: false, issues: ['leanCode: must be non-empty string'] };
+  }
+  if (r.declarations !== undefined && (!Array.isArray(r.declarations) || r.declarations.some((d) => typeof d !== 'string' || d.length < 1))) {
+    return { success: false, issues: ['declarations: must be string[]'] };
+  }
+  if (r.leanScorerScore !== undefined && !inUnit(r.leanScorerScore)) {
+    return { success: false, issues: ['leanScorerScore: must be in [0,1]'] };
+  }
+  if (r.confidenceScore !== undefined && !inUnit(r.confidenceScore)) {
+    return { success: false, issues: ['confidenceScore: must be in [0,1]'] };
+  }
+  return {
+    success: true,
+    data: {
+      ...(typeof r.leanCode === 'string' ? { leanCode: r.leanCode } : {}),
+      ...(Array.isArray(r.declarations) ? { declarations: r.declarations as string[] } : {}),
+      ...(typeof r.leanScorerScore === 'number' ? { leanScorerScore: r.leanScorerScore } : {}),
+      ...(typeof r.confidenceScore === 'number' ? { confidenceScore: r.confidenceScore } : {}),
+      candidates,
+    },
+  };
+}
 
 export class MathesisProvider {
   public readonly name = 'mathesis';
@@ -180,11 +244,11 @@ export class MathesisProvider {
         });
       }
 
-      const parsed = MathesisRemoteResponseSchema.safeParse(rawJson);
-      if (!parsed.success) {
+      const parsed = parseMathesisRemoteResponse(rawJson);
+      if (parsed.success === false) {
         throw new BridgeError('MATHESIS_UNAVAILABLE', correlationId, {
           reason: 'Remote Mathesis payload failed Zod schema validation',
-          issues: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`),
+          issues: parsed.issues,
         });
       }
 

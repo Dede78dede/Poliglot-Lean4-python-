@@ -11,7 +11,7 @@
  * - Any definitional drift or assumption violation triggers TRANSLATION_FIDELITY_FAILED.
  */
 
-export type TranslationDirection = 'python-to-lean' | 'lean-to-python';
+export type TranslationDirection = 'python-to-lean' | 'lean-to-python' | 'py2lean' | 'lean2py';
 
 export interface FidelityTestCase {
   readonly input: unknown;
@@ -22,7 +22,7 @@ export interface FidelityCheckRequest {
   readonly direction: TranslationDirection;
   readonly source: string;
   readonly target: string;
-  readonly sourceLanguage: 'python' | 'lean4';
+  readonly sourceLanguage?: 'python' | 'lean4';
   readonly tests?: readonly FidelityTestCase[];
   readonly assuranceData?: {
     readonly claims?: readonly string[];
@@ -186,8 +186,14 @@ export class DefaultTranslationFidelityGate {
     const checks: { name: string; passed: boolean; details?: string }[] = [];
 
     let overallPassed = true;
+    const normalizedDirection =
+      request.direction === 'py2lean'
+        ? 'python-to-lean'
+        : request.direction === 'lean2py'
+          ? 'lean-to-python'
+          : request.direction;
 
-    if (request.direction === 'python-to-lean') {
+    if (normalizedDirection === 'python-to-lean') {
       const rflCheck = this.checkPythonToLeanRfl(request.source, request.target);
       checks.push({ name: 'rfl_definitional_equality', ...rflCheck });
       if (!rflCheck.passed) overallPassed = false;

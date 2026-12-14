@@ -2,7 +2,8 @@ import React from 'react';
 import { ShieldCheck, Play } from 'lucide-react';
 import { TOOLCHAIN_VERSIONS } from '../../../shared/config/toolchain-policy';
 import type { LeanCertVerifyResult } from '../../../server/src/services/leancert/leancert-bridge';
-import type { NumericVerificationMethod } from '../../hooks/useFemevWorkflow';
+
+export type NumericVerificationMethod = 'interval' | 'taylor-model' | 'solver';
 
 export interface FemevNumericTabProps {
   readonly numericClaim: string;

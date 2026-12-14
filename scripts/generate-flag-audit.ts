@@ -45,7 +45,7 @@ Every feature flag in Polyglot Code Studio adheres to the 4 governance pillars:
 
 ---
 
-## 2. Complete Inventory of Registered Flags (62 Flags)
+## 2. Complete Inventory of Registered Flags (${total} Flags)
 
 | Flag Name | Owner | Phase | Category | Default | Behavior Off | Expires At | Audit Status |
 |:---|:---|:---:|:---:|:---:|:---:|:---:|:---:|

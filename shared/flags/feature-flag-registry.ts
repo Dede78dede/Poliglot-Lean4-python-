@@ -1,9 +1,9 @@
 /**
  * Unified Feature Flag Registry (Phase 11.3, Sprint R.1 — Hardened Phase 14.9.9.1)
  *
- * Consolidates 62 feature flags into a typed registry extending ExternalStoreBase.
+ * Consolidates 50 active feature flags into a typed registry extending ExternalStoreBase.
  * Epistemic Governance:
- * All 62 flags are strictly annotated with owner, phase, category, behaviorWhenOff,
+ * All 50 flags are strictly annotated with owner, phase, category, behaviorWhenOff,
  * createdAt, expiresAt, and description.
  */
 
@@ -24,34 +24,22 @@ export const FEATURE_FLAGS = {
   // Runtime
   ENABLE_FEMEV:            { default: false, phase: '10.5', category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: '503', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Framework Epistemologico per la Matematica Experimental-Visual' },
   ENABLE_PASTALEAN:        { default: false, phase: '10.6', category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: '503', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Python to Lean 4 gradual typing transpiler' },
-  ENABLE_LUNGO:            { default: false, phase: '10.6', category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: '503', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Multi-target CLI translation bridge' },
-  ENABLE_LEANFLOW:         { default: false, phase: '10.7', category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: '503', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Flow-based proof pipeline execution' },
-  ENABLE_LEANSCREEN:       { default: false, phase: '10.7', category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: '503', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Preflight AST screening without kernel execution' },
   ENABLE_LATEX_INGESTION:  { default: false, phase: '10.7', category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: '503', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'LaTeX mathematical statement ingestion' },
   ENABLE_LEANCERT:         { default: false, phase: '10.8', category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: '503', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Certified numerical interval arithmetic verifier' },
   // Tooling
-  ENABLE_NUMPYSPEC:        { default: false, phase: '10.8', category: 'tooling', owner: 'squad-tooling', behaviorWhenOff: '503', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'NumPy array shape and type contract validation' },
-  ENABLE_NERODIA:          { default: false, phase: '10.8', category: 'tooling', owner: 'squad-tooling', behaviorWhenOff: '503', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Lean 4 compiler integration for Python modules' },
   ENABLE_PROVEPY:          { default: false, phase: '10.8', category: 'tooling', owner: 'squad-tooling', behaviorWhenOff: '503', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Decorator-based Python function verification' },
   ENABLE_LEAN_FMT:         { default: false, phase: '10.8', category: 'tooling', owner: 'squad-tooling', behaviorWhenOff: 'noop', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Lean source formatting service' },
-  ENABLE_HERON:            { default: false, phase: '10.8', category: 'tooling', owner: 'squad-tooling', behaviorWhenOff: 'noop', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Heron geometric analysis tool' },
-  ENABLE_VERSO:            { default: false, phase: '10.8', category: 'tooling', owner: 'squad-tooling', behaviorWhenOff: 'noop', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Verso literate programming generator' },
   // Search
   ENABLE_LEAN_FINDER_V2:   { default: true,  phase: '10.8', category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: '404', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Lean theorem declaration finder service' },
   ENABLE_LEANSEARCH_V2:    { default: true,  phase: '10.8', category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: '404', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Semantic search engine across Mathlib declarations' },
   ENABLE_LEANEXPLORE:      { default: true,  phase: '10.8', category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: '404', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Lean interactive explorer and navigation' },
-  ENABLE_CRAMF:            { default: false, phase: '10.8', category: 'experiment', owner: 'squad-experiment', behaviorWhenOff: 'noop', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'CRAMF experimental compression protocol' },
   // Blueprint
   ENABLE_LEAN_ATLAS:       { default: false, phase: '10.8', category: 'tooling', owner: 'squad-tooling', behaviorWhenOff: '404', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Interactive blueprint atlas visualizer' },
   // MCP
   ENABLE_MCP_SERVER:       { default: false, phase: '10.3', category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: '503', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Model Context Protocol server daemon' },
   ENABLE_MCP_HTTP_TRANSPORT: { default: false, phase: '10.3', category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: '503', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'HTTP transport adapter for MCP messages' },
   // Infrastructure
-  ENABLE_ARCHON_HORIZON:   { default: false, phase: '10.3', category: 'experiment', owner: 'squad-experiment', behaviorWhenOff: 'noop', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Archon multi-agent planning horizon' },
   ENABLE_LEAN_RESERVOIR:   { default: true,  phase: '10.3', category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: '404', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Lean package reservoir package discovery' },
-  ENABLE_DUPER:            { default: false, phase: '8',    category: 'experiment', owner: 'squad-experiment', behaviorWhenOff: 'noop', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Duper superposition prover integration' },
-  ENABLE_LEANSAGE:         { default: false, phase: '8',    category: 'experiment', owner: 'squad-experiment', behaviorWhenOff: 'noop', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'LeanSage retrieval augmented tactic suggester' },
-  ENABLE_PYODIDE_BUILD:    { default: false, phase: '10.1', category: 'experiment', owner: 'squad-experiment', behaviorWhenOff: 'noop', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'In-browser Pyodide build pipeline' },
   // Selective Integrations (Phase 10.9.5)
   ENABLE_PAPERPROOF:       { default: false, phase: '10.9.5', category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: '404', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Paperproof visual interactive proof graph' },
   ENABLE_MATHESIS:         { default: false, phase: '10.9.5', category: 'runtime', owner: 'squad-runtime', behaviorWhenOff: '503', createdAt: '2026-01-01T00:00:00Z', expiresAt: '2027-12-31T00:00:00Z', description: 'Mathesis automated reasoning provider' },

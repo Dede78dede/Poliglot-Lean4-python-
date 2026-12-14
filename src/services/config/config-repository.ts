@@ -1,27 +1,99 @@
-import { z } from 'zod';
+export interface ProviderConfig {
+  providerId: string;
+  name: string;
+  endpoint?: string;
+  defaultModel: string;
+  rateLimitRpm?: number;
+  priority: number;
+  secretRef?: string;
+  enabled: boolean;
+}
 
-export const ProviderConfigSchema = z.object({
-  providerId: z.string().min(1),
-  name: z.string().min(1),
-  endpoint: z.string().url().optional(),
-  defaultModel: z.string().min(1),
-  rateLimitRpm: z.number().int().positive().optional(),
-  priority: z.number().int().min(1).max(100),
-  secretRef: z.string().optional(), // Reference ID to Token Vault, NEVER plaintext key
-  enabled: z.boolean().default(true),
-});
+export interface PolyglotConfigExport {
+  version: '1.0.0';
+  exportedAt: string;
+  checksum?: string;
+  providers: ProviderConfig[];
+  resourceProfile: 'lite' | 'standard' | 'full';
+}
 
-export type ProviderConfig = z.infer<typeof ProviderConfigSchema>;
+function validateProviderConfig(raw: unknown): { success: true; data: ProviderConfig } | { success: false; error: Error } {
+  if (typeof raw !== 'object' || raw === null) return { success: false, error: new Error('Expected object') };
+  const r = raw as Record<string, unknown>;
+  if (typeof r.providerId !== 'string' || r.providerId.length < 1) return { success: false, error: new Error('providerId invalid') };
+  if (typeof r.name !== 'string' || r.name.length < 1) return { success: false, error: new Error('name invalid') };
+  if (r.endpoint !== undefined) {
+    if (typeof r.endpoint !== 'string') return { success: false, error: new Error('endpoint invalid') };
+    try { new URL(r.endpoint); } catch { return { success: false, error: new Error('endpoint invalid URL') }; }
+  }
+  if (typeof r.defaultModel !== 'string' || r.defaultModel.length < 1) return { success: false, error: new Error('defaultModel invalid') };
+  if (r.rateLimitRpm !== undefined && (typeof r.rateLimitRpm !== 'number' || !Number.isInteger(r.rateLimitRpm) || r.rateLimitRpm <= 0)) {
+    return { success: false, error: new Error('rateLimitRpm invalid') };
+  }
+  if (typeof r.priority !== 'number' || !Number.isInteger(r.priority) || r.priority < 1 || r.priority > 100) {
+    return { success: false, error: new Error('priority invalid') };
+  }
+  if (r.secretRef !== undefined && typeof r.secretRef !== 'string') return { success: false, error: new Error('secretRef invalid') };
+  if (r.enabled !== undefined && typeof r.enabled !== 'boolean') return { success: false, error: new Error('enabled invalid') };
+  return {
+    success: true,
+    data: {
+      providerId: r.providerId,
+      name: r.name,
+      ...(r.endpoint !== undefined ? { endpoint: r.endpoint } : {}),
+      defaultModel: r.defaultModel,
+      ...(r.rateLimitRpm !== undefined ? { rateLimitRpm: r.rateLimitRpm } : {}),
+      priority: r.priority,
+      ...(r.secretRef !== undefined ? { secretRef: r.secretRef } : {}),
+      enabled: r.enabled ?? true,
+    },
+  };
+}
 
-export const PolyglotConfigExportSchema = z.object({
-  version: z.literal('1.0.0'),
-  exportedAt: z.string(),
-  checksum: z.string().optional(),
-  providers: z.array(ProviderConfigSchema),
-  resourceProfile: z.enum(['lite', 'standard', 'full']).default('standard'),
-});
+function validateConfigExport(raw: unknown): { success: true; data: PolyglotConfigExport } | { success: false; error: Error } {
+  if (typeof raw !== 'object' || raw === null) return { success: false, error: new Error('Expected object') };
+  const r = raw as Record<string, unknown>;
+  if (r.version !== '1.0.0' || typeof r.exportedAt !== 'string' || !Array.isArray(r.providers)) {
+    return { success: false, error: new Error('Invalid config export header') };
+  }
+  if (r.checksum !== undefined && typeof r.checksum !== 'string') return { success: false, error: new Error('checksum invalid') };
+  const rp = r.resourceProfile ?? 'standard';
+  if (rp !== 'lite' && rp !== 'standard' && rp !== 'full') return { success: false, error: new Error('resourceProfile invalid') };
+  const providers: ProviderConfig[] = [];
+  for (const p of r.providers) {
+    const res = validateProviderConfig(p);
+    if (!res.success) return res;
+    providers.push(res.data);
+  }
+  return {
+    success: true,
+    data: {
+      version: '1.0.0',
+      exportedAt: r.exportedAt,
+      ...(r.checksum !== undefined ? { checksum: r.checksum } : {}),
+      providers,
+      resourceProfile: rp,
+    },
+  };
+}
 
-export type PolyglotConfigExport = z.infer<typeof PolyglotConfigExportSchema>;
+export const ProviderConfigSchema = {
+  safeParse: validateProviderConfig,
+  parse: (raw: unknown): ProviderConfig => {
+    const res = validateProviderConfig(raw);
+    if (!res.success) throw res.error;
+    return res.data;
+  },
+};
+
+export const PolyglotConfigExportSchema = {
+  safeParse: validateConfigExport,
+  parse: (raw: unknown): PolyglotConfigExport => {
+    const res = validateConfigExport(raw);
+    if (!res.success) throw res.error;
+    return res.data;
+  },
+};
 
 export const DEFAULT_PROVIDER_CONFIGS: readonly ProviderConfig[] = [
   {

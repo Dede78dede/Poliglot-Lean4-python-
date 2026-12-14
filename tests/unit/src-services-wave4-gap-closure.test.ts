@@ -186,7 +186,6 @@ describe('Wave 4 Bucket B: src Services, Workers & Stores Coverage', () => {
   const prevMathesis = featureFlagRegistry.isEnabled('ENABLE_MATHESIS');
   const prevOtel = featureFlagRegistry.isEnabled('ENABLE_OTEL_NODE');
   const prevPasta = featureFlagRegistry.isEnabled('ENABLE_PASTALEAN');
-  const prevLeanFlow = featureFlagRegistry.isEnabled('ENABLE_LEANFLOW');
 
   beforeEach(() => {
     vi.restoreAllMocks();
@@ -201,7 +200,6 @@ describe('Wave 4 Bucket B: src Services, Workers & Stores Coverage', () => {
     featureFlagRegistry.set('ENABLE_MATHESIS', prevMathesis);
     featureFlagRegistry.set('ENABLE_OTEL_NODE', prevOtel);
     featureFlagRegistry.set('ENABLE_PASTALEAN', prevPasta);
-    featureFlagRegistry.set('ENABLE_LEANFLOW', prevLeanFlow);
     delete process.env.LEAN_BEAM_MCP_URL;
     delete process.env.LEAN_TREETHINK_ENDPOINT;
     delete process.env.MATHESIS_ENDPOINT;
@@ -1331,9 +1329,6 @@ describe('Wave 4 Bucket B: src Services, Workers & Stores Coverage', () => {
     featureFlagRegistry.set('ENABLE_PASTALEAN', true);
     const rPasta = await router.routeFormalization({ inputType: 'python', sourceCode: 'def f(x: int) -> int:\n  return x + 1' });
     expect(rPasta.providerUsed).toBe('pastalean');
-    featureFlagRegistry.set('ENABLE_LEANFLOW', true);
-    const rFlow = await router.routeFormalization({ inputType: 'latex', sourceCode: '\\begin{theorem} 1+1=2 \\end{theorem}' });
-    expect(rFlow.providerUsed).toBe('leanflow');
     router.destroy();
 
     // PyPI Snapshot Registry

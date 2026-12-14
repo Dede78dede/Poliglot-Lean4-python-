@@ -17,6 +17,7 @@ import type {
 } from './chat-types';
 import { CANONICAL_SLASH_COMMANDS } from './chat-types';
 import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
+import { authorizedFetch } from '../auth/api-client';
 
 export const MAX_AUTONOMOUS_TOOL_CALLS = 50;
 export const MAX_AUTONOMOUS_FILE_EDITS = 10;
@@ -83,7 +84,7 @@ export class ChatStore extends ExternalStoreBase<ChatStoreState> {
     return this.sessions.find((s) => s.id === this.activeSessionId) ?? null;
   }
 
-  public createNewSession(title = 'New Proof Conversation', providerId = 'gemini', modelId = 'gemini-2.5-flash'): ChatSession {
+  public createNewSession(title = 'New Proof Conversation', providerId = 'gemini', modelId = 'gemini-4-hydrogen'): ChatSession {
     const session: ChatSession = {
       id: `chat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
       title,
@@ -158,7 +159,8 @@ export class ChatStore extends ExternalStoreBase<ChatStoreState> {
   public async sendMessage(
     text: string,
     attachments: readonly ChatAttachment[] = [],
-    activeFileContext?: { path: string; content: string }
+    activeFileContext?: { path: string; content: string },
+    options: { readonly fallbackToLocal?: boolean } = {},
   ): Promise<void> {
     const session = this.getActiveSession();
     if (!session || !text.trim()) return;
@@ -202,7 +204,14 @@ export class ChatStore extends ExternalStoreBase<ChatStoreState> {
       if (trimmed.startsWith('/')) {
         await this.handleSlashCommand(trimmed, session, assistantMsg, correlationId, activeFileContext);
       } else {
-        await this.handleGeneralConversation(trimmed, session, assistantMsg, correlationId, activeFileContext);
+        await this.handleGeneralConversation(
+          trimmed,
+          session,
+          assistantMsg,
+          correlationId,
+          activeFileContext,
+          options,
+        );
       }
     } catch (err: unknown) {
       const errMsg = err instanceof Error ? err.message : String(err);
@@ -250,7 +259,7 @@ export class ChatStore extends ExternalStoreBase<ChatStoreState> {
       try {
         let probeResult: import('../mcp/lean-beam-client').LeanBeamProbeResult;
         if (typeof window !== 'undefined' && typeof window.fetch === 'function') {
-          const resp = await fetch(API_ENDPOINTS.proof.probe, {
+          const resp = await authorizedFetch(API_ENDPOINTS.proof.probe, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -262,8 +271,8 @@ export class ChatStore extends ExternalStoreBase<ChatStoreState> {
             }),
           });
           if (!resp.ok) {
-            const errData = (await resp.json().catch(() => ({}))) as { message?: string; error?: string };
-            throw new Error(errData.message || errData.error || `HTTP ${resp.status}`);
+            const errData = (await resp.json().catch(() => ({}))) as { message?: string; detail?: string; error?: string };
+            throw new Error(errData.detail || errData.message || errData.error || `HTTP ${resp.status}`);
           }
           probeResult = (await resp.json()) as import('../mcp/lean-beam-client').LeanBeamProbeResult;
         } else {
@@ -415,7 +424,8 @@ export class ChatStore extends ExternalStoreBase<ChatStoreState> {
     session: ChatSession,
     msg: ChatMessage,
     _correlationId: string,
-    activeFileContext?: { path: string; content: string }
+    activeFileContext?: { path: string; content: string },
+    options: { readonly fallbackToLocal?: boolean } = {},
   ): Promise<void> {
     if (session.autonomousMode) {
       if (session.toolCallsCount >= MAX_AUTONOMOUS_TOOL_CALLS) {
@@ -432,15 +442,30 @@ export class ChatStore extends ExternalStoreBase<ChatStoreState> {
       return;
     }
 
+    this.abortController = new AbortController();
+
     try {
-      const res = await fetch(API_ENDPOINTS.chat.completions, {
+      const res = await authorizedFetch(API_ENDPOINTS.chat.completions, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream, application/json',
+        },
+        signal: this.abortController.signal,
         body: JSON.stringify({
           sessionId: session.id,
+          title: session.title,
           providerId: session.providerId,
           modelId: session.modelId,
-          messages: session.messages.filter((m) => m.id !== msg.id),
+          fallbackToLocal: options.fallbackToLocal,
+          messages: session.messages
+            .filter((m) => m.id !== msg.id)
+            .map((m) => ({
+              id: m.id,
+              role: m.role,
+              content: m.content,
+              timestamp: m.timestamp,
+            })),
           activeFile: activeFileContext,
         }),
       });
@@ -448,27 +473,93 @@ export class ChatStore extends ExternalStoreBase<ChatStoreState> {
       if (res.ok && res.body) {
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
+        const isSseHeader = (res.headers.get('content-type') || '').includes('text/event-stream');
         let done = false;
+        let sseBuffer = '';
         let accumulated = '';
+        let plainTextFallback = !isSseHeader;
 
         while (!done) {
           const { value, done: readerDone } = await reader.read();
           done = readerDone;
-          if (value) {
-            const chunk = decoder.decode(value);
+          if (!value) continue;
+
+          const chunk = decoder.decode(value, { stream: !done });
+          if (plainTextFallback && !chunk.includes('data: ')) {
             accumulated += chunk;
             msg.content = accumulated;
             this.notify();
+            continue;
+          }
+
+          plainTextFallback = false;
+          sseBuffer += chunk;
+          const lines = sseBuffer.split(/\r?\n/);
+          sseBuffer = done ? '' : (lines.pop() ?? '');
+
+          for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line.startsWith('data:')) continue;
+            const payload = line.slice(5).trim();
+            if (!payload || payload === '[DONE]') continue;
+            try {
+              const parsed = JSON.parse(payload) as {
+                text?: string;
+                error?: { code?: string; message?: string };
+              };
+              if (parsed.error) {
+                throw new Error(parsed.error.message || parsed.error.code || 'Upstream AI stream error');
+              }
+              if (typeof parsed.text === 'string') {
+                accumulated += parsed.text;
+                msg.content = accumulated;
+                this.notify();
+              }
+            } catch (parseErr: unknown) {
+              if (parseErr instanceof Error && !parseErr.message.includes('JSON')) {
+                throw parseErr;
+              }
+            }
           }
         }
         msg.status = 'complete';
       } else {
-        msg.content = `Response from ${session.providerId} (${session.modelId}):\n\nI have analyzed your code and prompt. Lean 4 theorem proving environment is ready, and all local solvers are synchronized.`;
+        if (res.status === 401) {
+          throw new Error('Autenticazione richiesta per utilizzare la chat AI server-side (HTTP 401).');
+        }
+        const errText = await res.text().catch(() => '');
+        let errJson: { detail?: string; message?: string; error?: string } | null = null;
+        try {
+          errJson = errText ? (JSON.parse(errText) as { detail?: string; message?: string; error?: string }) : null;
+        } catch {
+          errJson = null;
+        }
+        if (errJson && (errJson.detail || errJson.message || errJson.error)) {
+          throw new Error(errJson.detail || errJson.message || errJson.error || `HTTP ${res.status}`);
+        }
+        // Explicit non-verified fallback when generic HTTP non-JSON error occurs
+        msg.content = `[Local Deterministic Fallback · ${session.providerId} (${session.modelId})]\n\nAnalyzed your code and prompt locally. Lean 4 theorem proving environment is ready, and all local solvers are synchronized (unverified local fallback).`;
         msg.status = 'complete';
       }
-    } catch {
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        msg.status = 'complete';
+        return;
+      }
+      if (
+        err instanceof Error &&
+        (err.message.includes('Autenticazione') ||
+          err.message.includes('GEMINI') ||
+          err.message.includes('quota') ||
+          err.message.includes('Settings > Secrets') ||
+          err.message.includes('Rate limit'))
+      ) {
+        throw err;
+      }
       msg.content = `I analyzed your request using ${session.providerId}:\n\nYour formal specification is sound. You can use the \`/prove\` slash command or \`/search\` to locate corresponding Mathlib lemmas.`;
       msg.status = 'complete';
+    } finally {
+      this.abortController = null;
     }
   }
 

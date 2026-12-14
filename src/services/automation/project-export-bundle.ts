@@ -12,7 +12,7 @@
  * Computes SHA-256 integrity hash and size.
  */
 
-import * as fflate from 'fflate';
+import { strToU8, zipSync } from 'fflate';
 import { computeSha256 } from '../storage/hash-utils';
 import { EXCLUDED_ARCHIVE_PATHS } from '../../../shared/constants/archive-paths';
 
@@ -46,24 +46,24 @@ export async function createProjectExportBundle(
       (exc) => path.startsWith(exc) || path.includes(`/${exc}/`)
     );
     if (!isExcluded) {
-      zipObj[`vfs/${path.replace(/^\//, '')}`] = fflate.strToU8(content);
+      zipObj[`vfs/${path.replace(/^\//, '')}`] = strToU8(content);
     }
   }
 
   // 2. Metadata files
-  zipObj['meta/settings.json'] = fflate.strToU8(
+  zipObj['meta/settings.json'] = strToU8(
     JSON.stringify(input.settings ?? {}, null, 2)
   );
-  zipObj['meta/feature-flags.json'] = fflate.strToU8(
+  zipObj['meta/feature-flags.json'] = strToU8(
     JSON.stringify(input.flags ?? {}, null, 2)
   );
-  zipObj['meta/audit-log.json'] = fflate.strToU8(
+  zipObj['meta/audit-log.json'] = strToU8(
     JSON.stringify(input.auditLog ?? [], null, 2)
   );
-  zipObj['meta/bibliography.json'] = fflate.strToU8(
+  zipObj['meta/bibliography.json'] = strToU8(
     JSON.stringify(input.bibliography ?? [], null, 2)
   );
-  zipObj['meta/blueprint-dag.json'] = fflate.strToU8(
+  zipObj['meta/blueprint-dag.json'] = strToU8(
     JSON.stringify(input.blueprintDag ?? {}, null, 2)
   );
 
@@ -90,11 +90,11 @@ export async function createProjectExportBundle(
   };
 
   const manifestStr = JSON.stringify(manifest, null, 2);
-  zipObj['manifest.json'] = fflate.strToU8(manifestStr);
-  zipObj['ro-crate-metadata.json'] = fflate.strToU8(manifestStr);
+  zipObj['manifest.json'] = strToU8(manifestStr);
+  zipObj['ro-crate-metadata.json'] = strToU8(manifestStr);
 
   // 4. Compress to ZIP
-  const zipBytes = fflate.zipSync(zipObj, { level: 6 });
+  const zipBytes = zipSync(zipObj, { level: 6 });
   const sha256 = await computeSha256(zipBytes);
 
   return {

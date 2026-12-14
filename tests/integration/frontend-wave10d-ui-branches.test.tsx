@@ -74,7 +74,6 @@ import { WorkspaceGrid } from '../../src/components/Layout/WorkspaceGrid';
 import { ActivityBar } from '../../src/components/shell/ActivityBar';
 import { ProjectDiscoveryModal } from '../../src/components/discovery/ProjectDiscoveryModal';
 import { StorageSyncButton } from '../../src/components/storage/StorageSyncButton';
-import { MenuBar } from '../../src/components/navigation/MenuBar';
 import { CollaborationPanel } from '../../src/components/collaboration/CollaborationPanel';
 import { ProposalLoopPanel } from '../../src/components/femev/ProposalLoopPanel';
 import { TranslationPanel } from '../../src/components/femev/TranslationPanel';
@@ -117,8 +116,9 @@ import { McpToolsDrawer } from '../../src/components/mcp/McpToolsDrawer';
 import { SettingsModal } from '../../src/components/settings/SettingsModal';
 import { settingsStore } from '../../src/services/settings/settings-store';
 import { sharedWorkspaceClient } from '../../src/services/collaboration/blueprint-workspace-client';
-import { leanLspMcpClient } from '../../server/src/services/mcp/lean-lsp-mcp-client';
+import { defaultLeanLspClient } from '../../src/services/mcp/lean-lsp-client';
 import * as leanExecutor from '../../src/services/lean-executor';
+import { mathesisProvider } from '../../src/services/formalization/mathesis-provider';
 import { ExecutionError } from '../../src/types/execution';
 
 describe('Wave 10D — UI, Contexts, Navigation & Panel Branch Closure', () => {
@@ -211,7 +211,8 @@ describe('Wave 10D — UI, Contexts, Navigation & Panel Branch Closure', () => {
       fireEvent.click(reopenBtn);
     }
 
-    // Open NavigationDrawer and launch lazy workbench tools
+    // Switch to Laboratorio avanzato, then open NavigationDrawer and launch lazy workbench tools
+    fireEvent.click(screen.getByRole('button', { name: /^Laboratorio avanzato$/i }));
     const toolLabels = [
       'Discovery Hub',
       'Progetti',
@@ -308,25 +309,6 @@ describe('Wave 10D — UI, Contexts, Navigation & Panel Branch Closure', () => {
     fireEvent.click(screen.getByRole('button', { name: /Open Accessible Dialog/i }));
     fireEvent.click(screen.getByRole('button', { name: /Confirm Export/i }));
     sc.unmount();
-
-    // MenuBar with & without onOpenCommandPalette + contextKeyService toggle + menu click
-    const onOpenPalette = vi.fn();
-    const cmdSpy = vi.spyOn(commandRegistry, 'executeCommand').mockResolvedValue(undefined as never);
-    contextKeyService.setKey('editorHasSelection' as never, false);
-    const mb = render(<MenuBar onOpenCommandPalette={onOpenPalette} />);
-    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette/i }));
-    expect(onOpenPalette).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: /^File$/i }));
-    const menuItems = screen.queryAllByRole('menuitem');
-    if (menuItems.length > 0) {
-      fireEvent.click(menuItems[0]!);
-    }
-    mb.unmount();
-
-    const mb2 = render(<MenuBar />);
-    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette/i }));
-    expect(cmdSpy).toHaveBeenCalledWith('tools.commandPalette');
-    mb2.unmount();
 
     // StorageSyncButton variants via StorageContext + mocked providers
     vi.spyOn(apiClient, 'fetchAuthStatus').mockResolvedValue({
@@ -796,23 +778,11 @@ describe('Wave 10D — UI, Contexts, Navigation & Panel Branch Closure', () => {
       fireEvent.click(screen.getByRole('button', { name: /Verify 6-Kernel Consensus/i }));
     });
 
-    fireEvent.click(screen.getByRole('button', { name: /LeanFlow & LaTeX/i }));
-    fireEvent.change(screen.getByPlaceholderText('project_name'), { target: { value: 'my_paper' } });
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /^Formalize$/i }));
-    });
-    await waitFor(() => expect(screen.getByText(/Apply to Editor/i)).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /Apply to Editor/i }));
-    expect(onApplyEditor).toHaveBeenCalled();
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /AutoProve/i }));
-      fireEvent.click(screen.getByRole('button', { name: /Deep Screen/i }));
-    });
-
-    for (const tabName of ['PastaLean', 'LeanCert', 'Paperproof', 'Timeline', '6-Kernel']) {
+    for (const tabName of ['Paperproof', 'Timeline', '6-Kernel']) {
       fireEvent.click(screen.getByRole('button', { name: tabName }));
     }
-    fireEvent.click(screen.getByTitle(/Export verified Lean theorems via Lungo/i));
+    expect(screen.getByText(/Lean 4\.35\.0 Multi-Kernel Matrix/i)).toBeTruthy();
+    fireEvent.click(screen.getByTitle(/Close Drawer/i));
     fd.unmount();
 
     // ProposalLoopPanel
@@ -2062,7 +2032,7 @@ describe('Wave 10D — UI, Contexts, Navigation & Panel Branch Closure', () => {
     bwView.unmount();
 
     // McpToolsDrawer client + server search, filter & schema toggle
-    vi.spyOn(leanLspMcpClient, 'getSnapshot').mockReturnValue({
+    vi.spyOn(defaultLeanLspClient, 'getSnapshot').mockReturnValue({
       transport: 'stdio',
       isConnected: true,
     } as never);
@@ -2171,7 +2141,8 @@ describe('Wave 10D — UI, Contexts, Navigation & Panel Branch Closure', () => {
     const appView = render(<App />);
     await waitFor(() => expect(screen.getByText(/adm1 · ADMIN/i)).toBeTruthy());
 
-    // 1. Open left workbench dock & click DAG (blueprint) + LSpec + Pipeline + Archon + Chat
+    // 1. Switch to Laboratorio avanzato, open left workbench dock & click DAG (blueprint) + LSpec + Pipeline + Archon + Chat
+    fireEvent.click(screen.getByRole('button', { name: /^Laboratorio avanzato$/i }));
     fireEvent.click(screen.getByRole('button', { name: /Toggle Workbench Dock/i }));
     const dockAside = await waitFor(() => screen.getByLabelText('Workbench Left Dock'));
     for (const label of ['Chat', 'LSpec', 'Pipeline', 'Archon', 'DAG', 'Files']) {
@@ -2208,22 +2179,38 @@ describe('Wave 10D — UI, Contexts, Navigation & Panel Branch Closure', () => {
     fireEvent.click(screen.getByRole('button', { name: /Close Main\.lean/i })); // <= 1 guard
     fireEvent.keyDown(window, { key: 't', ctrlKey: true, shiftKey: true });
 
-    // 5. Open FemevDrawer, formalize & Apply to Editor while on .py tab (triggers applyCodeInEditor branch)
+    // 5. Open FemevDrawer and switch active tabs while on .py tab, then insert code via FEMEVView (triggers applyCodeInEditor branch)
     fireEvent.click(screen.getByRole('button', { name: /Apri menu navigazione/i }));
     const drawer = await waitFor(() => document.getElementById('navigation-drawer')!);
     await act(async () => {
       fireEvent.click(within(drawer).getByRole('button', { name: /^FEMEV Drawer$/i }));
     });
-    await waitFor(() => expect(screen.getByRole('button', { name: /LeanFlow & LaTeX/i })).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /LeanFlow & LaTeX/i }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Paperproof$/i })).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /^Paperproof$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Timeline$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^6-Kernel$/i }));
+    fireEvent.click(screen.getByTitle(/Close Drawer/i));
+
+    // 6. Switch to FEMEVView, insert formalized theorem while .py is active, then SettingsView + CommandPalette + Settings
+    featureFlagRegistry.set('ENABLE_MATHESIS', true);
+    vi.spyOn(mathesisProvider, 'formalize').mockResolvedValueOnce({
+      leanCode: 'theorem non_neg : 0 <= 1 := by omega',
+      leanScorerScore: 0.95,
+      accepted: true,
+    } as never);
+    fireEvent.keyDown(window, { key: '3', altKey: true });
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Mathesis Autoformalize/i })).toBeTruthy());
+    fireEvent.click(screen.getByRole('tab', { name: /Mathesis Autoformalize/i }));
+    const mathesisPrompt = await waitFor(() =>
+      screen.getByPlaceholderText(/Every natural number is greater than/i),
+    );
+    fireEvent.change(mathesisPrompt, { target: { value: 'Every natural number is non-negative' } });
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /^Formalize$/i }));
     });
-    const applyToEdBtn = await waitFor(() => screen.getByRole('button', { name: /Apply to Editor/i }));
-    fireEvent.click(applyToEdBtn);
+    const insertCodeBtn = await waitFor(() => screen.getByRole('button', { name: /Insert into active file/i }));
+    fireEvent.click(insertCodeBtn);
 
-    // 6. Switch to FEMEVView & SettingsView + CommandPalette (Ctrl+K) + Settings (Ctrl+,)
-    fireEvent.keyDown(window, { key: '3', altKey: true });
     fireEvent.keyDown(window, { key: '6', altKey: true });
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
     fireEvent.keyDown(window, { key: ',', ctrlKey: true });

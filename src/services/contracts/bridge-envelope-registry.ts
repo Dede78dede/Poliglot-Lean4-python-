@@ -1,7 +1,7 @@
 /**
- * Bridge Envelope Registry (Phase 13, Sprint 13.1 — Full 18/18 Coverage)
+ * Bridge Envelope Registry (Sprint 6 — 12/12 Active Migrated Bridges)
  *
- * Implements the Unified ResultEnvelope<T> layer across all 18 bridge services.
+ * Implements the Unified ResultEnvelope<T> layer across all 12 active bridge services.
  * Ensures consistent serialization of successes, typed BridgeErrors,
  * and correlationId propagation.
  */
@@ -19,63 +19,21 @@ import {
   type TwoFileWorkspaceResult,
 } from '../../../server/src/services/pastalean/pastalean-bridge';
 
-// 2. LungoBridge
-import {
-  lungoBridge,
-  type LungoBridgeIrOutput,
-  type LungoCheckedClaim,
-  type LungoCodegenRequest,
-  type LungoCodegenResult,
-  type LungoMultiTargetBundle,
-} from '../../../server/src/services/lungo/lungo-bridge';
-
-// 3. LeanFlowBridge
-import {
-  leanFlowBridge,
-  type LeanFlowFormalizeRequest,
-  type LeanFlowFormalizeResult,
-  type LeanFlowProveRequest,
-  type LeanFlowProveResult,
-  type LeanFlowStatus,
-} from '../../../server/src/services/leanflow/leanflow-bridge';
-
-// 4. LeanCertBridge
+// 2. LeanCertBridge
 import {
   leanCertBridge,
   type LeanCertVerifyRequest,
   type LeanCertVerifyResult,
 } from '../../../server/src/services/leancert/leancert-bridge';
 
-// 5. NumpySpecBridge
-import {
-  numpySpecBridge,
-  type MatrixOperation,
-  type MatrixVerificationResult,
-} from '../../../server/src/services/numpyspec/numpyspec-bridge';
-
-// 6. NerodiaBridge
-import {
-  nerodiaBridge,
-  type NerodiaCompilationResult,
-  type NerodiaModuleRequest,
-} from '../../../server/src/services/nerodia/nerodia-bridge';
-
-// 7. ProvePyBridge
+// 3. ProvePyBridge
 import {
   provepyBridge,
   type ProvepyRequest,
   type ProvepyResult,
 } from '../../../server/src/services/provepy/provepy-bridge';
 
-// 8. FaithfulnessGate (LeanScreenBridge)
-import {
-  leanScreenBridge,
-  type LeanScreenDeepResult,
-  type LeanScreenFastResult,
-  type LeanScreenPair,
-} from '../../../server/src/services/leanscreen/leanscreen-bridge';
-
-// 9. SpanBridge (LatexIngestionService)
+// 4. SpanBridge (LatexIngestionService)
 import {
   latexIngestionService,
   type LatexEnvironment,
@@ -84,41 +42,35 @@ import {
   type SymPyTranslationResult,
 } from '../../../server/src/services/latex/latex-ingestion';
 
-// 10. LeanBlueprintClient
+// 5. LeanBlueprintClient
 import {
   leanBlueprintClient,
   type LeanBlueprintRenderOptions,
 } from '../../../server/src/services/blueprint/leanblueprint-client';
 
-// 11. LeanArchitectBridge
+// 6. LeanArchitectBridge
 import {
   leanArchitectBridge,
   type LeanArchitectExtractedItem,
   type LeanArchitectExtractionResult,
 } from '../../../server/src/services/blueprint/leanarchitect-bridge';
 
-// 12. CramfBridge
-import {
-  cramfBridge,
-  type CramfRetrievalResult,
-} from '../../../server/src/services/cramf/cramf-bridge';
-
-// 13. ProofReuseService
+// 7. ProofReuseService
 import { proofReuseService, type ProofReuseQuery, type ProofReuseResult } from '../proof/reuse/proof-reuse-service';
 
-// 14. ProposalLoop
+// 8. ProposalLoop
 import { proposalLoop, type ProposalLoopResult, type ProposalLoopConfig } from '../proof/proposal-loop/proposal-loop';
 
-// 15. TranslationFidelityGate
+// 9. TranslationFidelityGate
 import { translationFidelityGate, type FidelityCheckRequest, type FidelityCheckResult } from '../translation/fidelity-gate';
 
-// 16. LP2Adapter
+// 10. LP2Adapter
 import { lp2Adapter, type LP2TranslationResult } from '../translation/lp2-adapter';
 
-// 17. MathesisProvider
+// 11. MathesisProvider
 import { mathesisProvider, type MathesisFormalizeRequest, type MathesisFormalizeResult } from '../formalization/mathesis-provider';
 
-// 18. TreeThinkProvider
+// 12. TreeThinkProvider
 import { treeThinkProvider, type TreeSearchRequest, type TreeSearchResult } from '../proof/treethink/treethink-provider';
 
 export interface BridgeEnvelopeAdapters {
@@ -127,31 +79,11 @@ export interface BridgeEnvelopeAdapters {
     attemptProof(leanCode: string, theoremName: string, correlationId?: string): Promise<ResultEnvelope<PastaLeanProofAttempt>>;
     generateTwoFileBundle(request: PastaLeanTranslationRequest, correlationId?: string): Promise<ResultEnvelope<TwoFileWorkspaceResult>>;
   };
-  lungo: {
-    generateBridgeIr(leanCode: string, claimsToCarry?: readonly LungoCheckedClaim[], correlationId?: string): Promise<ResultEnvelope<LungoBridgeIrOutput>>;
-    generateCode(request: LungoCodegenRequest, correlationId?: string): Promise<ResultEnvelope<LungoCodegenResult>>;
-    exportMultiTargetBundle(request: LungoCodegenRequest, correlationId?: string): Promise<ResultEnvelope<LungoMultiTargetBundle>>;
-  };
-  leanFlow: {
-    formalize(request: LeanFlowFormalizeRequest, correlationId?: string): Promise<ResultEnvelope<LeanFlowFormalizeResult>>;
-    prove(request: LeanFlowProveRequest, correlationId?: string): Promise<ResultEnvelope<LeanFlowProveResult>>;
-    getStatus(runId: string, correlationId?: string): Promise<ResultEnvelope<LeanFlowStatus>>;
-  };
   leanCert: {
     verifyNumeric(request: LeanCertVerifyRequest, correlationId?: string): Promise<ResultEnvelope<LeanCertVerifyResult>>;
   };
-  numpySpec: {
-    checkMatrixOperation(op: MatrixOperation, correlationId?: string): Promise<ResultEnvelope<MatrixVerificationResult>>;
-  };
-  nerodia: {
-    compileModule(request: NerodiaModuleRequest, currentToolchain?: string, correlationId?: string): Promise<ResultEnvelope<NerodiaCompilationResult>>;
-  };
   provepy: {
     verifyFunction(request: ProvepyRequest, correlationId?: string): Promise<ResultEnvelope<ProvepyResult>>;
-  };
-  faithfulnessGate: {
-    checkFast(pair: LeanScreenPair, correlationId?: string): Promise<ResultEnvelope<LeanScreenFastResult>>;
-    checkDeep(pair: LeanScreenPair, budgetUsd?: number, correlationId?: string): Promise<ResultEnvelope<LeanScreenDeepResult>>;
   };
   span: {
     extractEnvironments(latexSource: string, correlationId?: string): Promise<ResultEnvelope<readonly LatexEnvironment[]>>;
@@ -179,9 +111,6 @@ export interface BridgeEnvelopeAdapters {
       extracted: readonly LeanArchitectExtractedItem[],
       correlationId?: string
     ): Promise<ResultEnvelope<{ nodes: readonly BlueprintNode[]; edges: readonly BlueprintEdge[] }>>;
-  };
-  cramf: {
-    augmentLeanFlow(conceptKeywords: string, correlationId?: string): Promise<ResultEnvelope<CramfRetrievalResult>>;
   };
   proofReuse: {
     search(query: ProofReuseQuery, correlationId?: string): Promise<ResultEnvelope<readonly ProofReuseResult[]>>;
@@ -213,43 +142,13 @@ export const bridgeAdapters: BridgeEnvelopeAdapters = {
     generateTwoFileBundle: async (request, correlationId = StructuredLogger.generateCorrelationId()) =>
       withEnvelope(() => pastaLeanBridge.generateTwoFileBundle(request), correlationId),
   },
-  lungo: {
-    generateBridgeIr: async (leanCode, claimsToCarry, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => lungoBridge.generateBridgeIr(leanCode, claimsToCarry), correlationId),
-    generateCode: async (request, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => lungoBridge.generateCode(request), correlationId),
-    exportMultiTargetBundle: async (request, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => lungoBridge.exportMultiTargetBundle(request), correlationId),
-  },
-  leanFlow: {
-    formalize: async (request, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => leanFlowBridge.formalize(request), correlationId),
-    prove: async (request, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => leanFlowBridge.prove(request), correlationId),
-    getStatus: async (runId, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => leanFlowBridge.getStatus(runId), correlationId),
-  },
   leanCert: {
     verifyNumeric: async (request, correlationId = StructuredLogger.generateCorrelationId()) =>
       withEnvelope(() => leanCertBridge.verifyNumeric(request), correlationId),
   },
-  numpySpec: {
-    checkMatrixOperation: async (op, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => numpySpecBridge.checkMatrixOperation(op), correlationId),
-  },
-  nerodia: {
-    compileModule: async (request, currentToolchain, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => nerodiaBridge.compileModule(request, currentToolchain), correlationId),
-  },
   provepy: {
     verifyFunction: async (request, correlationId = StructuredLogger.generateCorrelationId()) =>
       withEnvelope(() => provepyBridge.verifyFunction(request), correlationId),
-  },
-  faithfulnessGate: {
-    checkFast: async (pair, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => leanScreenBridge.checkFast(pair), correlationId),
-    checkDeep: async (pair, budgetUsd, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => leanScreenBridge.checkDeep(pair, budgetUsd), correlationId),
   },
   span: {
     extractEnvironments: async (latexSource, correlationId = StructuredLogger.generateCorrelationId()) =>
@@ -281,10 +180,6 @@ export const bridgeAdapters: BridgeEnvelopeAdapters = {
     syncWithBlueprintDag: async (existingDag, extracted, correlationId = StructuredLogger.generateCorrelationId()) =>
       withEnvelope(async () => leanArchitectBridge.syncWithBlueprintDag(existingDag, extracted), correlationId),
   },
-  cramf: {
-    augmentLeanFlow: async (conceptKeywords, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => cramfBridge.augmentLeanFlow(conceptKeywords), correlationId),
-  },
   proofReuse: {
     search: async (query, correlationId = StructuredLogger.generateCorrelationId()) =>
       withEnvelope(() => proofReuseService.search(query), correlationId),
@@ -314,21 +209,15 @@ export const bridgeAdapters: BridgeEnvelopeAdapters = {
 };
 
 /**
- * Static registry of all 18 bridge services migrated to ResultEnvelope<T>
+ * Static registry of all 12 active bridge services migrated to ResultEnvelope<T>
  */
 export const MIGRATED_BRIDGES = [
   'PastaLeanBridge',
-  'LungoBridge',
-  'LeanFlowBridge',
   'LeanCertBridge',
-  'NumpySpecBridge',
-  'NerodiaBridge',
   'ProvePyBridge',
-  'FaithfulnessGate',
   'SpanBridge',
   'LeanBlueprintClient',
   'LeanArchitectBridge',
-  'CramfBridge',
   'ProofReuseService',
   'ProposalLoop',
   'TranslationFidelityGate',

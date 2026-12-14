@@ -1,11 +1,4 @@
-import React from 'react';
-import {
-  MenuTrigger,
-  Popover,
-  Menu as AriaMenu,
-  MenuItem as AriaMenuItem,
-  type Key,
-} from 'react-aria-components';
+import React, { useState, useRef, useEffect } from 'react';
 import { cn } from '../lib/cn';
 
 export interface MenuItemData {
@@ -20,7 +13,7 @@ export interface MenuItemData {
 export interface MenuProps {
   readonly trigger: React.ReactNode;
   readonly items: readonly MenuItemData[];
-  readonly onAction?: (key: Key) => void;
+  readonly onAction?: (key: string) => void;
   readonly ariaLabel?: string;
   readonly className?: string;
 }
@@ -32,43 +25,83 @@ export function Menu({
   ariaLabel = 'Menu options',
   className,
 }: MenuProps): React.JSX.Element {
+  const [isOpen, setIsOpen] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const handleClick = () => setIsOpen((prev) => !prev);
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setIsOpen(true);
+      }
+    };
+    el.addEventListener('click', handleClick);
+    el.addEventListener('keydown', handleKeyDown);
+    return () => {
+      el.removeEventListener('click', handleClick);
+      el.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isOpen]);
+
   return (
-    <MenuTrigger>
-      {trigger}
-      <Popover
-        className={({ isEntering, isExiting }) =>
-          cn(
-            'min-w-[180px] rounded-md border border-slate-700 bg-slate-900 p-1 shadow-lg text-slate-100 z-50',
-            isEntering && 'animate-in fade-in zoom-in-95 duration-100',
-            isExiting && 'animate-out fade-out zoom-out-95 duration-75',
-            className
-          )
-        }
-      >
-        <AriaMenu
+    <div ref={containerRef} className="relative inline-block">
+      <div ref={triggerRef} className="inline-flex">
+        {trigger}
+      </div>
+
+      {isOpen && (
+        <div
+          role="menu"
           aria-label={ariaLabel}
-          onAction={(key) => {
-            const item = items.find((i) => i.id === key);
-            item?.onAction?.();
-            onAction?.(key);
-          }}
-          className="outline-hidden flex flex-col gap-0.5"
+          className={cn(
+            'absolute left-0 mt-1 min-w-[180px] rounded-md border border-slate-700 bg-slate-900 p-1 shadow-lg text-slate-100 z-50 outline-hidden flex flex-col gap-0.5',
+            className
+          )}
         >
           {items.map((item) => (
-            <AriaMenuItem
+            <button
               key={item.id}
-              id={item.id}
-              isDisabled={item.disabled}
-              className={({ isFocused, isDisabled }) =>
-                cn(
-                  'flex items-center justify-between px-2.5 py-1.5 text-xs rounded transition-colors cursor-pointer outline-hidden select-none',
-                  isFocused && 'bg-blue-600 text-white',
-                  !isFocused && 'text-slate-300 hover:text-white',
-                  item.destructive && !isFocused && 'text-rose-400 hover:text-rose-300',
-                  item.destructive && isFocused && 'bg-rose-600 text-white',
-                  isDisabled && 'opacity-40 cursor-not-allowed'
-                )
-              }
+              type="button"
+              role="menuitem"
+              disabled={item.disabled}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (item.disabled) return;
+                item.onAction?.();
+                onAction?.(item.id);
+                setIsOpen(false);
+              }}
+              className={cn(
+                'flex items-center justify-between px-2.5 py-1.5 text-xs rounded transition-colors cursor-pointer outline-hidden select-none text-left focus-visible:ring-2 focus-visible:ring-blue-500',
+                item.destructive
+                  ? 'text-rose-400 hover:bg-rose-600 hover:text-white'
+                  : 'text-slate-300 hover:bg-blue-600 hover:text-white',
+                item.disabled && 'opacity-40 cursor-not-allowed'
+              )}
             >
               <span>{item.label}</span>
               {item.shortcut && (
@@ -76,10 +109,10 @@ export function Menu({
                   {item.shortcut}
                 </span>
               )}
-            </AriaMenuItem>
+            </button>
           ))}
-        </AriaMenu>
-      </Popover>
-    </MenuTrigger>
+        </div>
+      )}
+    </div>
   );
 }

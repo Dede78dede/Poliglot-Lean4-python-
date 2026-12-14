@@ -2,7 +2,7 @@
  * Test Suite 185: Feature Flag Governance & Audit Verification (Pre-Flight 14.9.9, Window 1)
  *
  * Validates:
- * 185.1: reports/feature-flag-audit.md exists and covers 62/62 registered flags.
+ * 185.1: reports/feature-flag-audit.md exists and covers 50/50 registered flags.
  * 185.2: 100% of registered flags have an assigned squad owner and valid behaviorWhenOff.
  * 185.3: npm run check-flag-expiry:strict passes with 0 untracked expired flags.
  * 185.4: Simulated flag with missing metadata fails the strict validation check.
@@ -19,16 +19,16 @@ export async function runSuite185(): Promise<void> {
 
   const rootDir = process.cwd();
 
-  // 185.1: reports/feature-flag-audit.md exists and has 62 flags
+  // 185.1: reports/feature-flag-audit.md exists and has 50 flags
   const auditPath = path.join(rootDir, 'reports/feature-flag-audit.md');
   assert.ok(fs.existsSync(auditPath), 'reports/feature-flag-audit.md must exist');
   const auditContent = fs.readFileSync(auditPath, 'utf-8');
-  assert.ok(auditContent.includes('**Total Registered Flags**: 62'));
-  console.log('  ✓ 185.1 reports/feature-flag-audit.md audits all 62 registered feature flags');
+  assert.ok(auditContent.includes('**Total Registered Flags**: 50'));
+  console.log('  ✓ 185.1 reports/feature-flag-audit.md audits all 50 registered feature flags');
 
   // 185.2: 100% of flags have owner and behaviorWhenOff
   const flags = Object.entries(FEATURE_FLAGS);
-  assert.equal(flags.length, 62);
+  assert.equal(flags.length, 50);
   for (const [name, meta] of flags) {
     assert.ok(meta.owner && meta.owner.length > 0, `Flag ${name} must have owner`);
     assert.ok(['503', '404', 'noop'].includes(meta.behaviorWhenOff), `Flag ${name} invalid behaviorWhenOff`);
@@ -46,7 +46,7 @@ export async function runSuite185(): Promise<void> {
   // 185.4: Simulated flag with past expiry date detected
   const simulatedFutureDate = new Date('2030-01-01T00:00:00Z');
   const futureCheck = checkFlagExpiry(simulatedFutureDate);
-  assert.ok(futureCheck.expiredFlags.length >= 60, 'All flags expiring before 2030 must be caught');
+  assert.ok(futureCheck.expiredFlags.length >= 48, 'All flags expiring before 2030 must be caught');
   console.log('  ✓ 185.4 Flag expiry detection accurately flags future expired items');
 }
 

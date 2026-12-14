@@ -71,7 +71,6 @@ import {
 import { SessionManager } from '../../server/src/services/session-manager';
 import { UserStore } from '../../server/src/services/auth/user-store';
 import { BlueprintSyncService } from '../../server/src/services/proof/blueprint-sync';
-import { NumpySpecBridge } from '../../server/src/services/numpyspec/numpyspec-bridge';
 import { ProvepyBridge } from '../../server/src/services/provepy/provepy-bridge';
 import { AxleRepairService } from '../../server/src/services/autocorrect/axle-repair';
 import { parseLeanProjectSyntax } from '../../server/src/services/lean-parser-fallback';
@@ -960,13 +959,6 @@ describe('Backend Routes & Services Gap Closure', () => {
     wsClient.close();
     await new Promise<void>((resolve) => setTimeout(resolve, 50));
     await new Promise<void>((resolve) => relayServer.close(() => resolve()));
-
-    const np = new NumpySpecBridge();
-    expect((await np.checkMatrixOperation({ operation: 'matmul', shapeA: [2, 2], shapeB: [2, 2], elementType: 'Float' })).enabled).toBe(false);
-    np.setEnabled(true);
-    expect((await np.checkMatrixOperation({ operation: 'matmul', shapeA: [2, 3], shapeB: [2, 2], elementType: 'Float' })).dimensionsCompatible).toBe(false);
-    expect((await np.checkMatrixOperation({ operation: 'inv', shapeA: [2, 3], elementType: 'Float' })).dimensionsCompatible).toBe(false);
-    expect((await np.checkMatrixOperation({ operation: 'matmul', shapeA: [2, 3], shapeB: [3, 4], elementType: 'Rat' })).dimensionsCompatible).toBe(true);
 
     const pp = new ProvepyBridge();
     expect((await pp.verifyFunction({ pythonSource: 'def f(x): return x', functionName: 'f' })).enabled).toBe(false);

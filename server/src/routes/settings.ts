@@ -21,8 +21,14 @@ import {
 } from '../../../shared/settings/settings-types';
 import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import { APP_ROLES } from '../../../shared/auth/roles';
-import { requireRole, type AuthenticatedRequest } from '../middleware/auth';
+import { extractRequestTenantId, requireRole, type AuthenticatedRequest } from '../middleware/auth';
 import { validateRequest, getValidated } from '../middleware/validate-request';
+import type { PersistenceStore, SyncPersistenceBridge } from '../persistence/persistence-types';
+
+export interface CreateSettingsRouterOptions {
+  readonly storagePath?: string;
+  readonly persistence?: PersistenceStore;
+}
 
 const SETTINGS_STORAGE_PATH = path.resolve('data/settings.json');
 const SETTINGS_KEY_SALT = 'polyglot-settings-aes256-gcm-v1';
@@ -37,9 +43,19 @@ interface EncryptedSettingsEnvelope {
 
 let cachedEnvSeed: string | undefined;
 let cachedEnvKey: Buffer | undefined;
-let ephemeralProcessKey: Buffer | undefined;
+const fallbackEphemeralKeyMap = new Map<string, Buffer>();
 
-function getEncryptionKey(): Buffer {
+function resolveKeyfilePath(storagePath: string): { dir: string; keyPath: string } {
+  const resolvedStorage = path.resolve(storagePath);
+  const dir = path.dirname(resolvedStorage);
+  const keyPath = path.resolve(dir, '.settings.key');
+  if (!keyPath.startsWith(dir + path.sep)) {
+    throw new Error('SETTINGS_KEYFILE_PATH_ESCAPE');
+  }
+  return { dir, keyPath };
+}
+
+function getEncryptionKey(storagePath = SETTINGS_STORAGE_PATH): Buffer {
   const configured = process.env['POLYGLOT_SETTINGS_ENCRYPTION_KEY']?.trim();
   if (configured) {
     if (cachedEnvKey && cachedEnvSeed === configured) {
@@ -50,10 +66,46 @@ function getEncryptionKey(): Buffer {
     return cachedEnvKey;
   }
 
-  if (!ephemeralProcessKey) {
-    ephemeralProcessKey = crypto.randomBytes(32);
+  if (process.env['NODE_ENV'] === 'production') {
+    throw new Error(
+      'CRITICAL SECURITY VIOLATION: POLYGLOT_SETTINGS_ENCRYPTION_KEY is required in production.',
+    );
   }
-  return ephemeralProcessKey;
+
+  const { dir, keyPath } = resolveKeyfilePath(storagePath);
+
+  try {
+    if (fs.existsSync(keyPath)) {
+      const hex = fs.readFileSync(keyPath, 'utf-8').trim();
+      if (/^[0-9a-f]{64}$/i.test(hex)) {
+        return Buffer.from(hex, 'hex');
+      }
+    }
+  } catch {
+    // Fall through to generate a fresh local keyfile
+  }
+
+  const fallbackCached = fallbackEphemeralKeyMap.get(keyPath);
+  if (fallbackCached) {
+    return fallbackCached;
+  }
+
+  const generated = crypto.randomBytes(32);
+  try {
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    fs.writeFileSync(keyPath, generated.toString('hex'), {
+      encoding: 'utf-8',
+      mode: 0o600,
+    });
+    fs.chmodSync(keyPath, 0o600);
+    return generated;
+  } catch {
+    // Best-effort in read-only test contexts; keep cached in RAM for that path
+    fallbackEphemeralKeyMap.set(keyPath, generated);
+    return generated;
+  }
 }
 
 function isEncryptedEnvelope(value: unknown): value is EncryptedSettingsEnvelope {
@@ -68,8 +120,11 @@ function isEncryptedEnvelope(value: unknown): value is EncryptedSettingsEnvelope
   );
 }
 
-export function encryptSettingsPayload(settings: PolyglotSettings): string {
-  const key = getEncryptionKey();
+export function encryptSettingsPayload(
+  settings: PolyglotSettings,
+  storagePath = SETTINGS_STORAGE_PATH,
+): string {
+  const key = getEncryptionKey(storagePath);
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
   const plaintext = Buffer.from(JSON.stringify(settings), 'utf-8');
@@ -86,9 +141,12 @@ export function encryptSettingsPayload(settings: PolyglotSettings): string {
   return JSON.stringify(envelope, null, 2);
 }
 
-export function decryptSettingsPayload(rawJson: unknown): PolyglotSettings | null {
+export function decryptSettingsPayload(
+  rawJson: unknown,
+  storagePath = SETTINGS_STORAGE_PATH,
+): PolyglotSettings | null {
   if (isEncryptedEnvelope(rawJson)) {
-    const key = getEncryptionKey();
+    const key = getEncryptionKey(storagePath);
     const iv = Buffer.from(rawJson.iv, 'base64');
     const tag = Buffer.from(rawJson.tag, 'base64');
     const ciphertext = Buffer.from(rawJson.ciphertext, 'base64');
@@ -162,7 +220,7 @@ function loadSettingsFromDisk(storagePath = SETTINGS_STORAGE_PATH): PolyglotSett
       return fallback;
     }
     const raw = fs.readFileSync(storagePath, 'utf-8');
-    const decrypted = decryptSettingsPayload(JSON.parse(raw));
+    const decrypted = decryptSettingsPayload(JSON.parse(raw), storagePath);
     if (decrypted) {
       return decrypted;
     }
@@ -178,7 +236,7 @@ function saveSettingsToDisk(settings: PolyglotSettings, storagePath = SETTINGS_S
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    fs.writeFileSync(storagePath, encryptSettingsPayload(settings), {
+    fs.writeFileSync(storagePath, encryptSettingsPayload(settings, storagePath), {
       encoding: 'utf-8',
       mode: 0o600,
     });
@@ -197,9 +255,56 @@ function syncFlagsToRegistry(flags: Readonly<Record<string, boolean>>): void {
   }
 }
 
-export function createSettingsRouter(storagePath = SETTINGS_STORAGE_PATH): Router {
+function loadTenantSettings(
+  tenantId: string,
+  storagePath: string,
+  persistenceSync?: SyncPersistenceBridge,
+): PolyglotSettings {
+  if (persistenceSync) {
+    const fallback: PolyglotSettings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+    try {
+      const row = persistenceSync.getSettingsSync(tenantId);
+      if (!row) return fallback;
+      const decrypted = decryptSettingsPayload(JSON.parse(row.payloadJson), storagePath);
+      return decrypted ?? fallback;
+    } catch {
+      return fallback;
+    }
+  }
+  return loadSettingsFromDisk(storagePath);
+}
+
+function saveTenantSettings(
+  tenantId: string,
+  settings: PolyglotSettings,
+  storagePath: string,
+  persistenceSync?: SyncPersistenceBridge,
+): void {
+  if (persistenceSync) {
+    persistenceSync.saveSettingsSync({
+      tenantId,
+      payloadJson: encryptSettingsPayload(settings, storagePath),
+      updatedAt: new Date().toISOString(),
+    });
+    return;
+  }
+  saveSettingsToDisk(settings, storagePath);
+}
+
+export function createSettingsRouter(
+  storagePathOrOptions: string | CreateSettingsRouterOptions = SETTINGS_STORAGE_PATH,
+): Router {
   const router = Router();
-  let currentSettings: PolyglotSettings = loadSettingsFromDisk(storagePath);
+  const storagePath =
+    typeof storagePathOrOptions === 'string'
+      ? storagePathOrOptions
+      : (storagePathOrOptions.storagePath ?? SETTINGS_STORAGE_PATH);
+  const persistenceSync =
+    typeof storagePathOrOptions === 'string' ? undefined : storagePathOrOptions.persistence?.sync;
+
+  let diskSettingsCache: PolyglotSettings | null = persistenceSync
+    ? null
+    : loadSettingsFromDisk(storagePath);
 
   const readSettingsGuard = requireRole(
     APP_ROLES.ADMIN,
@@ -211,8 +316,12 @@ export function createSettingsRouter(storagePath = SETTINGS_STORAGE_PATH): Route
   // GET /api/v1/settings
   router.get('/', readSettingsGuard, (req: Request, res: Response) => {
     const authReq = req as AuthenticatedRequest;
+    const tenantId = extractRequestTenantId(req);
+    const activeSettings = persistenceSync
+      ? loadTenantSettings(tenantId, storagePath, persistenceSync)
+      : (diskSettingsCache ?? loadSettingsFromDisk(storagePath));
     res.status(200).json({
-      settings: sanitizeSettingsForResponse(currentSettings),
+      settings: sanitizeSettingsForResponse(activeSettings),
       editable: authReq.userRole === APP_ROLES.ADMIN,
     });
   });
@@ -222,21 +331,32 @@ export function createSettingsRouter(storagePath = SETTINGS_STORAGE_PATH): Route
     '/',
     requireRole(APP_ROLES.ADMIN),
     validateRequest({ body: PolyglotSettingsSchema }),
-    (_req: Request, res: Response): void => {
+    (req: Request, res: Response): void => {
+      const tenantId = extractRequestTenantId(req);
       const { body } = getValidated<Record<string, string>, Record<string, unknown>, PolyglotSettings>(res);
-      currentSettings = mergePreservingSecrets(body, currentSettings);
-      syncFlagsToRegistry(currentSettings.flags);
-      saveSettingsToDisk(currentSettings, storagePath);
+      const previous = persistenceSync
+        ? loadTenantSettings(tenantId, storagePath, persistenceSync)
+        : (diskSettingsCache ?? loadSettingsFromDisk(storagePath));
+      const merged = mergePreservingSecrets(body, previous);
+      syncFlagsToRegistry(merged.flags);
+      if (!persistenceSync) {
+        diskSettingsCache = merged;
+      }
+      saveTenantSettings(tenantId, merged, storagePath, persistenceSync);
       res.status(200).json({
         success: true,
-        settings: sanitizeSettingsForResponse(currentSettings),
+        settings: sanitizeSettingsForResponse(merged),
       });
     }
   );
 
   // POST /api/v1/settings/export (always returns masked secrets)
-  router.post('/export', readSettingsGuard, (_req: Request, res: Response) => {
-    const sanitized = sanitizeSettingsForResponse(currentSettings);
+  router.post('/export', readSettingsGuard, (req: Request, res: Response) => {
+    const tenantId = extractRequestTenantId(req);
+    const activeSettings = persistenceSync
+      ? loadTenantSettings(tenantId, storagePath, persistenceSync)
+      : (diskSettingsCache ?? loadSettingsFromDisk(storagePath));
+    const sanitized = sanitizeSettingsForResponse(activeSettings);
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', 'attachment; filename="polyglot-settings.json"');
     res.status(200).send(JSON.stringify(sanitized, null, 2));
@@ -247,14 +367,21 @@ export function createSettingsRouter(storagePath = SETTINGS_STORAGE_PATH): Route
     '/import',
     requireRole(APP_ROLES.ADMIN),
     validateRequest({ body: PolyglotSettingsSchema }),
-    (_req: Request, res: Response): void => {
+    (req: Request, res: Response): void => {
+      const tenantId = extractRequestTenantId(req);
       const { body } = getValidated<Record<string, string>, Record<string, unknown>, PolyglotSettings>(res);
-      currentSettings = mergePreservingSecrets(body, currentSettings);
-      syncFlagsToRegistry(currentSettings.flags);
-      saveSettingsToDisk(currentSettings, storagePath);
+      const previous = persistenceSync
+        ? loadTenantSettings(tenantId, storagePath, persistenceSync)
+        : (diskSettingsCache ?? loadSettingsFromDisk(storagePath));
+      const merged = mergePreservingSecrets(body, previous);
+      syncFlagsToRegistry(merged.flags);
+      if (!persistenceSync) {
+        diskSettingsCache = merged;
+      }
+      saveTenantSettings(tenantId, merged, storagePath, persistenceSync);
       res.status(200).json({
         success: true,
-        settings: sanitizeSettingsForResponse(currentSettings),
+        settings: sanitizeSettingsForResponse(merged),
       });
     }
   );

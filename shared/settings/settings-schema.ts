@@ -23,6 +23,7 @@ export const AppearanceSettingsSchema = z.object({
   accentColor: z.string(),
   activityBarSize: z.enum(['default', 'compact']),
   sidePanelPosition: z.enum(['left', 'right']),
+  workspaceMode: z.enum(['core', 'lab']).optional(),
 }).strict();
 
 export const RuntimeSettingsSchema = z.object({

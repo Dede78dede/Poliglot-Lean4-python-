@@ -50,9 +50,9 @@ describe('Registry & Boundary Integrity (Sprint 2)', () => {
     }
   });
 
-  it('validates governance metadata for all 62 FEATURE_FLAGS entries', () => {
+  it('validates governance metadata for all 50 FEATURE_FLAGS entries', () => {
     const entries = Object.entries(FEATURE_FLAGS);
-    expect(entries.length).toBeGreaterThanOrEqual(62);
+    expect(entries.length).toBeGreaterThanOrEqual(50);
     const now = Date.now();
     const listedNames = new Set<string>(featureFlagRegistry.list().map((f) => f.name));
 

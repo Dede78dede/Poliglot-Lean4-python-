@@ -402,6 +402,9 @@ describe('Frontend Wave 6 App Core, SettingsModal, AuthModal, NotebookPanel & CA
     // Split view button
     fireEvent.click(screen.getByRole('button', { name: /Toggle Split View/i }));
 
+    // Enable Laboratorio avanzato before testing Lab editor actions & drawer tools
+    fireEvent.click(screen.getByRole('button', { name: /^Laboratorio avanzato$/i }));
+
     // Header Auto-Correction & Proof Automation & Settings & Command Palette buttons
     fireEvent.click(screen.getByRole('button', { name: /^Auto-Correction$/i }));
     await waitFor(() => expect(screen.getByRole('complementary', { name: /5-Level Auto-Correction System/i })).toBeTruthy());

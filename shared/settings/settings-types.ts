@@ -34,6 +34,7 @@ export interface AppearanceSettings {
   accentColor: string;
   activityBarSize: 'default' | 'compact';
   sidePanelPosition: 'left' | 'right';
+  workspaceMode?: 'core' | 'lab';
 }
 
 export interface RuntimeSettings {
@@ -114,6 +115,7 @@ export const DEFAULT_SETTINGS: Readonly<PolyglotSettings> = Object.freeze({
     accentColor: '#3b82f6',
     activityBarSize: 'default' as const,
     sidePanelPosition: 'left' as const,
+    workspaceMode: 'core' as const,
   },
   runtime: {
     pyodideVersion: '0.27.2',
@@ -123,7 +125,7 @@ export const DEFAULT_SETTINGS: Readonly<PolyglotSettings> = Object.freeze({
     memoryLimitMb: 1024,
   },
   providers: {
-    gemini: { id: 'gemini', enabled: true, defaultModel: 'gemini-2.5-flash', priorityOrder: 1 },
+    gemini: { id: 'gemini', enabled: true, defaultModel: 'gemini-4-hydrogen', priorityOrder: 1 },
     'nvidia-nim': { id: 'nvidia-nim', enabled: true, defaultModel: 'meta/llama-3.3-70b-instruct', priorityOrder: 2 },
     groq: { id: 'groq', enabled: true, defaultModel: 'llama-3.3-70b-versatile', priorityOrder: 3 },
     cerebras: { id: 'cerebras', enabled: true, defaultModel: 'llama3.1-70b', priorityOrder: 4 },

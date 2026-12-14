@@ -704,6 +704,7 @@ describe('Wave 10C — UI Modals, Explorer, Tabs & App Shell Branch Coverage', (
     });
     await waitFor(() => expect(screen.getByText(/Autenticazione richiesta/i)).toBeTruthy());
 
+    fireEvent.click(screen.getByRole('button', { name: /^Laboratorio avanzato$/i }));
     fireEvent.click(screen.getByRole('button', { name: /Toggle Diff Viewer/i }));
     fireEvent.click(screen.getByRole('button', { name: /Toggle Real-Time Collaboration/i }));
     fireEvent.click(screen.getByRole('button', { name: /Toggle Split View/i }));

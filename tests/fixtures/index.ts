@@ -1,24 +1,21 @@
 import { CommandPaletteFixture, type FixturePage } from './command-palette.fixture';
-import { MenuBarFixture } from './menu-bar.fixture';
 
-export { CommandPaletteFixture, MenuBarFixture, type FixturePage };
+export { CommandPaletteFixture, type FixturePage };
 
 export interface NavigationFixtures {
   commandPalette: CommandPaletteFixture;
-  menuBar: MenuBarFixture;
   page: FixturePage;
 }
 
 export type FixtureCallback = (fixtures: NavigationFixtures) => Promise<void>;
 
 /**
- * Fixture runner wrapping page and lazily instantiating commandPalette & menuBar fixtures.
+ * Fixture runner wrapping page and lazily instantiating commandPalette fixture.
  */
 export async function runWithFixtures(
   page: FixturePage,
-  fn: (fixtures: { commandPalette: CommandPaletteFixture; menuBar: MenuBarFixture; page: FixturePage }) => Promise<void>
+  fn: (fixtures: { commandPalette: CommandPaletteFixture; page: FixturePage }) => Promise<void>
 ): Promise<void> {
   const commandPalette = new CommandPaletteFixture(page);
-  const menuBar = new MenuBarFixture(page);
-  await fn({ commandPalette, menuBar, page });
+  await fn({ commandPalette, page });
 }

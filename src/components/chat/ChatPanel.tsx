@@ -37,14 +37,15 @@ import { CANONICAL_SLASH_COMMANDS, type ToolCallRecord } from '../../services/ch
 import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import { DiffViewer } from '../shell/DiffViewer';
 import { useProjectContext } from '../../context/ProjectContext';
+import { useOptionalAuthContext } from '../../context/AuthContext';
 
 const PROVIDER_MODELS: Record<string, string[]> = {
-  gemini: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
+  gemini: ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'],
   'nvidia-nim': ['meta/llama-3.3-70b-instruct', 'mistralai/mixtral-8x22b-instruct-v0.1', 'nvidia/nemotron-4-340b-instruct'],
   groq: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'llama-4-scout'],
   cerebras: ['llama3.1-70b', 'llama3.1-8b'],
   mistral: ['codestral-latest', 'mistral-large-latest'],
-  openrouter: ['deepseek/deepseek-r1:free', 'meta-llama/llama-3.3-70b-instruct:free', 'google/gemini-2.0-flash-exp:free'],
+  openrouter: ['deepseek/deepseek-r1:free', 'meta-llama/llama-3.3-70b-instruct:free', 'qwen/qwen-2.5-coder-32b-instruct:free'],
   anthropic: ['claude-3-7-sonnet', 'claude-3-5-sonnet', 'claude-3-5-haiku'],
   openai: ['gpt-4.5-preview', 'o3-mini', 'o1', 'gpt-4o'],
   deepseek: ['deepseek-chat', 'deepseek-reasoner'],
@@ -59,6 +60,7 @@ export function ChatPanel(): React.JSX.Element {
   const chatState = useSyncExternalStore(chatStore.subscribe, chatStore.getSnapshot);
   const activeSession = chatStore.getActiveSession();
   const projectContext = useProjectContext();
+  const auth = useOptionalAuthContext();
 
   const [input, setInput] = useState('');
   const [showSessionsList, setShowSessionsList] = useState(false);
@@ -73,7 +75,9 @@ export function ChatPanel(): React.JSX.Element {
   const isNoAi = activeSession?.providerId === 'no-ai';
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    if (typeof messagesEndRef.current?.scrollIntoView === 'function') {
+      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
   }, [activeSession?.messages, chatState.isStreaming]);
 
   const handleSend = useCallback(() => {
@@ -289,6 +293,14 @@ export function ChatPanel(): React.JSX.Element {
                 }
               }}
               onRejectDiff={() => chatStore.rejectDiff(m.id)}
+              onOpenAuth={auth ? () => auth.openAuthModal() : undefined}
+              onSwitchToLocalFallback={
+                activeSession
+                  ? () => {
+                      chatStore.setProviderAndModel(activeSession.id, 'no-ai', 'local-heuristic-prover');
+                    }
+                  : undefined
+              }
             />
           ))}
           <div ref={messagesEndRef} />
@@ -399,11 +411,15 @@ function MessageItem({
   onInspectDiff,
   onApplyDiff,
   onRejectDiff,
+  onOpenAuth,
+  onSwitchToLocalFallback,
 }: {
   message: import('../../services/chat/chat-types').ChatMessage;
   onInspectDiff: () => void;
   onApplyDiff: () => void;
   onRejectDiff: () => void;
+  onOpenAuth?: () => void;
+  onSwitchToLocalFallback?: () => void;
 }): React.JSX.Element {
   const isUser = message.role === 'user';
 
@@ -446,9 +462,41 @@ function MessageItem({
         )}
 
         {/* Message Content */}
-        <div className="whitespace-pre-wrap leading-relaxed font-sans text-xs">
-          {message.content}
-        </div>
+        {message.content && (
+          <div className="whitespace-pre-wrap leading-relaxed font-sans text-xs">
+            {message.content}
+          </div>
+        )}
+
+        {/* Error & Recovery Controls */}
+        {message.status === 'error' && message.error && (
+          <div
+            role="alert"
+            className="mt-2 p-2.5 rounded border border-rose-800/80 bg-rose-950/40 text-rose-200 text-[11px] space-y-2"
+          >
+            <div>{message.error}</div>
+            <div className="flex flex-wrap items-center gap-2">
+              {onOpenAuth && /401|autenticaz|auth/i.test(message.error) && (
+                <button
+                  type="button"
+                  onClick={onOpenAuth}
+                  className="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium text-[10px]"
+                >
+                  Apri Login
+                </button>
+              )}
+              {onSwitchToLocalFallback && (
+                <button
+                  type="button"
+                  onClick={onSwitchToLocalFallback}
+                  className="px-2.5 py-1 rounded bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-slate-200 text-[10px]"
+                >
+                  Passa a Fallback Locale (no-ai)
+                </button>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Proposed Diff Block with Monaco DiffViewer Trigger */}
         {message.proposedDiff && (

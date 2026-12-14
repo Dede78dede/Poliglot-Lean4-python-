@@ -113,10 +113,6 @@ import { ChatPanel } from '../../src/components/chat/ChatPanel';
 import { chatStore } from '../../src/services/chat/chat-store';
 import { FemevDrawer } from '../../src/components/femev/FemevDrawer';
 import { femevEngine } from '../../src/services/femev/femev-engine';
-import { pastaLeanBridge } from '../../server/src/services/pastalean/pastalean-bridge';
-import { leanFlowBridge } from '../../server/src/services/leanflow/leanflow-bridge';
-import { leanScreenBridge } from '../../server/src/services/leanscreen/leanscreen-bridge';
-import { leanCertBridge } from '../../server/src/services/leancert/leancert-bridge';
 
 describe('Wave 10B — UI Panels & Contexts Branch Coverage', () => {
   beforeEach(() => {
@@ -771,33 +767,10 @@ describe('Wave 10B — UI Panels & Contexts Branch Coverage', () => {
     await waitFor(() => expect(screen.getByText(/Generated draft Lean 4 proof candidate/i)).toBeTruthy());
     cp.unmount();
 
-    // 3. FemevDrawer (all tabs & handlers)
+    // 3. FemevDrawer (active 4 tabs: workflow, paperproof, timeline, kernels)
     vi.spyOn(femevEngine, 'executePhase1Simulation').mockResolvedValue(undefined);
     vi.spyOn(femevEngine, 'runHeuristicValidation').mockResolvedValue(undefined);
     vi.spyOn(femevEngine, 'executeFormalProofVerification').mockResolvedValue(undefined);
-    vi.spyOn(pastaLeanBridge, 'generateTwoFileBundle').mockResolvedValueOnce({
-      generatedLeanCode: 'def f := 1',
-      proofsLeanCode: 'theorem t : 1=1 := rfl',
-      fidelityVerified: true,
-      fidelityDiagnostic: 'ok',
-    } as never);
-    vi.spyOn(leanFlowBridge, 'formalize').mockResolvedValueOnce({
-      projectPath: '/tmp/lf',
-      declarations: [{ sourceLabel: 'thm:primes_infinite', leanName: 'primes_inf', hasSorry: true, statement: 's', leanStatement: 'theorem primes_inf : True := sorry' }],
-    } as never);
-    vi.spyOn(leanFlowBridge, 'prove').mockResolvedValueOnce({ proved: true } as never);
-    vi.spyOn(leanScreenBridge, 'checkFast').mockResolvedValueOnce({ passed: true, vacuityIssues: [], lintWarnings: [] } as never);
-    vi.spyOn(leanScreenBridge, 'checkDeep').mockResolvedValueOnce({
-      judgesConsensus: true,
-      judgeVerdicts: [{ judgeId: 'j1', passed: true, explanation: 'faithful' }],
-      counterexampleFound: false,
-      estimatedCostUsd: 0.22,
-    } as never);
-    vi.spyOn(leanCertBridge, 'verifyNumeric').mockResolvedValueOnce({
-      outcome: { kind: 'numeric-certificate', verified: false },
-      bounds: { lower: -1, upper: 1 },
-      certificate: 'sha256:abc',
-    } as never);
 
     const onCloseFemev = vi.fn();
     const onApplyFemev = vi.fn();
@@ -805,36 +778,10 @@ describe('Wave 10B — UI Panels & Contexts Branch Coverage', () => {
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Run Python Simulation/i }));
     });
-    fireEvent.click(screen.getByRole('button', { name: /LeanFlow & LaTeX/i }));
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /^Formalize$/i }));
-    });
-    await waitFor(() => expect((screen.getByRole('button', { name: /AutoProve/i }) as HTMLButtonElement).disabled).toBe(false));
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /AutoProve/i }));
-      fireEvent.click(screen.getByRole('button', { name: /Deep Screen/i }));
-    });
-    await waitFor(() => expect(screen.getByText(/CONSENSUS FAITHFUL/i)).toBeTruthy());
-
-    fireEvent.click(screen.getByRole('button', { name: /^PastaLean$/i }));
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Translate AST/i }));
-    });
-    await waitFor(() => expect(screen.getByRole('button', { name: /Apply Generated.lean/i })).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /Apply Generated.lean/i }));
-    expect(onApplyFemev).toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole('button', { name: /^LeanCert$/i }));
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: /Verify Bounds/i }));
-    });
-    await waitFor(() => expect(screen.getByText(/Certificate Fingerprint/i)).toBeTruthy());
-
     fireEvent.click(screen.getByRole('button', { name: /^Paperproof$/i }));
     fireEvent.click(screen.getByRole('button', { name: /^Timeline$/i }));
     fireEvent.click(screen.getByRole('button', { name: /^6-Kernel$/i }));
     expect(screen.getByText(/Lean 4.35.0 Multi-Kernel Matrix/i)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Lungo/i }));
     fd.unmount();
   });
 });

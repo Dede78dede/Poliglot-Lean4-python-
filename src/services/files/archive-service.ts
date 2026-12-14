@@ -6,7 +6,7 @@
  * and Zombie ZIP headers (CVE-2026-0866). Throws BridgeError on violation.
  */
 
-import * as fflate from 'fflate';
+import { unzipSync, zipSync, type Zippable } from 'fflate';
 import { validateZipEntries, ZIP_LIMITS, type ZipValidationEntry } from '../../../shared/archive/zip-validator';
 import { BridgeError } from '../../../shared/errors/bridge-error';
 
@@ -62,7 +62,7 @@ export class ArchiveService {
       });
     }
 
-    const zipData: fflate.Zippable = {};
+    const zipData: Zippable = {};
     const encoder = new TextEncoder();
     let totalSize = 0;
 
@@ -107,7 +107,7 @@ export class ArchiveService {
       }
     }
 
-    return fflate.zipSync(zipData, { level: 6 });
+    return zipSync(zipData, { level: 6 });
   }
 
   /**
@@ -118,7 +118,7 @@ export class ArchiveService {
     _correlationId = `zip-preview-${Date.now()}`,
   ): ArchivePreviewResult {
     try {
-      const unzipped = fflate.unzipSync(archiveBytes);
+      const unzipped = unzipSync(archiveBytes);
       const entries: ZipValidationEntry[] = [];
       const previewEntries: ArchiveEntryPreview[] = [];
 
@@ -178,7 +178,7 @@ export class ArchiveService {
       });
     }
 
-    const unzipped = fflate.unzipSync(archiveBytes);
+    const unzipped = unzipSync(archiveBytes);
     const files: ExtractedFile[] = [];
     const decoder = new TextDecoder();
 

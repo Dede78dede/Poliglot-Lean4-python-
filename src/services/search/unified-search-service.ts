@@ -10,7 +10,6 @@
  * - Deduplication by fully-qualified declaration name (FQN)
  * - Partial failure tolerance with explicit failure auditing
  * - LeanExplore 30 req / 60s client-side token bucket rate limiting
- * - Optional CRAMF query augmentation when ENABLE_CRAMF is active
  * - Tab-local ExternalStoreBase reactivity (multiTabSync: false)
  * - In-memory cache with 30-minute TTL
  */
@@ -24,7 +23,6 @@ import { semanticSearchRegistry, type LeanDeclarationResult } from './semantic-s
 import './lean-finder-provider';
 import './leansearch-provider';
 import './leanexplore-provider';
-import { cramfBridge } from '../../../server/src/services/cramf/cramf-bridge';
 
 export interface UnifiedSearchQuery {
   readonly query: string;
@@ -154,29 +152,8 @@ export class UnifiedSearchService extends ExternalStoreBase<UnifiedSearchResultW
       });
     }
 
-    // 3. CRAMF Query Enrichment
-    let effectiveQuery = searchQuery.query;
-    let augmentedQuery: string | undefined;
-
-    const cramfEnabled =
-      featureFlagRegistry.isEnabled('ENABLE_CRAMF') ||
-      cramfBridge.isEnabled() ||
-      searchQuery.useCramf === true;
-
-    if (searchQuery.useCramf && cramfEnabled) {
-      try {
-        const cramfResult = await cramfBridge.augmentLeanFlow(searchQuery.query);
-        if (cramfResult.enabled && cramfResult.augmentedQuery) {
-          effectiveQuery = cramfResult.augmentedQuery;
-          augmentedQuery = cramfResult.augmentedQuery;
-          this.logger.info(`CRAMF query enriched successfully: "${effectiveQuery}"`, correlationId);
-        }
-      } catch (err) {
-        this.logger.warn('CRAMF augmentation failed, proceeding with raw query', correlationId, {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      }
-    }
+    const effectiveQuery = searchQuery.query;
+    const augmentedQuery: string | undefined = undefined;
 
     // 4. Cache Check
     const requestedProviders = searchQuery.providers ?? ['lean-finder', 'leansearch', 'leanexplore'];

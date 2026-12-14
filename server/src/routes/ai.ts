@@ -14,6 +14,7 @@ const AiSuggestSchema = z.object({
   context: z.string().optional(),
   maxTokens: z.number().int().positive().max(32_768).optional(),
   provider: z.string().min(1).optional(),
+  fallbackToLocal: z.boolean().optional(),
 });
 
 const AiRepairSchema = z
@@ -21,6 +22,7 @@ const AiRepairSchema = z
     brokenProof: z.string().optional(),
     code: z.string().optional(),
     provider: z.string().min(1).optional(),
+    fallbackToLocal: z.boolean().optional(),
   })
   .refine((v) => typeof v.brokenProof === 'string' && v.brokenProof.length > 0 || typeof v.code === 'string' && v.code.length > 0, {
     message: 'Must provide "brokenProof" or "code" string.',
@@ -29,6 +31,46 @@ const AiRepairSchema = z
 const AiSelectProviderSchema = z.object({
   providerId: z.string().min(1),
 });
+
+function sendProviderFailure(
+  req: Request,
+  res: Response,
+  error: { readonly code: string; readonly message: string; readonly details?: unknown },
+): void {
+  const detailCode = typeof error.details === 'string' ? error.details : error.code;
+  if (error.code === 'VALIDATION_FAILED' || detailCode === 'API_KEY_INVALID') {
+    sendProblemCode(req, res, 'INVALID_JSON_INPUT', {
+      error: detailCode,
+      detail: error.message,
+    });
+    return;
+  }
+  if (error.code === 'RATE_LIMITED' || detailCode === 'RESOURCE_EXHAUSTED') {
+    sendProblemCode(req, res, 'RATE_LIMIT_EXCEEDED', {
+      error: detailCode,
+      detail: error.message,
+    });
+    return;
+  }
+  if (error.code === 'PERMISSION_DENIED' || detailCode === 'PERMISSION_DENIED') {
+    sendProblemCode(req, res, 'FORBIDDEN_OPERATION', {
+      error: detailCode,
+      detail: error.message,
+    });
+    return;
+  }
+  if (detailCode === 'GEMINI_API_KEY_MISSING') {
+    sendProblemCode(req, res, 'SERVICE_UNAVAILABLE', {
+      error: detailCode,
+      detail: error.message,
+    });
+    return;
+  }
+  sendProblemCode(req, res, 'BAD_GATEWAY', {
+    error: detailCode,
+    detail: error.message,
+  });
+}
 
 export function createAiRouter(): Router {
   const router = Router();
@@ -66,17 +108,26 @@ export function createAiRouter(): Router {
 
       const result = await provider.suggest(request);
       if (!result.success) {
-        if (result.error.code === 'VALIDATION_FAILED') {
-          sendProblemCode(req, res, 'INVALID_JSON_INPUT', {
-            error: result.error.code,
-            detail: result.error.message,
-          });
-        } else {
-          sendProblemCode(req, res, 'BAD_GATEWAY', {
-            error: result.error.code,
-            detail: result.error.message,
-          });
+        const failureReason =
+          typeof result.error.details === 'string' ? result.error.details : result.error.code;
+        if (body.fallbackToLocal && provider.id !== 'no-ai' && result.error.code !== 'VALIDATION_FAILED') {
+          const localProvider = aiProviderRegistry.get('no-ai');
+          const localRes = localProvider ? await localProvider.suggest(request) : null;
+          if (localRes?.success) {
+            res.status(200).json({
+              success: true,
+              provider: 'no-ai',
+              providerName: localProvider!.name,
+              originalProvider: provider.id,
+              fallbackUsed: true,
+              fallbackReason: failureReason,
+              suggestions: localRes.data,
+              count: localRes.data.length,
+            });
+            return;
+          }
         }
+        sendProviderFailure(req, res, result.error);
         return;
       }
 
@@ -115,10 +166,24 @@ export function createAiRouter(): Router {
 
       const result = await provider.repair(targetProof);
       if (!result.success) {
-        sendProblemCode(req, res, 'BAD_GATEWAY', {
-          error: result.error.code,
-          detail: result.error.message,
-        });
+        const failureReason =
+          typeof result.error.details === 'string' ? result.error.details : result.error.code;
+        if (body.fallbackToLocal && provider.id !== 'no-ai' && result.error.code !== 'VALIDATION_FAILED') {
+          const localProvider = aiProviderRegistry.get('no-ai');
+          const localRes = localProvider?.repair ? await localProvider.repair(targetProof) : null;
+          if (localRes?.success) {
+            res.status(200).json({
+              success: true,
+              provider: 'no-ai',
+              originalProvider: provider.id,
+              fallbackUsed: true,
+              fallbackReason: failureReason,
+              repairedProof: localRes.data,
+            });
+            return;
+          }
+        }
+        sendProviderFailure(req, res, result.error);
         return;
       }
 

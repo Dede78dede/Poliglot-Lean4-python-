@@ -1,5 +1,10 @@
 import type { StorageResult } from '../../../../shared/types/storage';
 import { validateProofSearchQuery } from '../../../../shared/proof/proof-search-validator';
+import {
+  isGeminiConfigured,
+  repairGeminiProof,
+  suggestGeminiTactics,
+} from './gemini-proxy';
 
 export interface AiSuggestionRequest {
   readonly goal: string;           // sanitized: max 10k, no control chars, balanced brackets
@@ -376,7 +381,28 @@ export class LeanstralLocalProvider implements AiProvider {
   }
 }
 
-export type AiProviderId = 'no-ai' | 'leanstral' | 'axle';
+/**
+ * 4. GeminiAiProvider (Server-Side @google/genai Proxy)
+ * Executes server-side via GEMINI_API_KEY and gemini-4-hydrogen defaults.
+ */
+export class GeminiAiProvider implements AiProvider {
+  readonly id = 'gemini';
+  readonly name = 'Google Gemini (Server Proxy)';
+
+  async isAvailable(): Promise<boolean> {
+    return isGeminiConfigured();
+  }
+
+  async suggest(request: AiSuggestionRequest): Promise<StorageResult<AiSuggestion[]>> {
+    return suggestGeminiTactics(request);
+  }
+
+  async repair(brokenProof: string): Promise<StorageResult<string>> {
+    return repairGeminiProof(brokenProof);
+  }
+}
+
+export type AiProviderId = 'no-ai' | 'leanstral' | 'axle' | 'gemini';
 
 /**
  * Task P1: Leanstral-First Policy Resolver
@@ -401,6 +427,7 @@ export class AiProviderRegistry {
     this.register(new NoAiProvider());
     this.register(new AxleAiProvider());
     this.register(new LeanstralLocalProvider());
+    this.register(new GeminiAiProvider());
 
     const explicitProvider = env['AI_PROOF_PROVIDER'];
     if (explicitProvider && this.providers.has(explicitProvider)) {

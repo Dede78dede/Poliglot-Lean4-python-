@@ -55,7 +55,6 @@ SECONDARY_BRIDGES=(
   "src/services/mcp/lean-lsp-client.ts"
   "src/services/verification/preflight-syntax-guard.ts"
   "src/services/verification/verification-formula.ts"
-  "server/src/services/lungo/lungo-bridge.ts"
 )
 BRIDGE_LEAKS=""
 for file in "${SECONDARY_BRIDGES[@]}"; do

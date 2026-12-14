@@ -57,12 +57,17 @@ import {
   isAllowedOrigin,
   resolveCanonicalBaseUrl,
 } from '../../shared/security/mcp-origin';
+import type { PersistenceStore } from './persistence/persistence-types';
+import { createPersistenceStoreSync } from './persistence/persistence-factory';
+import { UserStore, userStore } from './services/auth/user-store';
 
 export interface CreateAppOptions {
   readonly kiminaProxy?: KiminaClientProxy;
   readonly leanRunner?: LeanProjectRunner;
   readonly workspaceStore?: WorkspaceStore;
+  readonly persistence?: PersistenceStore;
   readonly settingsStoragePath?: string;
+  readonly chatStoragePath?: string;
 }
 
 function isAllowedCorsOrigin(origin: string, requestHost?: string): boolean {
@@ -102,7 +107,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
     res.setHeader(
       'Access-Control-Allow-Headers',
-      'Content-Type, Authorization, X-Polyglot-Test-Secret, X-GitHub-Token, X-Session-Id, Mcp-Method, Mcp-Name, X-Mcp-Token, X-Correlation-ID, traceparent, tracestate'
+      'Content-Type, Authorization, X-Polyglot-Test-Secret, X-GitHub-Token, X-Session-Id, X-Tenant-Id, Mcp-Method, Mcp-Name, X-Mcp-Token, X-Correlation-ID, traceparent, tracestate'
     );
     if (req.method === 'OPTIONS') {
       if (origin && !isAllowedCorsOrigin(origin, req.headers.host)) {
@@ -157,6 +162,15 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const axleService = new AxleAdvancedService();
   const blueprintSync = new BlueprintSyncService();
   const workspaceStore = options.workspaceStore ?? new WorkspaceStore();
+  const configuredDialect = process.env.POLYGLOT_DB_DIALECT?.trim().toLowerCase();
+  const persistence =
+    options.persistence ??
+    (configuredDialect === 'sqlite' || configuredDialect === 'memory'
+      ? createPersistenceStoreSync()
+      : undefined);
+  const activeUserStore = persistence?.sync
+    ? new UserStore({ persistence })
+    : userStore;
 
   // Public Health, Liveness, and Readiness Endpoints
   app.get('/healthz', (_req, res) => {
@@ -240,13 +254,13 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/v1/mcp', mcpRateLimiter, mcpOriginMiddleware, mcpAuthMiddleware, mcpRouter);
 
   // Public Authentication Entry Points (/status, /bootstrap, /login)
-  app.use('/api/v1/auth', standardRateLimiter, createPublicAuthRouter());
+  app.use('/api/v1/auth', standardRateLimiter, createPublicAuthRouter(activeUserStore));
 
   // Authenticated /api/v1 Gate (Standard rate limit + Bearer Token / RBAC Middleware)
   app.use('/api/v1', standardRateLimiter, authMiddleware);
 
   // Authenticated Auth Session & Admin User/Token Routes
-  app.use('/api/v1/auth', createProtectedAuthRouter());
+  app.use('/api/v1/auth', createProtectedAuthRouter(activeUserStore));
 
   // Role groups matching shared/auth/roles.ts
   const verifyGuard = requireRoleForWrites(APP_ROLES.ADMIN, APP_ROLES.VERIFIER);
@@ -282,12 +296,19 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/v1/autocorrect', contributeGuard, createAutoCorrectRouter());
   app.use('/api/v1/automation', verifyGuard, createAutomationRouter());
   app.use('/api/v1/blueprint', contributeGuard, createBlueprintRouter(workspaceStore));
-  app.use('/api/v1/chat', contributeGuard, createChatRouter());
+  app.use(
+    '/api/v1/chat',
+    contributeGuard,
+    createChatRouter({ storagePath: options.chatStoragePath, persistence }),
+  );
   app.use('/api/v1/discovery', contributeGuard, createDiscoveryRouter());
   app.use('/api/v1/femev', contributeGuard, createFemevRouter());
   app.use('/api/v1/files', contributeGuard, createFilesRouter());
   app.use('/api/v1/auth/github', contributeGuard, createGitHubAuthRouter());
-  app.use('/api/v1/settings', createSettingsRouter(options.settingsStoragePath));
+  app.use(
+    '/api/v1/settings',
+    createSettingsRouter({ storagePath: options.settingsStoragePath, persistence }),
+  );
   app.use('/api/v1/workspace', verifyGuard, createWorkspaceArchiveRouter());
   const workspacesRouter = createWorkspacesRouter(workspaceStore);
   app.post(

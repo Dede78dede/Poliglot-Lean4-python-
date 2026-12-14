@@ -8,10 +8,10 @@ import type {
   GitHubCommitResult,
   GitHubCommitPayload,
 } from '../../types/storage';
-import { GitHubDeviceCodeResponseSchema, GitHubTokenResponseSchema } from '../../types/storage';
 import { computeSha256 } from './hash-utils';
 import { ZIP_EXPORT_EXCLUSIONS } from '../../../shared/archive/zip-validator';
 import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
+import { authorizedFetch } from '../auth/api-client';
 
 const GITHUB_API_BASE = 'https://api.github.com';
 
@@ -40,7 +40,7 @@ export class GitHubProvider {
    */
   async initiateDeviceFlow(clientId?: string): Promise<StorageResult<GitHubDeviceCodeResponse>> {
     try {
-      const res = await fetch(API_ENDPOINTS.auth.githubDeviceCode, {
+      const res = await authorizedFetch(API_ENDPOINTS.auth.githubDeviceCode, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ clientId }),
@@ -52,13 +52,30 @@ export class GitHubProvider {
           success: false,
           error: {
             code: 'INTERNAL_ERROR',
-            message: data.message || 'Failed to initiate GitHub Device Flow',
+            message: data.message || data.detail || 'Failed to initiate GitHub Device Flow',
             details: data,
           },
         };
       }
 
-      const parsed = GitHubDeviceCodeResponseSchema.parse(data);
+      if (
+        typeof data !== 'object' ||
+        data === null ||
+        typeof (data as Record<string, unknown>).device_code !== 'string' ||
+        typeof (data as Record<string, unknown>).user_code !== 'string' ||
+        typeof (data as Record<string, unknown>).verification_uri !== 'string' ||
+        typeof (data as Record<string, unknown>).expires_in !== 'number'
+      ) {
+        throw new Error('Invalid GitHub device code response');
+      }
+      const d = data as Record<string, unknown>;
+      const parsed: GitHubDeviceCodeResponse = {
+        device_code: d.device_code as string,
+        user_code: d.user_code as string,
+        verification_uri: d.verification_uri as string,
+        expires_in: d.expires_in as number,
+        interval: typeof d.interval === 'number' ? d.interval : 5,
+      };
       return { success: true, data: parsed };
     } catch (err: unknown) {
       return {
@@ -79,14 +96,25 @@ export class GitHubProvider {
     clientId?: string,
   ): Promise<StorageResult<GitHubTokenResponse>> {
     try {
-      const res = await fetch(API_ENDPOINTS.auth.githubDeviceToken, {
+      const res = await authorizedFetch(API_ENDPOINTS.auth.githubDeviceToken, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ deviceCode, clientId }),
       });
 
       const data = await res.json();
-      const parsed = GitHubTokenResponseSchema.parse(data);
+      if (typeof data !== 'object' || data === null) {
+        throw new Error('Invalid GitHub token response');
+      }
+      const d = data as Record<string, unknown>;
+      const parsed: GitHubTokenResponse = {
+        ...(typeof d.access_token === 'string' ? { access_token: d.access_token } : {}),
+        ...(typeof d.token_type === 'string' ? { token_type: d.token_type } : {}),
+        ...(typeof d.scope === 'string' ? { scope: d.scope } : {}),
+        ...(typeof d.error === 'string' ? { error: d.error } : {}),
+        ...(typeof d.error_description === 'string' ? { error_description: d.error_description } : {}),
+        ...(typeof d.error_uri === 'string' ? { error_uri: d.error_uri } : {}),
+      };
       return { success: true, data: parsed };
     } catch (err: unknown) {
       return {

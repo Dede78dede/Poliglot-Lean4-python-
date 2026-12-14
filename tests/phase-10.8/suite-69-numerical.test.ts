@@ -3,8 +3,6 @@ import {
   leanCertBridge,
   type LeanCertVerifyRequest,
 } from '../../server/src/services/leancert/leancert-bridge';
-import { numpySpecBridge } from '../../server/src/services/numpyspec/numpyspec-bridge';
-import { nerodiaBridge } from '../../server/src/services/nerodia/nerodia-bridge';
 import { provepyBridge } from '../../server/src/services/provepy/provepy-bridge';
 
 export async function runSuite69(): Promise<void> {
@@ -44,53 +42,15 @@ export async function runSuite69(): Promise<void> {
   assert.equal(res3.outcome.kind, 'unavailable');
   assert.equal(res3.outcome.certificationTier, 'UNAVAILABLE');
   assert.ok(res3.error?.includes('LEANCERT_UNAVAILABLE'));
-  leanCertBridge.setContainerRunning(true); // Restore for subsequent steps
+  leanCertBridge.setContainerRunning(true);
   console.log('  ✓ 69.3 503 LEANCERT_UNAVAILABLE returned with UNAVAILABLE tier when container is unavailable');
 
-  // 69.4: NumpySpec feature flag off by default
-  assert.equal(numpySpecBridge.isEnabled(), false);
-  const numpyspecRes = await numpySpecBridge.checkMatrixOperation({
-    operation: 'matmul',
-    shapeA: [2, 3],
-    shapeB: [3, 2],
-    elementType: 'Real',
-  });
-  assert.equal(numpyspecRes.verified, false);
-  assert.ok(numpyspecRes.error?.includes('NUMPYSPEC_DISABLED'));
-  console.log('  ✓ 69.4 NumpySpec feature flag off by default (ENABLE_NUMPYSPEC=false)');
-
-  // 69.5: Nerodia and provepy feature flags off by default; ENABLE_NERODIA=true requires Lean >= 4.33
-  assert.equal(nerodiaBridge.isEnabled(), false);
+  // 69.4: provepy feature flag off by default
   assert.equal(provepyBridge.isEnabled(), false);
-
-  const nerodiaResDisabled = await nerodiaBridge.compileModule({
-    moduleName: 'MatrixMath',
-    leanSource: 'def double (n : Nat) : Nat := n * 2',
+  const disabledRes = await provepyBridge.verifyFunction({
+    functionName: 'double',
+    pythonSource: '@provable\ndef double(x: int) -> int:\n  return x * 2',
   });
-  assert.equal(nerodiaResDisabled.compiled, false);
-  assert.ok(nerodiaResDisabled.error?.includes('NERODIA_DISABLED'));
-
-  // Test Lean toolchain requirement when enabled
-  nerodiaBridge.setEnabled(true);
-  const nerodiaIncompatible = await nerodiaBridge.compileModule(
-    {
-      moduleName: 'MatrixMath',
-      leanSource: 'def double (n : Nat) : Nat := n * 2',
-    },
-    'v4.31.0' // Version < 4.33
-  );
-  assert.equal(nerodiaIncompatible.compiled, false);
-  assert.ok(nerodiaIncompatible.error?.includes('NERODIA_TOOLCHAIN_INCOMPATIBLE'));
-
-  const nerodiaSuccess = await nerodiaBridge.compileModule(
-    {
-      moduleName: 'MatrixMath',
-      leanSource: 'def double (n : Nat) : Nat := n * 2',
-    },
-    'v4.33.1' // Version >= 4.33
-  );
-  assert.equal(nerodiaSuccess.compiled, true);
-  assert.ok(nerodiaSuccess.typeStub.includes('def double'));
-  nerodiaBridge.setEnabled(false); // Restore flag
-  console.log('  ✓ 69.5 Nerodia & provepy flags off by default; Nerodia verified against Lean >= 4.33');
+  assert.equal(disabledRes.enabled, false);
+  console.log('  ✓ 69.4 provepy flag off by default (ENABLE_PROVEPY=false)');
 }

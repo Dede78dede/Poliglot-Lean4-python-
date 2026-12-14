@@ -9,6 +9,7 @@ import type {
 } from '../../../shared/types/proof-automation';
 import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
 import { CodedError } from '../../../shared/errors/error-utils';
+import { authorizedFetch } from '../auth/api-client';
 
 export class ProofAutomationClient {
   private readonly baseUrl: string;
@@ -21,7 +22,7 @@ export class ProofAutomationClient {
    * Triggers the multi-tier Auto-Prove fallback chain (Duper → aesop → Pantograph)
    */
   public async autoProve(request: ProofAutomationRequest): Promise<ProofAutomationResult> {
-    const res = await fetch(`${this.baseUrl}${API_ENDPOINTS.proof.duper}`, {
+    const res = await authorizedFetch(`${this.baseUrl}${API_ENDPOINTS.proof.duper}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
@@ -57,7 +58,7 @@ export class ProofAutomationClient {
    * AXLE Cloud Metaprogramming: Disprove a statement or conjecture
    */
   public async disprove(statement: string, consentGiven: boolean): Promise<AxleDisproveResult> {
-    const res = await fetch(`${this.baseUrl}${API_ENDPOINTS.proof.disprove}`, {
+    const res = await authorizedFetch(`${this.baseUrl}${API_ENDPOINTS.proof.disprove}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ statement, consentGiven }),
@@ -78,7 +79,7 @@ export class ProofAutomationClient {
    * AXLE Cloud Metaprogramming: Extract intermediate proof states per line
    */
   public async extractProofStates(code: string, consentGiven: boolean): Promise<AxleExtractStatesResult> {
-    const res = await fetch(`${this.baseUrl}${API_ENDPOINTS.proof.extractStates}`, {
+    const res = await authorizedFetch(`${this.baseUrl}${API_ENDPOINTS.proof.extractStates}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, consentGiven }),
@@ -99,7 +100,7 @@ export class ProofAutomationClient {
    * AXLE Cloud Metaprogramming: Simplify proof and remove redundant tactics
    */
   public async simplifyProof(code: string, consentGiven: boolean): Promise<AxleSimplifyResult> {
-    const res = await fetch(`${this.baseUrl}${API_ENDPOINTS.proof.simplify}`, {
+    const res = await authorizedFetch(`${this.baseUrl}${API_ENDPOINTS.proof.simplify}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, consentGiven }),
@@ -123,7 +124,7 @@ export class ProofAutomationClient {
     workspaceId: string,
     request: BlueprintSyncRequest
   ): Promise<BlueprintSyncResult> {
-    const res = await fetch(`${this.baseUrl}${API_ENDPOINTS.proof.blueprintSync}`, {
+    const res = await authorizedFetch(`${this.baseUrl}${API_ENDPOINTS.proof.blueprintSync}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ workspaceId, ...request }),

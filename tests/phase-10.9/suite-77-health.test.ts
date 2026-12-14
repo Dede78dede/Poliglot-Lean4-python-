@@ -13,10 +13,10 @@ export async function runSuite77(): Promise<void> {
   console.log('  ✓ 77.1 checkAll() returns overall: ready when all critical containers are healthy');
 
   // 77.2: Overall readiness degrades to 'degraded' when a non-critical container is down
-  healthService.setContainerMockStatus('heron-runner', 'unhealthy');
+  healthService.setContainerMockStatus('leancert-runner', 'unhealthy');
   const degradedReport = await healthService.checkAll();
   assert.equal(degradedReport.overall, 'degraded');
-  assert.ok(degradedReport.nonCriticalDown.includes('heron-runner'));
+  assert.ok(degradedReport.nonCriticalDown.includes('leancert-runner'));
   console.log('  ✓ 77.2 checkAll() returns overall: degraded when a non-critical container is unhealthy');
 
   // 77.3: Overall readiness transitions to 'not_ready' when a critical container is down
@@ -32,5 +32,5 @@ export async function runSuite77(): Promise<void> {
     assert.ok(info.port >= 8080 && info.port <= 8088);
     assert.ok(Array.isArray(info.toolchains));
   }
-  console.log('  ✓ 77.4 All 9 containers expose valid ports and toolchain configurations');
+  console.log('  ✓ 77.4 All 6 containers expose valid ports and toolchain configurations');
 }

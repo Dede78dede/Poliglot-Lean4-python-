@@ -1,6 +1,9 @@
 import React from 'react';
 import type { Project } from '../../types/projects';
 import type { SupportedLanguage } from '../../types/language';
+import { settingsStore } from '../../services/settings/settings-store';
+import { useStoreSelector } from '../../services/stores/use-store-selector';
+import { useStorageProvider } from '../../context/StorageContext';
 
 const CommandPalette = React.lazy(() =>
   import('../navigation/CommandPalette').then((m) => ({ default: m.CommandPalette })),
@@ -118,14 +121,17 @@ export function WorkspaceModalsHost({
   onCloseNewProjectModal,
   onNavigateEditor,
 }: WorkspaceModalsHostProps): React.JSX.Element {
+  const isSettingsModalOpen = useStoreSelector(settingsStore, (s) => s.isModalOpen);
+  const { isModalOpen: isStorageModalOpen } = useStorageProvider();
+
   return (
     <React.Suspense fallback={null}>
       {isCommandPaletteOpen && (
         <CommandPalette isOpen={isCommandPaletteOpen} onClose={onCloseCommandPalette} />
       )}
-      <AuthModal isOpen={isAuthModalOpen} onClose={onCloseAuthModal} />
-      <SettingsModal />
-      <StorageModal />
+      {isAuthModalOpen && <AuthModal isOpen={isAuthModalOpen} onClose={onCloseAuthModal} />}
+      {isSettingsModalOpen && <SettingsModal />}
+      {isStorageModalOpen && <StorageModal />}
       {isProjectDrawerOpen && (
         <ProjectDrawer
           isOpen={isProjectDrawerOpen}

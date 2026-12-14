@@ -31,9 +31,13 @@ import {
   type AppRole,
   type PublicUserAccount,
 } from '../../../shared/auth/roles';
-import { requireRole, type AuthenticatedRequest } from '../middleware/auth';
+import {
+  extractRequestTenantId,
+  requireRole,
+  type AuthenticatedRequest,
+} from '../middleware/auth';
 import { authRateLimiter } from '../middleware/rate-limit';
-import { userStore } from '../services/auth/user-store';
+import { userStore, type UserStore } from '../services/auth/user-store';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 import { validateRequest, getValidated, extractCorrelationId } from '../middleware/validate-request';
 import { sendProblemCode } from '../middleware/error-handler';
@@ -94,15 +98,16 @@ function safeCompareSecret(supplied: string, expected: string): boolean {
   return timingSafeEqual(a, b);
 }
 
-export function createPublicAuthRouter(): Router {
+export function createPublicAuthRouter(store: UserStore = userStore): Router {
   const router = Router();
 
   // GET /api/v1/auth/status
-  router.get('/status', (_req: Request, res: Response) => {
+  router.get('/status', (req: Request, res: Response) => {
+    const tenantId = extractRequestTenantId(req);
     res.status(200).json({
-      requiresBootstrap: userStore.isBootstrapRequired(),
+      requiresBootstrap: store.isBootstrapRequired(tenantId),
       envPasscodeConfigured: Boolean(process.env.POLYGLOT_ADMIN_PASSCODE?.trim()),
-      userCount: userStore.countUsers(),
+      userCount: store.countUsers(tenantId),
     });
   });
 
@@ -112,10 +117,11 @@ export function createPublicAuthRouter(): Router {
     authRateLimiter,
     validateRequest({ body: BootstrapSchema }),
     (req: Request, res: Response): void => {
+      const tenantId = extractRequestTenantId(req);
       const { body } = getValidated<Record<string, string>, Record<string, unknown>, BootstrapBody>(res);
 
       try {
-        const user = userStore.bootstrapAdmin(body);
+        const user = store.bootstrapAdmin({ ...body, tenantId });
         const issued = tokenVault.createToken(`session:${user.username}`, undefined, {
           userId: user.id,
           role: user.role,
@@ -197,7 +203,8 @@ export function createPublicAuthRouter(): Router {
         return;
       }
 
-      const user = userStore.authenticate(username, password);
+      const tenantId = extractRequestTenantId(req);
+      const user = store.authenticate(username, password, tenantId);
       if (!user) {
         sendProblemCode(req, res, 'UNAUTHORIZED_ACCESS', { detail: 'Invalid username or password.' });
         return;
@@ -227,15 +234,16 @@ export function createPublicAuthRouter(): Router {
   return router;
 }
 
-export function createProtectedAuthRouter(): Router {
+export function createProtectedAuthRouter(store: UserStore = userStore): Router {
   const router = Router();
 
   // GET /api/v1/auth/me
   router.get('/me', (req: Request, res: Response) => {
     const authReq = req as AuthenticatedRequest;
+    const tenantId = extractRequestTenantId(req);
     const activeRole = authReq.userRole ?? APP_ROLES.VIEWER;
     const baseRole = authReq.userBaseRole ?? activeRole;
-    const storedUser = authReq.userId ? userStore.getUserById(authReq.userId) : null;
+    const storedUser = authReq.userId ? store.getUserById(authReq.userId, tenantId) : null;
 
     const user: PublicUserAccount = storedUser ?? {
       id: authReq.userId ?? 'session-user',
@@ -248,7 +256,8 @@ export function createProtectedAuthRouter(): Router {
 
     res.status(200).json({
       authenticated: true,
-      requiresBootstrap: userStore.isBootstrapRequired(),
+      requiresBootstrap: store.isBootstrapRequired(tenantId),
+      tenantId,
       user,
       activeRole,
       baseRole,
@@ -304,8 +313,9 @@ export function createProtectedAuthRouter(): Router {
   );
 
   // GET /api/v1/auth/users (admin only)
-  router.get('/users', requireRole(APP_ROLES.ADMIN), (_req: Request, res: Response) => {
-    res.status(200).json({ users: userStore.listUsers() });
+  router.get('/users', requireRole(APP_ROLES.ADMIN), (req: Request, res: Response) => {
+    const tenantId = extractRequestTenantId(req);
+    res.status(200).json({ users: store.listUsers(tenantId) });
   });
 
   // POST /api/v1/auth/users (admin only)
@@ -315,10 +325,11 @@ export function createProtectedAuthRouter(): Router {
     validateRequest({ body: CreateUserSchema }),
     (req: Request, res: Response): void => {
       const correlationId = extractCorrelationId(req);
+      const tenantId = extractRequestTenantId(req);
       const { body } = getValidated<Record<string, string>, Record<string, unknown>, CreateUserBody>(res);
 
       try {
-        const user = userStore.createUser(body);
+        const user = store.createUser({ ...body, tenantId });
         res.status(201).json({ user });
       } catch (err: unknown) {
         const msg = getErrorMessage(err);
@@ -341,10 +352,11 @@ export function createProtectedAuthRouter(): Router {
     validateRequest({ params: IdParamSchema, body: UpdateUserRoleSchema }),
     (req: Request, res: Response): void => {
       const correlationId = extractCorrelationId(req);
+      const tenantId = extractRequestTenantId(req);
       const { params, body } = getValidated<IdParam, Record<string, unknown>, UpdateUserRoleBody>(res);
 
       try {
-        const user = userStore.updateUserRole(params.id, body.role);
+        const user = store.updateUserRole(params.id, body.role, tenantId);
         tokenVault.revokeTokensForUser(user.id);
         res.status(200).json({ user });
       } catch (err: unknown) {
@@ -368,9 +380,10 @@ export function createProtectedAuthRouter(): Router {
     validateRequest({ params: IdParamSchema }),
     (req: Request, res: Response): void => {
       const correlationId = extractCorrelationId(req);
+      const tenantId = extractRequestTenantId(req);
       const { params } = getValidated<IdParam, Record<string, unknown>, unknown>(res);
       try {
-        const deleted = userStore.deleteUser(params.id);
+        const deleted = store.deleteUser(params.id, tenantId);
         if (!deleted) {
           sendProblemCode(req, res, 'RESOURCE_NOT_FOUND');
           return;

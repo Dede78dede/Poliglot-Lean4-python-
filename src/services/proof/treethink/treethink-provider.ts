@@ -16,7 +16,6 @@
  * - Never emits a certifying verification flag or `SEAL_KERNEL_VERIFIED_TIER5`.
  */
 
-import { z } from 'zod';
 import { featureFlagRegistry } from '../../../../shared/flags/feature-flag-registry';
 import { BridgeError } from '../../../../shared/errors/bridge-error';
 import { StructuredLogger } from '../../../../shared/logging/logger';
@@ -60,17 +59,48 @@ export interface TreeSearchResult {
   readonly requiresKernelVerification: true;
 }
 
-const RemoteCandidateSchema = z.object({
-  tactic: z.string().min(1),
-  score: z.number().min(0).max(1),
-  closed: z.boolean(),
-  subgoals: z.array(z.string()).optional(),
-  proofSoFar: z.string().optional(),
-});
-
-const RemoteExpandResponseSchema = z.object({
-  candidates: z.array(RemoteCandidateSchema),
-});
+function parseTreeThinkExpandResponse(raw: unknown):
+  | { success: true; data: { candidates: TreeSearchExpansionCandidate[] } }
+  | { success: false; issues: string[] } {
+  if (typeof raw !== 'object' || raw === null) {
+    return { success: false, issues: ['root: expected object'] };
+  }
+  const r = raw as Record<string, unknown>;
+  if (!Array.isArray(r.candidates)) {
+    return { success: false, issues: ['candidates: expected array'] };
+  }
+  const candidates: TreeSearchExpansionCandidate[] = [];
+  for (let i = 0; i < r.candidates.length; i++) {
+    const c = r.candidates[i];
+    if (typeof c !== 'object' || c === null) {
+      return { success: false, issues: [`candidates.${i}: expected object`] };
+    }
+    const cr = c as Record<string, unknown>;
+    if (typeof cr.tactic !== 'string' || cr.tactic.length < 1) {
+      return { success: false, issues: [`candidates.${i}.tactic: required string`] };
+    }
+    if (typeof cr.score !== 'number' || cr.score < 0 || cr.score > 1) {
+      return { success: false, issues: [`candidates.${i}.score: number [0,1] required`] };
+    }
+    if (typeof cr.closed !== 'boolean') {
+      return { success: false, issues: [`candidates.${i}.closed: boolean required`] };
+    }
+    if (cr.subgoals !== undefined && (!Array.isArray(cr.subgoals) || cr.subgoals.some((s) => typeof s !== 'string'))) {
+      return { success: false, issues: [`candidates.${i}.subgoals: string[] required`] };
+    }
+    if (cr.proofSoFar !== undefined && typeof cr.proofSoFar !== 'string') {
+      return { success: false, issues: [`candidates.${i}.proofSoFar: string required`] };
+    }
+    candidates.push({
+      tactic: cr.tactic,
+      score: cr.score,
+      closed: cr.closed,
+      ...(Array.isArray(cr.subgoals) ? { subgoals: cr.subgoals as string[] } : {}),
+      ...(typeof cr.proofSoFar === 'string' ? { proofSoFar: cr.proofSoFar } : {}),
+    });
+  }
+  return { success: true, data: { candidates } };
+}
 
 interface SearchNode {
   goal: string;
@@ -150,11 +180,11 @@ export class TreeThinkProvider {
       });
     }
 
-    const parsed = RemoteExpandResponseSchema.safeParse(rawJson);
-    if (!parsed.success) {
+    const parsed = parseTreeThinkExpandResponse(rawJson);
+    if (parsed.success === false) {
       throw new BridgeError('TREETHINK_UNAVAILABLE', correlationId, {
         reason: 'Remote TreeThink payload failed Zod schema validation',
-        issues: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`),
+        issues: parsed.issues,
       });
     }
 

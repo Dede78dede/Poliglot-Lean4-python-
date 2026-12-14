@@ -16,7 +16,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build",
+    "build": "NODE_ENV=production vite build",
     "build:server": "tsx scripts/build-server-and-runners.ts --server-only",
     "build:runners": "tsx scripts/build-server-and-runners.ts --runners-only",
     "start": "tsx server.ts",
@@ -50,7 +50,7 @@
     "sbom": "npm sbom --omit=dev --sbom-format=cyclonedx > sbom.cdx.json && npm sbom --omit=dev --sbom-format=spdx > sbom.spdx.json"
   },
   "dependencies": {
-    "@google/genai": "2.4.0",
+    "@google/genai": "3.9.0",
     "@mcp-b/webmcp-polyfill": "6.0.3",
     "@monaco-editor/react": "4.7.0",
     "@szhsin/react-menu": "4.5.2",
@@ -83,6 +83,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/express": "5.0.6",
     "@types/node": "^22.14.0",

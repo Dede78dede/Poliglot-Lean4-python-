@@ -14,6 +14,12 @@ import {
   type AppRole,
   type PublicUserAccount,
 } from '../../../../shared/auth/roles';
+import {
+  DEFAULT_TENANT_ID,
+  resolveTenantId,
+  type PersistenceStore,
+  type SyncPersistenceBridge,
+} from '../../persistence/persistence-types';
 
 interface StoredUserRecord {
   readonly id: string;
@@ -27,6 +33,12 @@ interface StoredUserRecord {
   readonly lastLoginAt?: string;
 }
 
+export interface UserStoreOptions {
+  readonly storagePath?: string;
+  readonly persistence?: PersistenceStore;
+  readonly tenantId?: string;
+}
+
 const SCRYPT_KEYLEN = 64;
 const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 } as const;
 const DUMMY_SALT = '00112233445566778899aabbccddeeff';
@@ -34,11 +46,24 @@ const DUMMY_HASH = scryptSync('polyglot-dummy-timing-guard', DUMMY_SALT, SCRYPT_
 
 export class UserStore {
   private readonly storagePath: string;
+  private readonly persistenceSync?: SyncPersistenceBridge;
+  private readonly defaultTenantId: string;
   private users: Map<string, StoredUserRecord> = new Map();
 
-  constructor(storagePath = path.resolve('data/users.json')) {
-    this.storagePath = storagePath;
-    this.loadFromStorage();
+  constructor(storagePathOrOptions: string | UserStoreOptions = path.resolve('data/users.json')) {
+    if (typeof storagePathOrOptions === 'string') {
+      this.storagePath = storagePathOrOptions;
+      this.defaultTenantId = DEFAULT_TENANT_ID;
+      this.loadFromStorage();
+      return;
+    }
+
+    this.storagePath = storagePathOrOptions.storagePath ?? path.resolve('data/users.json');
+    this.persistenceSync = storagePathOrOptions.persistence?.sync;
+    this.defaultTenantId = resolveTenantId(storagePathOrOptions.tenantId);
+    if (!this.persistenceSync) {
+      this.loadFromStorage();
+    }
   }
 
   private hashPassword(password: string, saltHex: string): string {
@@ -64,6 +89,13 @@ export class UserStore {
       updatedAt: record.updatedAt,
       ...(record.lastLoginAt ? { lastLoginAt: record.lastLoginAt } : {}),
     };
+  }
+
+  private getRecords(tenantId = this.defaultTenantId): StoredUserRecord[] {
+    if (this.persistenceSync) {
+      return this.persistenceSync.listUsersSync(resolveTenantId(tenantId));
+    }
+    return Array.from(this.users.values());
   }
 
   private loadFromStorage(): void {
@@ -100,26 +132,26 @@ export class UserStore {
     }
   }
 
-  public isBootstrapRequired(): boolean {
-    return !Array.from(this.users.values()).some((u) => u.role === APP_ROLES.ADMIN);
+  public isBootstrapRequired(tenantId = this.defaultTenantId): boolean {
+    return !this.getRecords(tenantId).some((u) => u.role === APP_ROLES.ADMIN);
   }
 
-  public countUsers(): number {
-    return this.users.size;
+  public countUsers(tenantId = this.defaultTenantId): number {
+    return this.getRecords(tenantId).length;
   }
 
-  public listUsers(): readonly PublicUserAccount[] {
-    return Array.from(this.users.values()).map((u) => this.toPublicUser(u));
+  public listUsers(tenantId = this.defaultTenantId): readonly PublicUserAccount[] {
+    return this.getRecords(tenantId).map((u) => this.toPublicUser(u));
   }
 
-  public getUserById(id: string): PublicUserAccount | null {
-    const found = this.users.get(id);
+  public getUserById(id: string, tenantId = this.defaultTenantId): PublicUserAccount | null {
+    const found = this.getRecords(tenantId).find((u) => u.id === id);
     return found ? this.toPublicUser(found) : null;
   }
 
-  public getUserByUsername(username: string): PublicUserAccount | null {
+  public getUserByUsername(username: string, tenantId = this.defaultTenantId): PublicUserAccount | null {
     const normalized = username.trim().toLowerCase();
-    for (const u of this.users.values()) {
+    for (const u of this.getRecords(tenantId)) {
       if (u.username.toLowerCase() === normalized) {
         return this.toPublicUser(u);
       }
@@ -131,8 +163,10 @@ export class UserStore {
     username: string;
     displayName?: string;
     password: string;
+    tenantId?: string;
   }): PublicUserAccount {
-    if (!this.isBootstrapRequired()) {
+    const tid = input.tenantId ?? this.defaultTenantId;
+    if (!this.isBootstrapRequired(tid)) {
       throw new Error('BOOTSTRAP_ALREADY_COMPLETED');
     }
     return this.createUser({
@@ -140,6 +174,7 @@ export class UserStore {
       displayName: input.displayName ?? 'Workspace Administrator',
       password: input.password,
       role: APP_ROLES.ADMIN,
+      tenantId: tid,
     });
   }
 
@@ -148,7 +183,9 @@ export class UserStore {
     displayName?: string;
     password: string;
     role: AppRole;
+    tenantId?: string;
   }): PublicUserAccount {
+    const tid = resolveTenantId(input.tenantId ?? this.defaultTenantId);
     const username = input.username.trim();
     if (username.length < 2 || username.length > 64 || !/^[a-zA-Z0-9._-]+$/.test(username)) {
       throw new Error('INVALID_USERNAME');
@@ -161,7 +198,7 @@ export class UserStore {
     }
 
     const normalized = username.toLowerCase();
-    for (const existing of this.users.values()) {
+    for (const existing of this.getRecords(tid)) {
       if (existing.username.toLowerCase() === normalized) {
         throw new Error('USERNAME_ALREADY_EXISTS');
       }
@@ -183,15 +220,24 @@ export class UserStore {
       updatedAt: now,
     };
 
-    this.users.set(id, record);
-    this.saveToStorage();
+    if (this.persistenceSync) {
+      this.persistenceSync.upsertUserSync({ ...record, tenantId: tid });
+    } else {
+      this.users.set(id, record);
+      this.saveToStorage();
+    }
     return this.toPublicUser(record);
   }
 
-  public authenticate(username: string, password: string): PublicUserAccount | null {
+  public authenticate(
+    username: string,
+    password: string,
+    tenantId = this.defaultTenantId,
+  ): PublicUserAccount | null {
+    const tid = resolveTenantId(tenantId);
     const normalized = username.trim().toLowerCase();
     let matched: StoredUserRecord | undefined;
-    for (const record of this.users.values()) {
+    for (const record of this.getRecords(tid)) {
       if (record.username.toLowerCase() === normalized) {
         matched = record;
         break;
@@ -212,21 +258,31 @@ export class UserStore {
       ...matched,
       lastLoginAt: new Date().toISOString(),
     };
-    this.users.set(updated.id, updated);
-    this.saveToStorage();
+    if (this.persistenceSync) {
+      this.persistenceSync.upsertUserSync({ ...updated, tenantId: tid });
+    } else {
+      this.users.set(updated.id, updated);
+      this.saveToStorage();
+    }
     return this.toPublicUser(updated);
   }
 
-  public updateUserRole(userId: string, newRole: AppRole): PublicUserAccount {
+  public updateUserRole(
+    userId: string,
+    newRole: AppRole,
+    tenantId = this.defaultTenantId,
+  ): PublicUserAccount {
+    const tid = resolveTenantId(tenantId);
     if (!isValidAppRole(newRole)) {
       throw new Error('INVALID_ROLE');
     }
-    const existing = this.users.get(userId);
+    const records = this.getRecords(tid);
+    const existing = records.find((u) => u.id === userId);
     if (!existing) {
       throw new Error('USER_NOT_FOUND');
     }
     if (existing.role === APP_ROLES.ADMIN && newRole !== APP_ROLES.ADMIN) {
-      const adminCount = Array.from(this.users.values()).filter((u) => u.role === APP_ROLES.ADMIN).length;
+      const adminCount = records.filter((u) => u.role === APP_ROLES.ADMIN).length;
       if (adminCount <= 1) {
         throw new Error('CANNOT_DEMOTE_LAST_ADMIN');
       }
@@ -236,19 +292,28 @@ export class UserStore {
       role: newRole,
       updatedAt: new Date().toISOString(),
     };
-    this.users.set(userId, updated);
-    this.saveToStorage();
+    if (this.persistenceSync) {
+      this.persistenceSync.upsertUserSync({ ...updated, tenantId: tid });
+    } else {
+      this.users.set(userId, updated);
+      this.saveToStorage();
+    }
     return this.toPublicUser(updated);
   }
 
-  public deleteUser(userId: string): boolean {
-    const existing = this.users.get(userId);
+  public deleteUser(userId: string, tenantId = this.defaultTenantId): boolean {
+    const tid = resolveTenantId(tenantId);
+    const records = this.getRecords(tid);
+    const existing = records.find((u) => u.id === userId);
     if (!existing) return false;
     if (existing.role === APP_ROLES.ADMIN) {
-      const adminCount = Array.from(this.users.values()).filter((u) => u.role === APP_ROLES.ADMIN).length;
+      const adminCount = records.filter((u) => u.role === APP_ROLES.ADMIN).length;
       if (adminCount <= 1) {
         throw new Error('CANNOT_DELETE_LAST_ADMIN');
       }
+    }
+    if (this.persistenceSync) {
+      return this.persistenceSync.deleteUserSync(tid, userId);
     }
     this.users.delete(userId);
     this.saveToStorage();

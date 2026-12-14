@@ -55,10 +55,7 @@ export const CONTAINER_REGISTRY: readonly ContainerDescriptor[] = [
   { id: 'kimina', port: 8081, toolchains: ['v4.28.0', 'v4.31.0', TOOLCHAIN_VERSIONS.kiminaDefault], critical: true },
   { id: 'pantograph', port: 8082, toolchains: [TOOLCHAIN_VERSIONS.pantograph], critical: true },
   { id: 'pastalean-runner', port: 8083, toolchains: ['v4.31.0-rc2'], critical: false, featureFlag: 'ENABLE_PASTALEAN' },
-  { id: 'leanflow-runner', port: 8084, toolchains: ['v4.33.0', 'v4.35.0-rc2', TOOLCHAIN_VERSIONS.leanflowDefault], critical: false, featureFlag: 'ENABLE_LEANFLOW' },
   { id: 'leancert-runner', port: 8085, toolchains: [TOOLCHAIN_VERSIONS.leancert], critical: false, featureFlag: 'ENABLE_LEANCERT' },
-  { id: 'heron-runner', port: 8086, toolchains: ['v4.31.0'], critical: false, featureFlag: 'ENABLE_HERON' },
-  { id: 'pyodide-builder', port: 8087, toolchains: [], critical: false, featureFlag: 'ENABLE_PYODIDE_BUILD' },
   { id: 'mcp-server', port: 8088, toolchains: [], critical: false, featureFlag: 'ENABLE_MCP_SERVER' },
 ];
 
