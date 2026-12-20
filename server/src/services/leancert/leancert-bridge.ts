@@ -10,25 +10,14 @@
  */
 
 import { validateProofSearchQuery } from '../../../../shared/proof/proof-search-validator';
-import type { ProofOutcome } from '../../../../shared/types/proof-outcome';
 import { formatElanToolchain, TOOLCHAIN_VERSIONS } from '../../../../shared/config/toolchain-policy';
 
-export interface LeanCertVerifyRequest {
-  readonly claim: string;                 // e.g. "sin(x) < 1 for all x in [0, 2]"
-  readonly pythonCode?: string;           // optional numerical candidate code
-  readonly method: 'interval' | 'taylor-model' | 'solver';
-}
+import type {
+  LeanCertVerifyRequest,
+  LeanCertVerifyResult,
+} from '../../../../shared/types/bridge-dtos';
 
-export interface LeanCertVerifyResult {
-  readonly outcome: ProofOutcome;
-  readonly certificate?: string;          // Lean-certificate hash (SHA-256)
-  readonly certificateChecker: 'leancert';
-  readonly bounds?: { readonly lower: number; readonly upper: number };
-  readonly durationMs: number;
-  readonly error?: string;
-  readonly methodUsed: 'interval' | 'taylor-model' | 'solver';
-  readonly toolchain: string;             // Lean v4.32.0
-}
+export type { LeanCertVerifyRequest, LeanCertVerifyResult };
 
 export class LeanCertBridge {
   public readonly toolchain: string = formatElanToolchain(TOOLCHAIN_VERSIONS.leancert);

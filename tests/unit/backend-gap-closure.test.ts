@@ -578,7 +578,7 @@ describe('Backend Routes & Services Gap Closure', () => {
       expect((await realFetch(`${base}/api/v1/workspaces/ws-2/blueprint/claim`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nodeId: 'n1', userId: 'u2', userName: 'Bob' }) })).status).toBe(409);
       expect((await realFetch(`${base}/api/v1/workspaces/ws-2/blueprint/release`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nodeId: 'n1', userId: 'u1' }) })).status).toBe(200);
       expect((await realFetch(`${base}/api/v1/workspaces/ws-2/blueprint/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nodeId: 'n1', proofCode: 'theorem n1 : True := by sorry' }) })).status).toBe(422);
-      expect((await realFetch(`${base}/api/v1/workspaces/ws-2/blueprint/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nodeId: 'n1', userId: 'u1', userName: 'Ada' }) })).status).toBe(200);
+      expect((await realFetch(`${base}/api/v1/workspaces/ws-2/blueprint/verify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ nodeId: 'n1', userId: 'u1', userName: 'Ada' }) })).status).toBe(503);
       expect((await realFetch(`${base}/api/v1/workspaces/ws-2/ledger`)).status).toBe(200);
       expect((await realFetch(`${base}/api/v1/workspaces/ws-2/ledger`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ author: { id: 'u1', name: 'Ada', role: 'admin' }, type: 'note' }) })).status).toBe(201);
 

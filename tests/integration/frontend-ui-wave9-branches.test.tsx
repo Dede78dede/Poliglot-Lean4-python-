@@ -765,13 +765,17 @@ describe('Wave 9C: Frontend UI, Contexts & Navigation Branches', () => {
     fireEvent.click(screen.getByLabelText('Run Wave9C Cmd'));
     expect(cmdSpy).toHaveBeenCalled();
     fireEvent.click(screen.getAllByText('Wave9C Execute Check')[0]!);
-    await new Promise((r) => setTimeout(r, 25));
-    expect(cmdSpy).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(cmdSpy).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 25));
+    });
 
-    unregCmd.dispose();
-    unregBarLeft.dispose();
-    unregBarCenter.dispose();
-    unregBarRight.dispose();
+    act(() => {
+      unregCmd.dispose();
+      unregBarLeft.dispose();
+      unregBarCenter.dispose();
+      unregBarRight.dispose();
+    });
   });
 
   it('covers AuthProvider, AuthModal (bootstrap/login/session/tokens/users), StorageProvider & ProjectProvider ZIP import', async () => {
@@ -908,15 +912,21 @@ describe('Wave 9C: Frontend UI, Contexts & Navigation Branches', () => {
     await waitFor(() => expect(screen.getByText('pgcs_raw_new')).toBeTruthy());
     fireEvent.click(screen.getByTitle('Ruota token'));
     await waitFor(() => expect(screen.getByText('pgcs_rotated')).toBeTruthy());
-    fireEvent.click(screen.getByTitle('Revoca token'));
+    await act(async () => {
+      fireEvent.click(screen.getByTitle('Revoca token'));
+    });
 
     fireEvent.click(screen.getByText('Utenti & Ruoli'));
     await waitFor(() => expect(screen.getByText('@ver1')).toBeTruthy());
-    fireEvent.change(screen.getByLabelText('Ruolo utente ver1'), { target: { value: 'admin' } });
-    fireEvent.click(screen.getByLabelText('Elimina utente ver1'));
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText('Ruolo utente ver1'), { target: { value: 'admin' } });
+      fireEvent.click(screen.getByLabelText('Elimina utente ver1'));
+    });
 
     fireEvent.click(screen.getByText('Sessione & Ruolo'));
-    fireEvent.click(screen.getByText(/Disconnetti/));
+    await act(async () => {
+      fireEvent.click(screen.getByText(/Disconnetti/));
+    });
     await waitFor(() => expect(authCtx.authenticated).toBe(false));
 
     // Test ProjectProvider ZIP import (valid + traversal error)
@@ -994,6 +1004,9 @@ describe('Wave 9C: Frontend UI, Contexts & Navigation Branches', () => {
     act(() => {
       storageCtx.lockVault();
       storageCtx.clearVault();
+    });
+    await act(async () => {
+      await Promise.resolve();
     });
   });
 });

@@ -1,10 +1,11 @@
 import React, { useState, useCallback } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import {
-  veriphyClient,
   type VeriphyFactorResult,
   type VeriphyCoeffResult,
-} from '../../../../server/src/services/autocorrect/veriphy-client';
+} from '../../../../shared/types/bridge-dtos';
+import { API_ENDPOINTS } from '../../../../shared/config/api-endpoints';
+import { authorizedFetch } from '../../../services/auth/api-client';
 import { createLogger } from '../../../../shared/logging/logger';
 import { getErrorMessage } from '../../../../shared/errors/error-utils';
 
@@ -19,11 +20,23 @@ export const VeriphyCasPanel: React.FC = () => {
   const handleRunCas = useCallback(async (op: 'factor' | 'coeff') => {
     setIsCasRunning(true);
     try {
+      const endpoint =
+        op === 'factor'
+          ? API_ENDPOINTS.autocorrect.casFactor
+          : API_ENDPOINTS.autocorrect.casCoefficients;
+      const response = await authorizedFetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ polynomial: casPoly }),
+      });
+      if (!response.ok) {
+        throw new Error(`CAS endpoint returned HTTP ${response.status}`);
+      }
       if (op === 'factor') {
-        const res = await veriphyClient.factorPolynomial(casPoly);
+        const res = (await response.json()) as VeriphyFactorResult;
         setCasFactorResult(res);
       } else {
-        const res = await veriphyClient.computeCoefficients(casPoly);
+        const res = (await response.json()) as VeriphyCoeffResult;
         setCasCoeffResult(res);
       }
     } catch (err: unknown) {

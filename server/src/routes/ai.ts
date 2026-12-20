@@ -5,7 +5,7 @@ import {
   type AiSuggestionRequest,
 } from '../services/ai/ai-provider';
 import { validateProofSearchQuery } from './interact';
-import { PROVIDER_CAPABILITIES_MAP } from '../../../src/services/ai/providers/provider-capabilities';
+import { PROVIDER_CAPABILITIES_MAP } from '../../../shared/ai/provider-capabilities';
 import { validateRequest, getValidated } from '../middleware/validate-request';
 import { sendProblemCode } from '../middleware/error-handler';
 
@@ -200,7 +200,9 @@ export function createAiRouter(): Router {
     const providers = await aiProviderRegistry.list();
     const withCapabilities = providers.map((p) => ({
       ...p,
-      capabilities: PROVIDER_CAPABILITIES_MAP[p.id] ?? null,
+      capabilities: Object.hasOwn(PROVIDER_CAPABILITIES_MAP, p.id)
+        ? (PROVIDER_CAPABILITIES_MAP as Readonly<Record<string, typeof PROVIDER_CAPABILITIES_MAP[keyof typeof PROVIDER_CAPABILITIES_MAP]>>)[p.id] ?? null
+        : null,
     }));
     res.status(200).json({
       providers: withCapabilities,

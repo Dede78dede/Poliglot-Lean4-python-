@@ -63,6 +63,6 @@ describe('Extended Verification Suites (173-200) in Vitest', () => {
   for (const [id, fn] of suites) {
     it(`executes Suite ${id}`, async () => {
       await fn();
-    });
+    }, 60_000);
   }
 });

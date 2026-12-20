@@ -13,6 +13,8 @@
  * - This sandbox operates 100% independently of document.modelContext.
  */
 
+import { randomHex } from '../../../shared/utils/csprng';
+
 export interface SandboxPolicy {
   readonly allowNetworkEgress: boolean;
   readonly allowedDomains: readonly string[];
@@ -127,7 +129,7 @@ export class ClawContainerSandbox {
     _env: Record<string, string> = {},
   ): Promise<SandboxExecutionResult> {
     const startTime = Date.now();
-    const id = `audit_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const id = `audit_${Date.now()}_${randomHex(4)}`;
 
     const check = this.evaluatePolicy('execute', command);
     if (!check.allowed) {

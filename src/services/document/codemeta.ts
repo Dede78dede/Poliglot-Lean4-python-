@@ -58,7 +58,7 @@ export class CodeMetaService {
         ...(a.email ? { email: a.email } : {}),
         ...(a.orcid ? { '@id': `https://orcid.org/${a.orcid}` } : {}),
       })),
-      dateModified: new Date().toISOString().split('T')[0],
+      dateModified: new Date().toISOString().slice(0, 10),
       softwareRequirements: [
         'Lean 4 v4.35.0-rc4',
         'Python 3.14 (Pyodide 2026 ABI)',

@@ -1,10 +1,10 @@
-import { exec } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 export interface RuffFixOptions {
   readonly allowUnsafe?: boolean;
@@ -43,10 +43,13 @@ export async function fixPythonCode(
     const tmpFile = path.join(tmpDir, 'target.py');
     await fs.writeFile(tmpFile, code, 'utf-8');
 
-    const unsafeFlag = options.allowUnsafe ? '--unsafe-fixes' : '';
-    const cmd = `ruff check --fix ${unsafeFlag} ${tmpFile}`;
+    const args = ['check', '--fix'];
+    if (options.allowUnsafe) {
+      args.push('--unsafe-fixes');
+    }
+    args.push(tmpFile);
 
-    const { stdout, stderr } = await execAsync(cmd, { timeout: 4000 });
+    const { stdout, stderr } = await execFileAsync('ruff', args, { timeout: 4000 });
     const correctedCode = await fs.readFile(tmpFile, 'utf-8');
     await fs.rm(tmpDir, { recursive: true, force: true });
 

@@ -7,6 +7,8 @@
  * without breaking browser bundling.
  */
 
+import { randomHex, randomId } from '../utils/csprng';
+
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 export interface TraceContext {
@@ -39,14 +41,12 @@ function initTraceStorage(): AsyncLocalStorageLike<TraceContext> | null {
     return null;
   }
   try {
-    const getBuiltin = (
-      process as unknown as {
-        getBuiltinModule?: (id: string) => {
-          AsyncLocalStorage?: new <T>() => AsyncLocalStorageLike<T>;
-        } | undefined;
-      }
-    ).getBuiltinModule;
-    const mod = getBuiltin?.('node:async_hooks');
+    const nodeProc: typeof process & {
+      getBuiltinModule?: (id: string) => {
+        AsyncLocalStorage?: new <T>() => AsyncLocalStorageLike<T>;
+      } | undefined;
+    } = process;
+    const mod = nodeProc.getBuiltinModule?.('node:async_hooks');
     if (mod?.AsyncLocalStorage) {
       return new mod.AsyncLocalStorage<TraceContext>();
     }
@@ -98,18 +98,6 @@ export function redactSensitiveData(value: unknown, seen = new WeakSet<object>()
   return sanitized;
 }
 
-function randomHex(byteLength: number): string {
-  const bytes = new Uint8Array(byteLength);
-  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.getRandomValues === 'function') {
-    globalThis.crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < byteLength; i++) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
-  }
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 export function runWithTraceContext<T>(ctx: TraceContext, fn: () => T): T {
   if (traceAsyncStorage) {
     return traceAsyncStorage.run(ctx, fn);
@@ -141,7 +129,7 @@ export class StructuredLogger {
     if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.randomUUID === 'function') {
       return globalThis.crypto.randomUUID();
     }
-    return `corr-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+    return randomId('corr', 6);
   }
 
   public static generateTraceId(): string {
@@ -168,15 +156,17 @@ export class StructuredLogger {
     // W3C traceparent: version(2)-traceId(32)-spanId(16)-flags(2)
     const match = traceparent.trim().match(/^00-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})$/i);
     if (!match) return undefined;
-    const traceId = match[1]!.toLowerCase();
-    const spanId = match[2]!.toLowerCase();
+    const [, rawTraceId, rawSpanId, rawFlags] = match;
+    if (!rawTraceId || !rawSpanId || !rawFlags) return undefined;
+    const traceId = rawTraceId.toLowerCase();
+    const spanId = rawSpanId.toLowerCase();
     if (/^0+$/.test(traceId) || /^0+$/.test(spanId)) {
       return undefined;
     }
     return {
       traceId,
       spanId,
-      traceFlags: Number.parseInt(match[3]!, 16),
+      traceFlags: Number.parseInt(rawFlags, 16),
     };
   }
 
@@ -216,6 +206,7 @@ export class StructuredLogger {
 
     this.buffer.push(entry);
     if (this.buffer.length > 100) this.buffer.shift();
+    recordGlobalLogEntry(entry);
     return entry;
   }
 
@@ -240,6 +231,73 @@ export class StructuredLogger {
   }
 }
 
+export interface GlobalLogFilter {
+  readonly level?: LogLevel;
+  readonly service?: string;
+  readonly query?: string;
+  readonly limit?: number;
+}
+
+const LOG_LEVEL_RANK: Readonly<Record<LogLevel, number>> = {
+  debug: 10,
+  info: 20,
+  warn: 30,
+  error: 40,
+};
+
+const MAX_GLOBAL_LOG_BUFFER = 500;
+const globalLogBuffer: LogEntry[] = [];
+const globalLogListeners = new Set<(entry: LogEntry) => void>();
+
+function recordGlobalLogEntry(entry: LogEntry): void {
+  globalLogBuffer.push(entry);
+  if (globalLogBuffer.length > MAX_GLOBAL_LOG_BUFFER) {
+    globalLogBuffer.shift();
+  }
+  if (globalLogListeners.size === 0) return;
+  for (const listener of Array.from(globalLogListeners)) {
+    try {
+      listener(entry);
+    } catch {
+      // Non-fatal: isolate observer failure so logging itself is never disrupted
+    }
+  }
+}
+
+/** Subscribes to every newly recorded redacted LogEntry across all StructuredLogger instances. */
+export function subscribeGlobalLogs(listener: (entry: LogEntry) => void): () => void {
+  globalLogListeners.add(listener);
+  return () => {
+    globalLogListeners.delete(listener);
+  };
+}
+
+/** Returns a filtered snapshot of the bounded global redacted log ring buffer. */
+export function getGlobalRecentLogs(filter: GlobalLogFilter = {}): readonly LogEntry[] {
+  const minRank = filter.level ? LOG_LEVEL_RANK[filter.level] : 0;
+  const serviceNeedle = filter.service?.trim().toLowerCase();
+  const queryNeedle = filter.query?.trim().toLowerCase();
+  const limit = Math.max(1, Math.min(MAX_GLOBAL_LOG_BUFFER, filter.limit ?? MAX_GLOBAL_LOG_BUFFER));
+
+  const matched = globalLogBuffer.filter((entry) => {
+    if (LOG_LEVEL_RANK[entry.level] < minRank) return false;
+    if (serviceNeedle && !entry.service.toLowerCase().includes(serviceNeedle)) return false;
+    if (queryNeedle) {
+      const hay = `${entry.message} ${entry.service} ${entry.correlationId} ${entry.details ? JSON.stringify(entry.details) : ''}`.toLowerCase();
+      if (!hay.includes(queryNeedle)) return false;
+    }
+    return true;
+  });
+
+  return Object.freeze(matched.slice(-limit));
+}
+
+/** Clears the global in-memory redacted log ring buffer. */
+export function clearGlobalLogBuffer(): void {
+  globalLogBuffer.length = 0;
+}
+
+/** Creates a StructuredLogger scoped to the provided service name. */
 export function createLogger(serviceName: string): StructuredLogger {
   return new StructuredLogger(serviceName);
 }

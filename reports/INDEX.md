@@ -22,6 +22,20 @@
 
 ---
 
+## 1A. Consolidation Sprints 1–5 (`PCS-ENG-SPEC-5S-2026-12-14-001`)
+
+| Report | Purpose | Status |
+| :--- | :--- | :---: |
+| **[sprint-1/CI_BASELINE_REPORT.md](sprint-1/CI_BASELINE_REPORT.md)** | Sprint 1 clean install, version consistency, route manifest baseline | PASSED (OFFLINE) |
+| **[sprint-2/SPRINT_2_REPORT.md](sprint-2/SPRINT_2_REPORT.md)** | Sprint 2 FIPS 180-4 SHA-256, Lean preflight, sole certifier | PASSED (OFFLINE) |
+| **[sprint-3/SPRINT_3_REPORT.md](sprint-3/SPRINT_3_REPORT.md)** | Sprint 3 async PersistenceStore, SQLite WAL, PG RLS, settings V2 | PASSED (OFFLINE) |
+| **[sprint-4/SPRINT_4_REPORT.md](sprint-4/SPRINT_4_REPORT.md)** | Sprint 4 MCP server-only, HTTP security headers, Pyodide v2, Suites 203–204 | PASSED (OFFLINE) |
+| **[sprint-5/SPRINT_5_REPORT.md](sprint-5/SPRINT_5_REPORT.md)** | Sprint 5 20-step hardening matrix, mutation testing, SBOM & provenance | HOLD AT `2.3.0-rc` |
+| **[sprint-5/release-decision-record.md](sprint-5/release-decision-record.md)** | Formal GA promotion evaluation & external gate sign-off plan | `2.3.0-rc` HELD |
+| **[release-2.3.0-ga-checklist.md](release-2.3.0-ga-checklist.md)** | Accurate GA readiness checklist vs live `G0`–`G5` + `W4` status | BLOCKED EXTERNAL CI |
+
+---
+
 ## 2. Performance, Bundle & Latency Reports
 
 | Report | Scope | Metric Highlight |

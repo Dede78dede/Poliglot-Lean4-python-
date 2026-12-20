@@ -20,8 +20,8 @@ import { mathesisProvider } from '../../src/services/formalization/mathesis-prov
 import {
   StreamableHttpRateLimiter,
   StreamableHttpServerHandler,
-} from '../../src/services/mcp/transports/streamable-http';
-import { VIRTUAL_TOOL_DEFINITIONS } from '../../src/services/mcp/virtual-tools';
+} from '../../server/src/services/mcp/streamable-http';
+import { VIRTUAL_TOOL_DEFINITIONS } from '../../shared/mcp/virtual-tools';
 import { defaultLeanBeamClient } from '../../src/services/mcp/lean-beam-client';
 import { blueprintStubGenerator } from '../../src/services/blueprint/blueprint-stub-generator';
 import { LeanLspClient } from '../../src/services/mcp/lean-lsp-client';
@@ -33,8 +33,8 @@ import { semanticSearchRegistry } from '../../src/services/search/semantic-searc
 import { SettingsStore, applyThemeToDocument, syncFlagsToRegistry } from '../../src/services/settings/settings-store';
 import { ScheduledWorkflowsService } from '../../src/services/automation/scheduled-workflows';
 import { GitHubProvider } from '../../src/services/storage/github-provider';
-import { mcpServerRegistry } from '../../src/services/mcp/mcp-server-registry';
-import { registerFullMcpServerTools } from '../../src/services/mcp/mcp-server';
+import { mcpServerRegistry } from '../../shared/mcp/mcp-server-registry';
+import { registerFullMcpServerTools } from '../../server/src/services/mcp/mcp-server';
 import {
   WorkspaceArchiveService,
   exportWorkspace,
@@ -729,9 +729,11 @@ describe('Wave 9A — Services & Workers branch closure', () => {
     const hpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'hp-w9-'));
     try {
       const hp = new HocuspocusServer({ validTokens: ['tok-w9'], allowedOrigins: ['http://localhost:3000'] });
-      expect(hp.authenticate('tok-w9', '').success).toBe(false);
-      expect(hp.authenticate('tok-w9', 'http://evil.com').success).toBe(false);
-      expect(hp.authenticate('bad', 'http://localhost:3000').success).toBe(false);
+      const t9 = await hp.issueTicket({ tenantId: 'default', userId: 'u-w9', role: 'collaborator', room: 'Main.lean' });
+      expect((await hp.authenticateTicket(t9.ticket, '', 'Main.lean')).success).toBe(false);
+      expect((await hp.authenticateTicket(t9.ticket, 'http://evil.com', 'Main.lean')).success).toBe(false);
+      expect((await hp.authenticateTicket('bad', 'http://localhost:3000', 'Main.lean')).success).toBe(false);
+      expect((await hp.authenticateTicket(t9.ticket, 'http://localhost:3000', 'Main.lean')).success).toBe(true);
       expect(() => hp.assertSafeDocId(hpDir, '')).toThrow();
       expect(() => hp.assertSafeDocId(hpDir, '../evil')).toThrow();
       hp.updatePeerCursor(hpDir, 'Main.lean', 'p1', 'u1', { line: 1, ch: 2 });
@@ -784,7 +786,7 @@ describe('Wave 9A — Services & Workers branch closure', () => {
     const live = await startLiveYjsSession({
       wsBaseUrl: 'ws://localhost:3000/collab/',
       roomId: 'Room.lean',
-      token: 'tok',
+      ticket: 'pgtk.ZGVmYXVsdA.mock',
       userName: 'Alice',
       initialText: 'init',
       monacoEditor: { getModel: () => ({ id: 'model1' }) },

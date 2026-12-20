@@ -1,18 +1,18 @@
 /**
- * Disk-Backed Chat Session Store (Atomic JSON Persistence)
+ * Durable Multi-Tenant Chat Session Store (Sprint 3 S3.1)
  *
- * Persists chat sessions safely across server restarts with confined paths
- * and temp-file atomic rename semantics.
+ * Delegates exclusively to the async PersistenceStore when configured (never
+ * silently falling back to disk JSON). Preserves atomic temp+rename JSON disk
+ * persistence when running in standalone unit-test mode without PersistenceStore.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
-
 import {
   DEFAULT_TENANT_ID,
   resolveTenantId,
+  type PersistedChatSessionRecord,
   type PersistenceStore,
-  type SyncPersistenceBridge,
 } from '../../persistence/persistence-types';
 
 export interface StoredChatMessage {
@@ -52,10 +52,22 @@ function resolveConfinedStoragePath(storagePath: string): { dir: string; filePat
   return { dir, filePath };
 }
 
+function rowToDto(row: PersistedChatSessionRecord): ChatSessionDto {
+  return {
+    id: row.id,
+    title: row.title,
+    providerId: row.providerId,
+    modelId: row.modelId,
+    messages: JSON.parse(row.messagesJson) as StoredChatMessage[],
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
 export class ChatSessionDiskStore {
   private readonly dir: string;
   private readonly filePath: string;
-  private readonly persistenceSync?: SyncPersistenceBridge;
+  private readonly persistence?: PersistenceStore;
   private readonly defaultTenantId: string;
   private readonly sessions = new Map<string, ChatSessionDto>();
 
@@ -72,10 +84,22 @@ export class ChatSessionDiskStore {
     const resolved = resolveConfinedStoragePath(storagePathOrOptions.storagePath ?? DEFAULT_CHAT_STORAGE_PATH);
     this.dir = resolved.dir;
     this.filePath = resolved.filePath;
-    this.persistenceSync = storagePathOrOptions.persistence?.sync;
+    this.persistence = storagePathOrOptions.persistence;
     this.defaultTenantId = resolveTenantId(storagePathOrOptions.tenantId);
-    if (!this.persistenceSync) {
+    if (!this.persistence) {
       this.loadFromDisk();
+    }
+  }
+
+  public hasAsyncPersistence(): boolean {
+    return Boolean(this.persistence);
+  }
+
+  private assertStandaloneMode(): void {
+    if (this.persistence) {
+      throw new Error(
+        'ASYNC_PERSISTENCE_REQUIRED: Sync ChatSessionDiskStore methods cannot be used when PersistenceStore is active.',
+      );
     }
   }
 
@@ -101,6 +125,7 @@ export class ChatSessionDiskStore {
   }
 
   private flushToDisk(): void {
+    if (this.persistence) return;
     try {
       if (!fs.existsSync(this.dir)) {
         fs.mkdirSync(this.dir, { recursive: true });
@@ -123,64 +148,72 @@ export class ChatSessionDiskStore {
     }
   }
 
-  list(tenantId = this.defaultTenantId): ChatSessionDto[] {
-    if (this.persistenceSync) {
-      return this.persistenceSync.listChatSessionsSync(resolveTenantId(tenantId)).map((row) => ({
-        id: row.id,
-        title: row.title,
-        providerId: row.providerId,
-        modelId: row.modelId,
-        messages: JSON.parse(row.messagesJson) as StoredChatMessage[],
-        createdAt: row.createdAt,
-        updatedAt: row.updatedAt,
-      }));
-    }
+  // ── Standalone synchronous methods (blocked when PersistenceStore active) ─
+
+  list(_tenantId = this.defaultTenantId): ChatSessionDto[] {
+    this.assertStandaloneMode();
     return Array.from(this.sessions.values()).sort((a, b) => b.updatedAt - a.updatedAt);
   }
 
-  get(id: string, tenantId = this.defaultTenantId): ChatSessionDto | undefined {
-    if (this.persistenceSync) {
-      const row = this.persistenceSync.getChatSessionSync(resolveTenantId(tenantId), id);
-      if (!row) return undefined;
-      return {
-        id: row.id,
-        title: row.title,
-        providerId: row.providerId,
-        modelId: row.modelId,
-        messages: JSON.parse(row.messagesJson) as StoredChatMessage[],
-        createdAt: row.createdAt,
-        updatedAt: row.updatedAt,
-      };
-    }
+  get(id: string, _tenantId = this.defaultTenantId): ChatSessionDto | undefined {
+    this.assertStandaloneMode();
     return this.sessions.get(id);
   }
 
-  upsert(session: ChatSessionDto, tenantId = this.defaultTenantId): void {
-    if (this.persistenceSync) {
-      this.persistenceSync.upsertChatSessionSync({
-        tenantId: resolveTenantId(tenantId),
-        id: session.id,
-        title: session.title,
-        providerId: session.providerId,
-        modelId: session.modelId,
-        messagesJson: JSON.stringify(session.messages),
-        createdAt: session.createdAt,
-        updatedAt: session.updatedAt,
-      });
-      return;
-    }
+  upsert(session: ChatSessionDto, _tenantId = this.defaultTenantId): void {
+    this.assertStandaloneMode();
     this.sessions.set(session.id, session);
     this.flushToDisk();
   }
 
-  delete(id: string, tenantId = this.defaultTenantId): boolean {
-    if (this.persistenceSync) {
-      return this.persistenceSync.deleteChatSessionSync(resolveTenantId(tenantId), id);
-    }
+  delete(id: string, _tenantId = this.defaultTenantId): boolean {
+    this.assertStandaloneMode();
     const existed = this.sessions.delete(id);
     if (existed) {
       this.flushToDisk();
     }
     return existed;
+  }
+
+  // ── Asynchronous PersistenceStore-backed methods ─────────────────────────
+
+  async listAsync(tenantId = this.defaultTenantId): Promise<ChatSessionDto[]> {
+    if (!this.persistence) {
+      return this.list(tenantId);
+    }
+    const rows = await this.persistence.listChatSessions(resolveTenantId(tenantId));
+    return rows.map(rowToDto);
+  }
+
+  async getAsync(id: string, tenantId = this.defaultTenantId): Promise<ChatSessionDto | undefined> {
+    if (!this.persistence) {
+      return this.get(id, tenantId);
+    }
+    const row = await this.persistence.getChatSession(resolveTenantId(tenantId), id);
+    return row ? rowToDto(row) : undefined;
+  }
+
+  async upsertAsync(session: ChatSessionDto, tenantId = this.defaultTenantId): Promise<void> {
+    if (!this.persistence) {
+      this.upsert(session, tenantId);
+      return;
+    }
+    await this.persistence.upsertChatSession({
+      tenantId: resolveTenantId(tenantId),
+      id: session.id,
+      title: session.title,
+      providerId: session.providerId,
+      modelId: session.modelId,
+      messagesJson: JSON.stringify(session.messages),
+      createdAt: session.createdAt,
+      updatedAt: session.updatedAt,
+    });
+  }
+
+  async deleteAsync(id: string, tenantId = this.defaultTenantId): Promise<boolean> {
+    if (!this.persistence) {
+      return this.delete(id, tenantId);
+    }
+    return this.persistence.deleteChatSession(resolveTenantId(tenantId), id);
   }
 }

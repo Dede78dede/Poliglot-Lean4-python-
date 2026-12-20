@@ -15,6 +15,7 @@ import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
 import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 import { authorizedFetch } from '../auth/api-client';
+import { randomId, randomPick } from '../../../shared/utils/csprng';
 
 const logger = createLogger('blueprint-workspace-client');
 
@@ -40,10 +41,10 @@ export class BlueprintWorkspaceClient {
     const savedUserName = typeof localStorage !== 'undefined' ? localStorage.getItem('polyglot_user_name') : null;
     const savedColor = typeof localStorage !== 'undefined' ? localStorage.getItem('polyglot_user_color') : null;
 
-    this.userId = savedUserId || `user-${Math.random().toString(36).slice(2, 9)}`;
+    this.userId = savedUserId || randomId('user', 5);
     this.userName = savedUserName || 'Mathematician';
-    const colors = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4'];
-    this.userColor = savedColor || colors[Math.floor(Math.random() * colors.length)];
+    const colors = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#ec4899', '#06b6d4'] as const;
+    this.userColor = savedColor || randomPick(colors) || '#3b82f6';
 
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('polyglot_user_id', this.userId);
@@ -127,7 +128,10 @@ export class BlueprintWorkspaceClient {
           if (data.type === 'workspace_snapshot') {
             const ws = data.workspace as ArchonWorkspace;
             if (ws && ws.ledger && ws.ledger.length > 0) {
-              this.lastSeenSeq = ws.ledger[ws.ledger.length - 1].seq;
+              const lastEntry = ws.ledger[ws.ledger.length - 1];
+              if (lastEntry) {
+                this.lastSeenSeq = lastEntry.seq;
+              }
             }
           }
           this.notify(data.type, data);

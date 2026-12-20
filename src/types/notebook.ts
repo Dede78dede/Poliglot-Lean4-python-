@@ -58,7 +58,8 @@ export function exportToIpynb(notebook: Notebook): string {
       },
     },
     cells: notebook.cells.map((cell, idx) => {
-      const codeStr = cell.code ?? (cell as unknown as { source?: string }).source ?? '';
+      const cellWithSource: typeof cell & { source?: string } = cell;
+      const codeStr = cell.code ?? cellWithSource.source ?? '';
       const outStr = cell.output ?? '';
       return {
         cell_type: 'code',

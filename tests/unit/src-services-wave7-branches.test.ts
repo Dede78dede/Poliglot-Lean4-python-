@@ -18,8 +18,8 @@ import {
   FULL_MCP_SERVER_TOOLS,
   MAX_RESPONSE_BYTES,
   registerFullMcpServerTools,
-} from '../../src/services/mcp/mcp-server';
-import { DefaultMcpServerRegistry } from '../../src/services/mcp/mcp-server-registry';
+} from '../../server/src/services/mcp/mcp-server';
+import { DefaultMcpServerRegistry } from '../../shared/mcp/mcp-server-registry';
 import {
   ChatStore,
   MAX_AUTONOMOUS_FILE_EDITS,
@@ -266,7 +266,9 @@ describe('Wave 7B: Core src/services Branch & Function Coverage', () => {
       const propP2 = await getTool('polyglot_propose_proof').handler({
         confirmationToken: propP1.proposalToken,
       });
-      expect((propP2.data as { committed: boolean }).committed).toBe(true);
+      expect((propP2.data as { committed: boolean }).committed).toBe(false);
+      expect((propP2.data as { acceptedProposal: boolean }).acceptedProposal).toBe(true);
+      expect((propP2.data as { status: string }).status).toBe('adjudicating');
 
       // 11. polyglot_probe_tactic disabled & enabled
       featureFlagRegistry.set('ENABLE_LEAN_BEAM', false);
@@ -490,23 +492,26 @@ describe('Wave 7B: Core src/services Branch & Function Coverage', () => {
       // Feature disabled branch
       featureFlagRegistry.set('ENABLE_YJS_COLLABORATION', false);
       expect(() => server.checkEnabled()).toThrow();
-      expect(() => server.authenticate('tok-1', 'http://localhost:3000')).toThrow();
+      await expect(server.authenticateTicket('tok-1', 'http://localhost:3000', 'Main.lean')).rejects.toThrow();
 
       featureFlagRegistry.set('ENABLE_YJS_COLLABORATION', true);
-      expect(server.authenticate('tok-1', '').success).toBe(false);
-      expect(server.authenticate('tok-1', 'http://evil.example').success).toBe(false);
-      expect(server.authenticate('wrong', 'http://localhost:3000').success).toBe(false);
-      expect(server.authenticate('tok-1', 'http://localhost:3000').success).toBe(true);
+      const t1 = await server.issueTicket({ tenantId: 'default', userId: 'w7-u1', role: 'collaborator', room: 'Main.lean' });
+      expect((await server.authenticateTicket(t1.ticket, '', 'Main.lean')).success).toBe(false);
+      expect((await server.authenticateTicket(t1.ticket, 'http://evil.example', 'Main.lean')).success).toBe(false);
+      expect((await server.authenticateTicket('wrong', 'http://localhost:3000', 'Main.lean')).success).toBe(false);
+      expect((await server.authenticateTicket(t1.ticket, 'http://localhost:3000', 'Main.lean')).success).toBe(true);
+      // Replay of same single-use ticket fails closed
+      expect((await server.authenticateTicket(t1.ticket, 'http://localhost:3000', 'Main.lean')).success).toBe(false);
 
-      // Production fail-closed when no explicit tokens
+      // Production fail-closed when non-ticket legacy token is presented
       const prevEnv = process.env.NODE_ENV;
       const prevCollab = process.env.POLYGLOT_COLLAB_TOKENS;
       delete process.env.POLYGLOT_COLLAB_TOKENS;
       process.env.NODE_ENV = 'production';
       const prodServer = new HocuspocusServer({ allowedOrigins: ['http://localhost:3000'] });
-      expect(prodServer.authenticate('polyglot-collab-token-default', 'http://localhost:3000').success).toBe(
-        false
-      );
+      expect(
+        (await prodServer.authenticateTicket('polyglot-collab-token-default', 'http://localhost:3000', 'Main.lean')).success,
+      ).toBe(false);
       if (prevEnv === undefined) delete process.env.NODE_ENV;
       else process.env.NODE_ENV = prevEnv;
       if (prevCollab !== undefined) process.env.POLYGLOT_COLLAB_TOKENS = prevCollab;
@@ -625,31 +630,45 @@ describe('Wave 7B: Core src/services Branch & Function Coverage', () => {
       expect(sDisabled.write).toHaveBeenCalledWith(expect.stringContaining('503 Service Unavailable'));
 
       featureFlagRegistry.set('ENABLE_YJS_COLLABORATION', true);
+      const sQueryTok = makeSocket();
+      (dummyHttp as unknown as EventEmitter).emit(
+        'upgrade',
+        { url: '/collab?token=tok-1', headers: { origin: 'http://localhost:3000' } },
+        sQueryTok,
+        Buffer.alloc(0)
+      );
+      expect(sQueryTok.write).toHaveBeenCalledWith(expect.stringContaining('401 Unauthorized'));
+
+      const badOriginTkt = await server.issueTicket({ tenantId: 'default', userId: 'w7-bo', role: 'collaborator', room: 'Main.lean' });
       const sBadOrigin = makeSocket();
       (dummyHttp as unknown as EventEmitter).emit(
         'upgrade',
-        { url: '/collab?token=tok-1', headers: { origin: 'http://evil' } },
+        { url: `/collab?ticket=${encodeURIComponent(badOriginTkt.ticket)}`, headers: { origin: 'http://evil' } },
         sBadOrigin,
         Buffer.alloc(0)
       );
+      await new Promise((r) => setTimeout(r, 15));
       expect(sBadOrigin.write).toHaveBeenCalledWith(expect.stringContaining('403 Forbidden'));
 
       const sBadToken = makeSocket();
       (dummyHttp as unknown as EventEmitter).emit(
         'upgrade',
-        { url: '/collab?token=bad', headers: { origin: 'http://localhost:3000' } },
+        { url: '/collab?ticket=bad', headers: { origin: 'http://localhost:3000' } },
         sBadToken,
         Buffer.alloc(0)
       );
+      await new Promise((r) => setTimeout(r, 15));
       expect(sBadToken.write).toHaveBeenCalledWith(expect.stringContaining('401 Unauthorized'));
 
+      const badRoomTkt = await server.issueTicket({ tenantId: 'default', userId: 'w7-br', role: 'collaborator', room: '../x' });
       const sBadRoom = makeSocket();
       (dummyHttp as unknown as EventEmitter).emit(
         'upgrade',
-        { url: '/collab?token=tok-1&room=../x', headers: { origin: 'http://localhost:3000' } },
+        { url: `/collab?ticket=${encodeURIComponent(badRoomTkt.ticket)}&room=../x`, headers: { origin: 'http://localhost:3000' } },
         sBadRoom,
         Buffer.alloc(0)
       );
+      await new Promise((r) => setTimeout(r, 15));
       expect(sBadRoom.write).toHaveBeenCalledWith(expect.stringContaining('400 Bad Request'));
       wss.close();
 
@@ -686,7 +705,7 @@ describe('Wave 7B: Core src/services Branch & Function Coverage', () => {
       const session = await startLiveYjsSession({
         wsBaseUrl: 'ws://localhost:3000/collab/',
         roomId: 'RoomB.lean',
-        token: 'tok-1',
+        ticket: 'pgtk.ZGVmYXVsdA.mock',
         userName: 'Alice',
         initialText: 'init',
         onRemoteText: (t) => remoteTexts.push(t),

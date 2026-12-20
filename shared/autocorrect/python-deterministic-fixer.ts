@@ -1,3 +1,5 @@
+import { compileEscapedWordRegExp } from '../utils/safe-regexp';
+
 export interface DeterministicFixOptions {
   readonly allowUnsafe?: boolean;
   readonly rules?: readonly string[];
@@ -108,8 +110,8 @@ export function runDeterministicPythonFixer(
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
           return false;
         }
-        const usageRegex = new RegExp(`\\b${name}\\b`);
-        return !usageRegex.test(nonImportCode);
+        const usageRegex = compileEscapedWordRegExp(name);
+        return usageRegex.ok ? !usageRegex.regex.test(nonImportCode) : false;
       });
 
     if (allUnused) {

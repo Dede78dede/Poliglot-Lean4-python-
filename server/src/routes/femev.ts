@@ -1,14 +1,14 @@
 /**
- * FEMEV & Paperproof Routes (Phase 10.9.5, Task S3)
+ * FEMEV & Paperproof Routes (Phase 10.9.5 / Sprint 4 S4.1)
  *
- * Implements POST /api/v1/femev/:id/paperproof.
- * Gated by ENABLE_PAPERPROOF feature flag and emits RFC 9457 ProblemDetails.
+ * Implements POST /api/v1/femev/:id/paperproof and POST /api/v1/femev/verify-numeric.
  */
 
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
 import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
-import { paperproofClient } from '../../../src/services/femev/paperproof-http-client';
+import { paperproofClient } from '../../../shared/femev/paperproof-http-client';
+import { leanCertBridge } from '../services/leancert/leancert-bridge';
 import { BridgeError } from '../../../shared/errors/bridge-error';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 import { validateRequest, getValidated, extractCorrelationId } from '../middleware/validate-request';
@@ -22,8 +22,15 @@ const FemevPaperproofBodySchema = z.object({
   leanCode: z.string().min(1).default('theorem default_thm : 1 + 1 = 2 := by rfl'),
 });
 
+const FemevVerifyNumericBodySchema = z.object({
+  claim: z.string().trim().min(1).max(2048),
+  pythonCode: z.string().max(16384).optional(),
+  method: z.enum(['interval', 'taylor-model', 'solver']).default('interval'),
+});
+
 type FemevIdParam = z.infer<typeof FemevIdParamSchema>;
 type FemevPaperproofBody = z.infer<typeof FemevPaperproofBodySchema>;
+type FemevVerifyNumericBody = z.infer<typeof FemevVerifyNumericBodySchema>;
 
 function ensurePaperproofEnabled(req: Request, res: Response, next: NextFunction): void {
   if (!featureFlagRegistry.isEnabled('ENABLE_PAPERPROOF')) {
@@ -38,6 +45,19 @@ function ensurePaperproofEnabled(req: Request, res: Response, next: NextFunction
 
 export function createFemevRouter(): Router {
   const router = Router();
+
+  router.post(
+    '/verify-numeric',
+    validateRequest({ body: FemevVerifyNumericBodySchema }),
+    async (req: Request, res: Response) => {
+      const correlationId = extractCorrelationId(req);
+      const { body } = getValidated<Record<string, string>, Record<string, unknown>, FemevVerifyNumericBody>(res);
+      const result = await leanCertBridge.verifyNumeric(body);
+      res.setHeader('X-Correlation-ID', correlationId);
+      const status = result.outcome.kind === 'unavailable' ? 503 : 200;
+      res.status(status).json(result);
+    }
+  );
 
   router.post(
     '/:id/paperproof',

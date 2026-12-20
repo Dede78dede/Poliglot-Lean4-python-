@@ -8,6 +8,7 @@
  */
 
 import { NOTEBOOK_POLICY } from '../session/policy';
+import { randomId } from '../../../shared/utils/csprng';
 
 export { NOTEBOOK_POLICY };
 
@@ -59,7 +60,7 @@ export class NotebookSessionManager {
       throw new Error(`QUOTA_EXCEEDED: User session limit of ${this.maxSessionsPerUser} reached for user '${userId}'`);
     }
 
-    const id = `session-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+    const id = randomId('session', 6);
     const now = Date.now();
     const session: NotebookSession = {
       id,

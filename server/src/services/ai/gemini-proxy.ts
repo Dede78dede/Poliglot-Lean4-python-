@@ -91,20 +91,44 @@ export function resolveGeminiModel(
 }
 
 export function createGeminiClient(apiKey: string): GeminiClientLike {
-  return new GoogleGenAI({
+  const client = new GoogleGenAI({
     apiKey,
     httpOptions: {
       headers: {
         'User-Agent': 'aistudio-build',
       },
     },
-  }) as unknown as GeminiClientLike;
+  });
+  return {
+    models: {
+      generateContent: (params) => client.models.generateContent(params),
+      generateContentStream: (params) => client.models.generateContentStream(params),
+    },
+  };
 }
 
-export function normalizeGeminiError(err: unknown): NormalizedGeminiError {
+export function redactAiSecrets(text: string, knownSecrets: readonly string[] = []): string {
+  let scrubbed = text
+    .replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED]')
+    .replace(/\bsk-[A-Za-z0-9_-]{8,}/g, '[REDACTED]')
+    .replace(/\bBearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [REDACTED]')
+    .replace(/([?&](?:key|api_key|apiKey)=)[^&\s]+/gi, '$1[REDACTED]');
+  for (const secret of knownSecrets) {
+    const trimmed = secret?.trim();
+    if (trimmed && trimmed.length >= 6) {
+      scrubbed = scrubbed.split(trimmed).join('[REDACTED]');
+    }
+  }
+  return scrubbed;
+}
+
+export function normalizeGeminiError(
+  err: unknown,
+  knownSecrets: readonly string[] = [],
+): NormalizedGeminiError {
   const rawMessage = err instanceof Error ? err.message : String(err);
   // Strip any accidental key echo
-  const message = rawMessage.replace(/AIza[0-9A-Za-z_-]{10,}/g, '[REDACTED]');
+  const message = redactAiSecrets(rawMessage, knownSecrets);
 
   if (message === 'GEMINI_API_KEY_MISSING') {
     return {
@@ -169,10 +193,11 @@ function getClientOrThrow(
   env: NodeJS.ProcessEnv = process.env,
   clientFactory: GeminiClientFactory = createGeminiClient,
 ): GeminiClientLike {
-  if (!isGeminiConfigured(env)) {
+  const apiKey = env['GEMINI_API_KEY']?.trim();
+  if (!apiKey) {
     throw new Error('GEMINI_API_KEY_MISSING');
   }
-  return clientFactory(env['GEMINI_API_KEY']!.trim());
+  return clientFactory(apiKey);
 }
 
 function buildConversationPrompt(request: GeminiStreamRequest): string {
@@ -192,7 +217,11 @@ export async function* streamGeminiChat(
   request: GeminiStreamRequest,
   env: NodeJS.ProcessEnv = process.env,
   clientFactory: GeminiClientFactory = createGeminiClient,
+  signal?: AbortSignal,
 ): AsyncGenerator<string> {
+  if (signal?.aborted) {
+    return;
+  }
   const client = getClientOrThrow(env, clientFactory);
   const model = resolveGeminiModel(request.modelId, env);
   const contents = buildConversationPrompt(request);
@@ -202,10 +231,14 @@ export async function* streamGeminiChat(
     contents,
     config: {
       systemInstruction: request.systemPrompt || DEFAULT_SYSTEM_INSTRUCTION,
+      ...(signal ? { abortSignal: signal } : {}),
     },
   });
 
   for await (const chunk of stream) {
+    if (signal?.aborted) {
+      break;
+    }
     const c = chunk as GenerateContentResponse;
     if (c.text) {
       yield c.text;
@@ -270,10 +303,11 @@ export async function suggestGeminiTactics(
     }>;
 
     const suggestions: AiSuggestion[] = (Array.isArray(parsed) ? parsed : [])
-      .filter((item) => typeof item.tactic === 'string' && item.tactic.trim().length > 0)
+      .filter((item): item is { tactic: string; confidence?: string; explanation?: string } =>
+        typeof item.tactic === 'string' && item.tactic.trim().length > 0)
       .slice(0, 5)
       .map((item) => ({
-        tactic: item.tactic!.trim(),
+        tactic: item.tactic.trim(),
         confidence:
           item.confidence === 'high' || item.confidence === 'low' ? item.confidence : 'medium',
         provider: 'gemini',

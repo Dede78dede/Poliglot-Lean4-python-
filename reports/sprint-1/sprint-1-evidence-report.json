@@ -1,0 +1,90 @@
+{
+  "sprint": 1,
+  "candidateVersion": "2.3.0-rc",
+  "gitSha": "UNAVAILABLE_NO_GIT",
+  "nodeVersion": "v22.23.5",
+  "lockfileSha256": "2d6140173b7e7354d957e4c9a62a9dce482edc4cd59e1e515549065b8941bcbf",
+  "generatedAt": "2026-12-14T13:05:07.557Z",
+  "gates": {
+    "G0": "BLOCKED_EXTERNAL_INFRA",
+    "G1": "BLOCKED_EXTERNAL_INFRA",
+    "G2": "BLOCKED_EXTERNAL_INFRA",
+    "G3": "PENDING_SPRINT_2",
+    "G4": "PASS",
+    "G5": "PENDING_SPRINT_5"
+  },
+  "testsExecuted": [
+    {
+      "suite": "npm ci --dry-run --ignore-scripts",
+      "passed": 1,
+      "failed": 0
+    },
+    {
+      "suite": "check-version-consistency",
+      "passed": 7,
+      "failed": 0
+    },
+    {
+      "suite": "suite-201-route-manifest",
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "suite": "verify-all (Suites 134-172)",
+      "passed": 39,
+      "failed": 0
+    },
+    {
+      "suite": "verify-extended (Suites 173-200)",
+      "passed": 28,
+      "failed": 0
+    },
+    {
+      "suite": "suite-156-mcp-compliance",
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "suite": "vitest-coverage-sharded (24 shards)",
+      "passed": 24,
+      "failed": 0
+    }
+  ],
+  "artifactsProduced": [
+    "shared/version.ts",
+    "scripts/check-version-consistency.ts",
+    "server/src/routes/route-manifest.ts",
+    "tests/phase-15/suite-201-route-manifest.test.ts",
+    "scripts/verify-phase15.ts",
+    "reports/sprint-1/ROUTE_MANIFEST.md",
+    "reports/sprint-1/FEATURE_INVENTORY.md",
+    "reports/sprint-1/API_COMPATIBILITY_MATRIX.md",
+    "reports/sprint-1/CI_BASELINE_REPORT.md",
+    "reports/sprint-1/sprint-1-evidence-report.json"
+  ],
+  "blockingIssues": [
+    {
+      "code": "EXTERNAL_DOCKER_DAEMON_UNAVAILABLE",
+      "gates": [
+        "G1",
+        "G2"
+      ],
+      "status": "BLOCKED_EXTERNAL_INFRA"
+    },
+    {
+      "code": "EXTERNAL_SONARCLOUD_TOKEN_REMOTE_CI",
+      "gates": [
+        "G5"
+      ],
+      "status": "BLOCKED_EXTERNAL_INFRA"
+    },
+    {
+      "code": "NO_GIT_WORKTREE_IN_SANDBOX",
+      "gates": [
+        "G0"
+      ],
+      "status": "BLOCKED_EXTERNAL_INFRA"
+    }
+  ],
+  "nextSprintReady": true
+}

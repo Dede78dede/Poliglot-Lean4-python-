@@ -21,6 +21,28 @@ function detectLanguage(path: string): ProjectFile['language'] {
   return 'text';
 }
 
+type ShowDirectoryPickerFn = (options?: { mode?: 'read' | 'readwrite' }) => Promise<FileSystemDirectoryHandle>;
+
+interface QueryableFileSystemHandle {
+  readonly name: string;
+  queryPermission?: (opts: { mode: string }) => Promise<'granted' | 'denied' | 'prompt'>;
+  requestPermission?: (opts: { mode: string }) => Promise<'granted' | 'denied'>;
+}
+
+interface IterableDirectoryHandle {
+  values?: () => AsyncIterable<FileSystemHandle>;
+}
+
+interface WritableCapableFileHandle {
+  createWritable?: () => Promise<FileSystemWritableFileStream>;
+}
+
+function getDirectoryPicker(): ShowDirectoryPickerFn | null {
+  if (typeof window === 'undefined' || !('showDirectoryPicker' in window)) return null;
+  const candidate = (window as { showDirectoryPicker?: unknown }).showDirectoryPicker;
+  return typeof candidate === 'function' ? (candidate as ShowDirectoryPickerFn) : null;
+}
+
 export class LocalFileSystemProvider implements IStorageProvider {
   readonly id = 'local-fs';
   readonly name = 'Local File System';
@@ -35,10 +57,7 @@ export class LocalFileSystemProvider implements IStorageProvider {
    * Checks whether the File System Access API is supported in the current environment.
    */
   static isSupported(): boolean {
-    return (
-      typeof window !== 'undefined' &&
-      typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function'
-    );
+    return getDirectoryPicker() !== null;
   }
 
   getDirectoryName(): string | null {
@@ -65,9 +84,16 @@ export class LocalFileSystemProvider implements IStorageProvider {
     }
 
     try {
-      const picker = (window as unknown as {
-        showDirectoryPicker: (options?: { mode?: 'read' | 'readwrite' }) => Promise<FileSystemDirectoryHandle>;
-      }).showDirectoryPicker;
+      const picker = getDirectoryPicker();
+      if (!picker) {
+        return {
+          success: false,
+          error: {
+            code: 'INTERNAL_ERROR',
+            message: 'File System Access API is not supported in this browser.',
+          },
+        };
+      }
 
       const handle = await picker({ mode: 'readwrite' });
       const hasPerm = await this.verifyPermission(handle, true);
@@ -118,10 +144,7 @@ export class LocalFileSystemProvider implements IStorageProvider {
     readWrite: boolean = true,
   ): Promise<boolean> {
     const options = { mode: readWrite ? 'readwrite' : 'read' };
-    const queryable = handle as unknown as {
-      queryPermission?: (opts: { mode: string }) => Promise<'granted' | 'denied' | 'prompt'>;
-      requestPermission?: (opts: { mode: string }) => Promise<'granted' | 'denied'>;
-    };
+    const queryable: QueryableFileSystemHandle = handle;
 
     if (queryable.queryPermission) {
       const status = await queryable.queryPermission(options);
@@ -196,9 +219,11 @@ export class LocalFileSystemProvider implements IStorageProvider {
     currentPath: string,
     result: ProjectFile[],
   ): Promise<void> {
-    const iterable = (dirHandle as unknown as {
-      values: () => AsyncIterable<FileSystemHandle>;
-    }).values();
+    const iterableDir: IterableDirectoryHandle = dirHandle;
+    if (typeof iterableDir.values !== 'function') {
+      return;
+    }
+    const iterable = iterableDir.values();
 
     for await (const entry of iterable) {
       if (IGNORED_DIRS.has(entry.name) || IGNORED_FILES.has(entry.name)) {
@@ -263,16 +288,19 @@ export class LocalFileSystemProvider implements IStorageProvider {
 
         // Traverse / create subdirectories
         for (let i = 0; i < segments.length - 1; i++) {
-          const seg = segments[i]!;
+          const seg = segments[i];
+          if (!seg) continue;
           currentDir = await currentDir.getDirectoryHandle(seg, { create: true });
         }
 
         // Write file
-        const fileName = segments[segments.length - 1]!;
-        const fileHandle = await currentDir.getFileHandle(fileName, { create: true });
-        const writable = await (fileHandle as unknown as {
-          createWritable: () => Promise<FileSystemWritableFileStream>;
-        }).createWritable();
+        const fileName = segments[segments.length - 1];
+        if (!fileName) continue;
+        const fileHandle: WritableCapableFileHandle = await currentDir.getFileHandle(fileName, { create: true });
+        if (typeof fileHandle.createWritable !== 'function') {
+          throw new Error('File handle does not support createWritable().');
+        }
+        const writable = await fileHandle.createWritable();
 
         await writable.write(file.content);
         await writable.close();

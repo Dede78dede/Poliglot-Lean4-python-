@@ -1,8 +1,8 @@
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { archiveService } from '../../../src/services/files/archive-service';
-import { trashService } from '../../../src/services/files/trash-service';
-import { previewService } from '../../../src/services/files/preview-service';
+import { archiveService } from '../../../shared/files/archive-service';
+import { trashService } from '../../../shared/files/trash-service';
+import { previewService } from '../../../shared/files/preview-service';
 import { BridgeError } from '../../../shared/errors/bridge-error';
 import { validateRequest, getValidated } from '../middleware/validate-request';
 import { sendProblem, sendProblemCode } from '../middleware/error-handler';

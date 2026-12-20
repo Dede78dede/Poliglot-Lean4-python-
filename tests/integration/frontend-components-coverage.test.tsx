@@ -176,7 +176,7 @@ function ProjectSeeder({ project, children }: { project: Project; children: Reac
       ctx.openFile('README.md');
       ctx.openFile('src/Main.lean');
     })();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount to seed test workspace fixture
   }, []);
   return <>{children}</>;
 }

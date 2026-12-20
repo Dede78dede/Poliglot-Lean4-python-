@@ -44,6 +44,7 @@ export class KeybindingResolver {
     // Filter by when clause if present
     const active = matches.filter((b) => evaluateWhenClause(b.when, contextKeyService));
     const target = active.length > 0 ? active[active.length - 1] : matches[matches.length - 1];
+    if (!target) return undefined;
 
     const isMac = typeof navigator !== 'undefined' && /Mac|iPod|iPhone|iPad/.test(navigator.platform);
     return isMac && target.mac ? target.mac : target.key;

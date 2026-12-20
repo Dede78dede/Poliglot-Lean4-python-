@@ -47,7 +47,7 @@ export function CollaborationPanel({
 
   const [prevDocId, setPrevDocId] = useState(activeDocId);
   const [roomId, setRoomId] = useState(activeDocId);
-  const [token, setToken] = useState('polyglot-collab-token-default');
+  const [token, setToken] = useState('');
   const [userName, setUserName] = useState('Researcher');
   const [status, setStatus] = useState<CollabConnectionStatus>(
     isEnabled ? 'offline_queue' : 'disabled'

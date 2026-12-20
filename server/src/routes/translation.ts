@@ -4,10 +4,10 @@
 
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { translationFidelityGate, type FidelityCheckRequest } from '../../../src/services/translation/fidelity-gate';
-import { lp2Adapter } from '../../../src/services/translation/lp2-adapter';
-import { automationMetrics } from '../../../src/services/proof/metrics/automation-metrics';
-import { FidelityCheckRequestSchema, Lp2TranslationRequestSchema } from '../../../src/types/contracts';
+import { translationFidelityGate, type FidelityCheckRequest } from '../../../shared/translation/fidelity-gate';
+import { lp2Adapter } from '../../../shared/translation/lp2-adapter';
+import { automationMetrics } from '../../../shared/metrics/automation-metrics';
+import { FidelityCheckRequestSchema, Lp2TranslationRequestSchema } from '../../../shared/contracts/api-contracts';
 import { BridgeError } from '../../../shared/errors/bridge-error';
 import { validateRequest, getValidated, extractCorrelationId } from '../middleware/validate-request';
 import { sendProblem, sendProblemCode } from '../middleware/error-handler';

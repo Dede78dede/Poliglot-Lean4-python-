@@ -1,5 +1,5 @@
 /**
- * Authentication & RBAC Express Routes
+ * Authentication & RBAC Express Routes (Sprint 3 S3.2)
  *
  * Public endpoints (mounted before authMiddleware, protected by authRateLimiter):
  * - GET /api/v1/auth/status
@@ -10,6 +10,7 @@
  * - GET /api/v1/auth/me
  * - POST /api/v1/auth/logout
  * - POST /api/v1/auth/switch-role
+ * - POST /api/v1/auth/stream-ticket (issues single-use short-lived SSE/WS ticket)
  * - GET /api/v1/auth/users (admin)
  * - POST /api/v1/auth/users (admin)
  * - PATCH /api/v1/auth/users/:id/role (admin)
@@ -23,7 +24,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { tokenVault } from '../services/auth/token-vault';
+import { tokenVault, type TokenVault } from '../services/auth/token-vault';
 import {
   APP_ROLES,
   ROLE_PERMISSIONS,
@@ -36,11 +37,12 @@ import {
   requireRole,
   type AuthenticatedRequest,
 } from '../middleware/auth';
-import { authRateLimiter } from '../middleware/rate-limit';
+import { createRateLimitMiddleware } from '../middleware/rate-limit';
 import { userStore, type UserStore } from '../services/auth/user-store';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 import { validateRequest, getValidated, extractCorrelationId } from '../middleware/validate-request';
 import { sendProblemCode } from '../middleware/error-handler';
+import { resolveTenantId } from '../persistence/persistence-types';
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
@@ -83,6 +85,12 @@ const CreateTokenSchema = z.object({
   expiresInHours: z.number().min(1).max(24 * 365).optional(),
 }).strict();
 
+const StreamTicketSchema = z.object({
+  channel: z.enum(['sse', 'collab', 'chat']),
+  resourceId: z.string().trim().min(1).max(256).optional(),
+  ttlMs: z.number().int().min(1000).max(30_000).optional(),
+}).strict();
+
 type IdParam = z.infer<typeof IdParamSchema>;
 type BootstrapBody = z.infer<typeof BootstrapSchema>;
 type LoginBody = z.infer<typeof LoginSchema>;
@@ -90,6 +98,7 @@ type SwitchRoleBody = z.infer<typeof SwitchRoleSchema>;
 type CreateUserBody = z.infer<typeof CreateUserSchema>;
 type UpdateUserRoleBody = z.infer<typeof UpdateUserRoleSchema>;
 type CreateTokenBody = z.infer<typeof CreateTokenSchema>;
+type StreamTicketBody = z.infer<typeof StreamTicketSchema>;
 
 function safeCompareSecret(supplied: string, expected: string): boolean {
   const a = Buffer.from(supplied, 'utf-8');
@@ -98,48 +107,57 @@ function safeCompareSecret(supplied: string, expected: string): boolean {
   return timingSafeEqual(a, b);
 }
 
-export function createPublicAuthRouter(store: UserStore = userStore): Router {
+function resolveValidatedHeaderTenant(req: Request, res: Response): string | null {
+  try {
+    return resolveTenantId(req.headers['x-tenant-id']);
+  } catch {
+    sendProblemCode(req, res, 'INVALID_JSON_INPUT', {
+      detail: 'Invalid X-Tenant-Id header format. Expected 1-64 characters matching [a-zA-Z0-9._-].',
+    });
+    return null;
+  }
+}
+
+export function createPublicAuthRouter(
+  store: UserStore = userStore,
+  vault: TokenVault = tokenVault,
+): Router {
   const router = Router();
+  const routerAuthLimiter = createRateLimitMiddleware({
+    windowMs: 60_000,
+    maxRequests: 20,
+    keyPrefix: 'auth',
+  });
 
   // GET /api/v1/auth/status
-  router.get('/status', (req: Request, res: Response) => {
-    const tenantId = extractRequestTenantId(req);
+  router.get('/status', async (req: Request, res: Response) => {
+    const tenantId = resolveValidatedHeaderTenant(req, res);
+    if (!tenantId) return;
+    const [requiresBootstrap, userCount] = await Promise.all([
+      store.isBootstrapRequiredAsync(tenantId),
+      store.countUsersAsync(tenantId),
+    ]);
     res.status(200).json({
-      requiresBootstrap: store.isBootstrapRequired(tenantId),
+      tenantId,
+      requiresBootstrap,
       envPasscodeConfigured: Boolean(process.env.POLYGLOT_ADMIN_PASSCODE?.trim()),
-      userCount: store.countUsers(tenantId),
+      userCount,
     });
   });
 
   // POST /api/v1/auth/bootstrap
   router.post(
     '/bootstrap',
-    authRateLimiter,
+    routerAuthLimiter,
     validateRequest({ body: BootstrapSchema }),
-    (req: Request, res: Response): void => {
-      const tenantId = extractRequestTenantId(req);
+    async (req: Request, res: Response): Promise<void> => {
+      const tenantId = resolveValidatedHeaderTenant(req, res);
+      if (!tenantId) return;
       const { body } = getValidated<Record<string, string>, Record<string, unknown>, BootstrapBody>(res);
 
+      let user: PublicUserAccount;
       try {
-        const user = store.bootstrapAdmin({ ...body, tenantId });
-        const issued = tokenVault.createToken(`session:${user.username}`, undefined, {
-          userId: user.id,
-          role: user.role,
-          baseRole: user.role,
-          authType: 'session',
-          expiresInMs: SESSION_TTL_MS,
-        });
-
-        res.status(201).json({
-          authenticated: true,
-          token: issued.rawToken,
-          tokenId: issued.id,
-          expiresAt: issued.expiresAt ?? null,
-          user,
-          activeRole: user.role,
-          baseRole: user.role,
-          permissions: ROLE_PERMISSIONS[user.role],
-        });
+        user = await store.bootstrapAdminAsync({ ...body, tenantId });
       } catch (err: unknown) {
         const msg = getErrorMessage(err);
         if (msg === 'BOOTSTRAP_ALREADY_COMPLETED') {
@@ -151,17 +169,44 @@ export function createPublicAuthRouter(store: UserStore = userStore): Router {
           });
           return;
         }
-        sendProblemCode(req, res, 'INVALID_JSON_INPUT', { detail: msg });
+        if (msg === 'INVALID_USERNAME' || msg === 'PASSWORD_TOO_SHORT' || msg === 'INVALID_ROLE' || msg === 'USERNAME_ALREADY_EXISTS') {
+          sendProblemCode(req, res, 'INVALID_JSON_INPUT', { detail: msg });
+          return;
+        }
+        throw err;
       }
-    }
+
+      const issued = await vault.createTokenAsync(`session:${user.username}`, undefined, {
+        tenantId,
+        userId: user.id,
+        role: user.role,
+        baseRole: user.role,
+        authType: 'session',
+        expiresInMs: SESSION_TTL_MS,
+      });
+
+      res.status(201).json({
+        authenticated: true,
+        tenantId,
+        token: issued.rawToken,
+        tokenId: issued.id,
+        expiresAt: issued.expiresAt ?? null,
+        user,
+        activeRole: user.role,
+        baseRole: user.role,
+        permissions: ROLE_PERMISSIONS[user.role],
+      });
+    },
   );
 
   // POST /api/v1/auth/login
   router.post(
     '/login',
-    authRateLimiter,
+    routerAuthLimiter,
     validateRequest({ body: LoginSchema }),
-    (req: Request, res: Response): void => {
+    async (req: Request, res: Response): Promise<void> => {
+      const tenantId = resolveValidatedHeaderTenant(req, res);
+      if (!tenantId) return;
       const { body } = getValidated<Record<string, string>, Record<string, unknown>, LoginBody>(res);
       const { username, password, passcode } = body;
       const configuredPasscode = process.env.POLYGLOT_ADMIN_PASSCODE?.trim();
@@ -173,11 +218,13 @@ export function createPublicAuthRouter(store: UserStore = userStore): Router {
           username: 'env-admin',
           displayName: 'Environment Admin',
           role: APP_ROLES.ADMIN,
+          tenantId,
           createdAt: nowIso,
           updatedAt: nowIso,
           lastLoginAt: nowIso,
         };
-        const issued = tokenVault.createToken('session:env-admin', undefined, {
+        const issued = await vault.createTokenAsync('session:env-admin', undefined, {
+          tenantId,
           userId: envAdminUser.id,
           role: APP_ROLES.ADMIN,
           baseRole: APP_ROLES.ADMIN,
@@ -187,6 +234,7 @@ export function createPublicAuthRouter(store: UserStore = userStore): Router {
 
         res.status(200).json({
           authenticated: true,
+          tenantId,
           token: issued.rawToken,
           tokenId: issued.id,
           expiresAt: issued.expiresAt ?? null,
@@ -203,14 +251,14 @@ export function createPublicAuthRouter(store: UserStore = userStore): Router {
         return;
       }
 
-      const tenantId = extractRequestTenantId(req);
-      const user = store.authenticate(username, password, tenantId);
+      const user = await store.authenticateAsync(username, password, tenantId);
       if (!user) {
         sendProblemCode(req, res, 'UNAUTHORIZED_ACCESS', { detail: 'Invalid username or password.' });
         return;
       }
 
-      const issued = tokenVault.createToken(`session:${user.username}`, undefined, {
+      const issued = await vault.createTokenAsync(`session:${user.username}`, undefined, {
+        tenantId,
         userId: user.id,
         role: user.role,
         baseRole: user.role,
@@ -220,6 +268,7 @@ export function createPublicAuthRouter(store: UserStore = userStore): Router {
 
       res.status(200).json({
         authenticated: true,
+        tenantId,
         token: issued.rawToken,
         tokenId: issued.id,
         expiresAt: issued.expiresAt ?? null,
@@ -228,35 +277,40 @@ export function createPublicAuthRouter(store: UserStore = userStore): Router {
         baseRole: user.role,
         permissions: ROLE_PERMISSIONS[user.role],
       });
-    }
+    },
   );
 
   return router;
 }
 
-export function createProtectedAuthRouter(store: UserStore = userStore): Router {
+export function createProtectedAuthRouter(
+  store: UserStore = userStore,
+  vault: TokenVault = tokenVault,
+): Router {
   const router = Router();
 
   // GET /api/v1/auth/me
-  router.get('/me', (req: Request, res: Response) => {
+  router.get('/me', async (req: Request, res: Response) => {
     const authReq = req as AuthenticatedRequest;
-    const tenantId = extractRequestTenantId(req);
-    const activeRole = authReq.userRole ?? APP_ROLES.VIEWER;
-    const baseRole = authReq.userBaseRole ?? activeRole;
-    const storedUser = authReq.userId ? store.getUserById(authReq.userId, tenantId) : null;
+    const tenantId = authReq.principal?.tenantId ?? extractRequestTenantId(req);
+    const activeRole = authReq.principal?.role ?? authReq.userRole ?? APP_ROLES.VIEWER;
+    const baseRole = authReq.principal?.baseRole ?? authReq.userBaseRole ?? activeRole;
+    const principalUserId = authReq.principal?.userId ?? authReq.userId;
+    const storedUser = principalUserId ? await store.getUserByIdAsync(principalUserId, tenantId) : null;
 
     const user: PublicUserAccount = storedUser ?? {
-      id: authReq.userId ?? 'session-user',
-      username: authReq.userId === 'env-admin' ? 'env-admin' : (authReq.userTokenId ?? 'token-session'),
-      displayName: authReq.userId === 'env-admin' ? 'Environment Admin' : 'Authenticated Session',
+      id: principalUserId ?? 'session-user',
+      username: principalUserId === 'env-admin' ? 'env-admin' : (authReq.userTokenId ?? 'token-session'),
+      displayName: principalUserId === 'env-admin' ? 'Environment Admin' : 'Authenticated Session',
       role: baseRole,
+      tenantId,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
 
     res.status(200).json({
       authenticated: true,
-      requiresBootstrap: store.isBootstrapRequired(tenantId),
+      requiresBootstrap: await store.isBootstrapRequiredAsync(tenantId),
       tenantId,
       user,
       activeRole,
@@ -267,10 +321,11 @@ export function createProtectedAuthRouter(store: UserStore = userStore): Router 
   });
 
   // POST /api/v1/auth/logout
-  router.post('/logout', (req: Request, res: Response) => {
+  router.post('/logout', async (req: Request, res: Response) => {
     const authReq = req as AuthenticatedRequest;
+    const tenantId = authReq.principal?.tenantId ?? extractRequestTenantId(req);
     if (authReq.userTokenId && authReq.userTokenId !== 'ci-test-bypass') {
-      tokenVault.revokeToken(authReq.userTokenId);
+      await vault.revokeTokenAsync(authReq.userTokenId, tenantId);
     }
     res.status(200).json({ success: true });
   });
@@ -279,12 +334,13 @@ export function createProtectedAuthRouter(store: UserStore = userStore): Router 
   router.post(
     '/switch-role',
     validateRequest({ body: SwitchRoleSchema }),
-    (req: Request, res: Response): void => {
+    async (req: Request, res: Response): Promise<void> => {
       const authReq = req as AuthenticatedRequest;
+      const tenantId = authReq.principal?.tenantId ?? extractRequestTenantId(req);
       const { body } = getValidated<Record<string, string>, Record<string, unknown>, SwitchRoleBody>(res);
 
       const nextRole: AppRole = body.role;
-      const baseRole = authReq.userBaseRole ?? authReq.userRole ?? APP_ROLES.VIEWER;
+      const baseRole = authReq.principal?.baseRole ?? authReq.userBaseRole ?? authReq.userRole ?? APP_ROLES.VIEWER;
       const rank: Record<AppRole, number> = {
         viewer: 0,
         collaborator: 1,
@@ -300,22 +356,54 @@ export function createProtectedAuthRouter(store: UserStore = userStore): Router 
       }
 
       if (authReq.userTokenId && authReq.userTokenId !== 'ci-test-bypass') {
-        tokenVault.updateTokenRole(authReq.userTokenId, nextRole);
+        await vault.updateTokenRoleAsync(authReq.userTokenId, nextRole, tenantId);
       }
 
       res.status(200).json({
         success: true,
+        tenantId,
         activeRole: nextRole,
         baseRole,
         permissions: ROLE_PERMISSIONS[nextRole],
       });
-    }
+    },
+  );
+
+  // POST /api/v1/auth/stream-ticket
+  router.post(
+    '/stream-ticket',
+    validateRequest({ body: StreamTicketSchema }),
+    async (req: Request, res: Response): Promise<void> => {
+      const authReq = req as AuthenticatedRequest;
+      const tenantId = authReq.principal?.tenantId ?? extractRequestTenantId(req);
+      const activeRole = authReq.principal?.role ?? authReq.userRole;
+      if (!activeRole || !isValidAppRole(activeRole)) {
+        sendProblemCode(req, res, 'UNAUTHORIZED_ACCESS', {
+          detail: 'Valid authenticated role required to mint stream ticket.',
+        });
+        return;
+      }
+
+      const { body } = getValidated<Record<string, string>, Record<string, unknown>, StreamTicketBody>(res);
+      const issued = await vault.issueStreamTicketAsync({
+        tenantId,
+        userId: authReq.principal?.userId ?? authReq.userId ?? 'session-user',
+        role: activeRole,
+        baseRole: authReq.principal?.baseRole ?? authReq.userBaseRole ?? activeRole,
+        channel: body.channel,
+        resourceId: body.resourceId,
+        ttlMs: body.ttlMs,
+      });
+
+      res.status(201).json(issued);
+    },
   );
 
   // GET /api/v1/auth/users (admin only)
-  router.get('/users', requireRole(APP_ROLES.ADMIN), (req: Request, res: Response) => {
-    const tenantId = extractRequestTenantId(req);
-    res.status(200).json({ users: store.listUsers(tenantId) });
+  router.get('/users', requireRole(APP_ROLES.ADMIN), async (req: Request, res: Response) => {
+    const authReq = req as AuthenticatedRequest;
+    const tenantId = authReq.principal?.tenantId ?? extractRequestTenantId(req);
+    res.status(200).json({ tenantId, users: await store.listUsersAsync(tenantId) });
   });
 
   // POST /api/v1/auth/users (admin only)
@@ -323,26 +411,36 @@ export function createProtectedAuthRouter(store: UserStore = userStore): Router 
     '/users',
     requireRole(APP_ROLES.ADMIN),
     validateRequest({ body: CreateUserSchema }),
-    (req: Request, res: Response): void => {
+    async (req: Request, res: Response): Promise<void> => {
+      const authReq = req as AuthenticatedRequest;
       const correlationId = extractCorrelationId(req);
-      const tenantId = extractRequestTenantId(req);
+      const tenantId = authReq.principal?.tenantId ?? extractRequestTenantId(req);
       const { body } = getValidated<Record<string, string>, Record<string, unknown>, CreateUserBody>(res);
 
       try {
-        const user = store.createUser({ ...body, tenantId });
+        const user = await store.createUserAsync({ ...body, tenantId });
         res.status(201).json({ user });
       } catch (err: unknown) {
         const msg = getErrorMessage(err);
-        const status = msg === 'USERNAME_ALREADY_EXISTS' ? 409 : 400;
-        sendProblemCode(req, res, 'INVALID_JSON_INPUT', {
-          type: 'https://polyglot.dev/errors/user-creation-failed',
-          title: msg,
-          status,
-          detail: msg,
-          correlationId,
-        });
+        if (
+          msg === 'USERNAME_ALREADY_EXISTS' ||
+          msg === 'INVALID_USERNAME' ||
+          msg === 'PASSWORD_TOO_SHORT' ||
+          msg === 'INVALID_ROLE'
+        ) {
+          const status = msg === 'USERNAME_ALREADY_EXISTS' ? 409 : 400;
+          sendProblemCode(req, res, 'INVALID_JSON_INPUT', {
+            type: 'https://polyglot.dev/errors/user-creation-failed',
+            title: msg,
+            status,
+            detail: msg,
+            correlationId,
+          });
+          return;
+        }
+        throw err;
       }
-    }
+    },
   );
 
   // PATCH /api/v1/auth/users/:id/role (admin only)
@@ -350,27 +448,32 @@ export function createProtectedAuthRouter(store: UserStore = userStore): Router 
     '/users/:id/role',
     requireRole(APP_ROLES.ADMIN),
     validateRequest({ params: IdParamSchema, body: UpdateUserRoleSchema }),
-    (req: Request, res: Response): void => {
+    async (req: Request, res: Response): Promise<void> => {
+      const authReq = req as AuthenticatedRequest;
       const correlationId = extractCorrelationId(req);
-      const tenantId = extractRequestTenantId(req);
+      const tenantId = authReq.principal?.tenantId ?? extractRequestTenantId(req);
       const { params, body } = getValidated<IdParam, Record<string, unknown>, UpdateUserRoleBody>(res);
 
       try {
-        const user = store.updateUserRole(params.id, body.role, tenantId);
-        tokenVault.revokeTokensForUser(user.id);
+        const user = await store.updateUserRoleAsync(params.id, body.role, tenantId);
+        await vault.revokeTokensForUserAsync(user.id, tenantId);
         res.status(200).json({ user });
       } catch (err: unknown) {
         const msg = getErrorMessage(err);
-        const status = msg === 'USER_NOT_FOUND' ? 404 : 400;
-        sendProblemCode(req, res, status === 404 ? 'RESOURCE_NOT_FOUND' : 'INVALID_JSON_INPUT', {
-          type: 'https://polyglot.dev/errors/user-update-failed',
-          title: msg,
-          status,
-          detail: msg,
-          correlationId,
-        });
+        if (msg === 'USER_NOT_FOUND' || msg === 'INVALID_ROLE' || msg === 'CANNOT_DEMOTE_LAST_ADMIN') {
+          const status = msg === 'USER_NOT_FOUND' ? 404 : 400;
+          sendProblemCode(req, res, status === 404 ? 'RESOURCE_NOT_FOUND' : 'INVALID_JSON_INPUT', {
+            type: 'https://polyglot.dev/errors/user-update-failed',
+            title: msg,
+            status,
+            detail: msg,
+            correlationId,
+          });
+          return;
+        }
+        throw err;
       }
-    }
+    },
   );
 
   // DELETE /api/v1/auth/users/:id (admin only)
@@ -378,47 +481,56 @@ export function createProtectedAuthRouter(store: UserStore = userStore): Router 
     '/users/:id',
     requireRole(APP_ROLES.ADMIN),
     validateRequest({ params: IdParamSchema }),
-    (req: Request, res: Response): void => {
+    async (req: Request, res: Response): Promise<void> => {
+      const authReq = req as AuthenticatedRequest;
       const correlationId = extractCorrelationId(req);
-      const tenantId = extractRequestTenantId(req);
+      const tenantId = authReq.principal?.tenantId ?? extractRequestTenantId(req);
       const { params } = getValidated<IdParam, Record<string, unknown>, unknown>(res);
       try {
-        const deleted = store.deleteUser(params.id, tenantId);
+        const deleted = await store.deleteUserAsync(params.id, tenantId);
         if (!deleted) {
           sendProblemCode(req, res, 'RESOURCE_NOT_FOUND');
           return;
         }
-        tokenVault.revokeTokensForUser(params.id);
+        await vault.revokeTokensForUserAsync(params.id, tenantId);
         res.status(200).json({ success: true, deletedId: params.id });
       } catch (err: unknown) {
         const msg = getErrorMessage(err);
-        sendProblemCode(req, res, 'INVALID_JSON_INPUT', {
-          type: 'https://polyglot.dev/errors/user-delete-failed',
-          title: msg,
-          detail: msg,
-          correlationId,
-        });
+        if (msg === 'CANNOT_DELETE_LAST_ADMIN') {
+          sendProblemCode(req, res, 'INVALID_JSON_INPUT', {
+            type: 'https://polyglot.dev/errors/user-delete-failed',
+            title: msg,
+            detail: msg,
+            correlationId,
+          });
+          return;
+        }
+        throw err;
       }
-    }
+    },
   );
 
   // GET /api/v1/auth/tokens
-  router.get('/tokens', (req: Request, res: Response) => {
+  router.get('/tokens', async (req: Request, res: Response) => {
     const authReq = req as AuthenticatedRequest;
-    const isAdmin = authReq.userRole === APP_ROLES.ADMIN;
-    const tokens = isAdmin ? tokenVault.listTokens() : tokenVault.listTokens(authReq.userId);
-    res.status(200).json({ tokens });
+    const tenantId = authReq.principal?.tenantId ?? extractRequestTenantId(req);
+    const isAdmin = (authReq.principal?.role ?? authReq.userRole) === APP_ROLES.ADMIN;
+    const tokens = isAdmin
+      ? await vault.listTokensAsync(undefined, tenantId)
+      : await vault.listTokensAsync(authReq.userId, tenantId);
+    res.status(200).json({ tenantId, tokens });
   });
 
   // POST /api/v1/auth/tokens
   router.post(
     '/tokens',
     validateRequest({ body: CreateTokenSchema }),
-    (req: Request, res: Response): void => {
+    async (req: Request, res: Response): Promise<void> => {
       const authReq = req as AuthenticatedRequest;
+      const tenantId = authReq.principal?.tenantId ?? extractRequestTenantId(req);
       const { body } = getValidated<Record<string, string>, Record<string, unknown>, CreateTokenBody>(res);
 
-      const activeRole = authReq.userRole ?? APP_ROLES.VIEWER;
+      const activeRole = authReq.principal?.role ?? authReq.userRole ?? APP_ROLES.VIEWER;
       const requestedRole = body.role ?? activeRole;
       if (activeRole !== APP_ROLES.ADMIN && requestedRole !== activeRole) {
         sendProblemCode(req, res, 'FORBIDDEN_OPERATION', {
@@ -428,8 +540,9 @@ export function createProtectedAuthRouter(store: UserStore = userStore): Router 
       }
 
       const tokenRole = isValidAppRole(requestedRole) ? requestedRole : activeRole;
-      const issued = tokenVault.createToken(body.name, undefined, {
-        userId: authReq.userId,
+      const issued = await vault.createTokenAsync(body.name, undefined, {
+        tenantId,
+        userId: authReq.principal?.userId ?? authReq.userId,
         role: tokenRole,
         baseRole: tokenRole,
         authType: 'api-key',
@@ -438,10 +551,11 @@ export function createProtectedAuthRouter(store: UserStore = userStore): Router 
 
       res.status(201).json({
         id: issued.id,
+        tenantId: issued.tenantId,
         rawToken: issued.rawToken,
         expiresAt: issued.expiresAt ?? null,
       });
-    }
+    },
   );
 
   // POST /api/v1/auth/tokens/:id/rotate
@@ -449,15 +563,22 @@ export function createProtectedAuthRouter(store: UserStore = userStore): Router 
     '/tokens/:id/rotate',
     requireRole(APP_ROLES.ADMIN),
     validateRequest({ params: IdParamSchema }),
-    (req: Request, res: Response): void => {
+    async (req: Request, res: Response): Promise<void> => {
+      const authReq = req as AuthenticatedRequest;
+      const tenantId = authReq.principal?.tenantId ?? extractRequestTenantId(req);
       const { params } = getValidated<IdParam, Record<string, unknown>, unknown>(res);
       try {
-        const rotated = tokenVault.rotateToken(params.id);
+        const rotated = await vault.rotateTokenAsync(params.id, tenantId);
         res.status(200).json(rotated);
       } catch (err: unknown) {
-        sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', { detail: getErrorMessage(err) });
+        const msg = getErrorMessage(err);
+        if (msg.includes('not found') || msg.includes('could not be rotated')) {
+          sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', { detail: msg });
+          return;
+        }
+        throw err;
       }
-    }
+    },
   );
 
   // POST /api/v1/auth/tokens/:id/revoke
@@ -465,15 +586,17 @@ export function createProtectedAuthRouter(store: UserStore = userStore): Router 
     '/tokens/:id/revoke',
     requireRole(APP_ROLES.ADMIN),
     validateRequest({ params: IdParamSchema }),
-    (req: Request, res: Response): void => {
+    async (req: Request, res: Response): Promise<void> => {
+      const authReq = req as AuthenticatedRequest;
+      const tenantId = authReq.principal?.tenantId ?? extractRequestTenantId(req);
       const { params } = getValidated<IdParam, Record<string, unknown>, unknown>(res);
-      const revoked = tokenVault.revokeToken(params.id);
+      const revoked = await vault.revokeTokenAsync(params.id, tenantId);
       if (!revoked) {
         sendProblemCode(req, res, 'RESOURCE_NOT_FOUND');
         return;
       }
       res.status(200).json({ success: true, id: params.id });
-    }
+    },
   );
 
   return router;

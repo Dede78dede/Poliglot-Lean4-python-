@@ -9,22 +9,15 @@
 
 import type { BlueprintNode, BlueprintEdge, DeclarationKind } from '../../../../shared/types/blueprint';
 
-export interface LeanArchitectExtractedItem {
-  readonly id: string;
-  readonly name: string;
-  readonly kind: DeclarationKind;
-  readonly statement: string;
-  readonly dependencies: readonly string[];
-  readonly filePath: string;
-  readonly line: number;
-}
+import type {
+  LeanArchitectExtractedItem,
+  LeanArchitectExtractionResult,
+} from '../../../../shared/types/bridge-dtos';
 
-export interface LeanArchitectExtractionResult {
-  readonly items: readonly LeanArchitectExtractedItem[];
-  readonly latexArtifactPath: string;
-  readonly totalExtracted: number;
-  readonly durationMs: number;
-}
+export type {
+  LeanArchitectExtractedItem,
+  LeanArchitectExtractionResult,
+};
 
 export class LeanArchitectBridge {
   private isAvailable: boolean = true;
@@ -50,16 +43,16 @@ export class LeanArchitectBridge {
     const lines = leanSource.split('\n');
 
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i]!;
+      const line = lines[i] ?? '';
 
       // Check for @[blueprint] or @[blueprint "..."] attribute
       if (line.includes('@[blueprint')) {
         const nextLine = lines[i + 1] || '';
         const declMatch = nextLine.match(/(theorem|lemma|def|definition)\s+([a-zA-Z0-9_.]+)/);
 
-        if (declMatch) {
-          const kindStr = declMatch[1]!;
-          const name = declMatch[2]!;
+        if (declMatch && declMatch[1] && declMatch[2]) {
+          const kindStr = declMatch[1];
+          const name = declMatch[2];
           const kind: DeclarationKind =
             kindStr === 'theorem'
               ? 'theorem'

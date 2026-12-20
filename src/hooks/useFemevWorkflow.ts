@@ -1,7 +1,8 @@
 import { useSyncExternalStore, useState, useCallback } from 'react';
 import { femevEngine } from '../services/femev/femev-engine';
+import type { LeanCertVerifyResult } from '../../shared/types/bridge-dtos';
 
-export type FemevDrawerTab = 'workflow' | 'paperproof' | 'timeline' | 'kernels';
+export type FemevDrawerTab = 'workflow' | 'numeric' | 'paperproof' | 'timeline' | 'kernels';
 
 export function normalizeFemevPhaseIndex(id: string): number {
   if (id === 'phase1_visual' || id === 'visual_exploration') return 0;
@@ -13,6 +14,10 @@ export function normalizeFemevPhaseIndex(id: string): number {
 
 export function useFemevWorkflow() {
   const [activeTab, setActiveTab] = useState<FemevDrawerTab>('workflow');
+  const [numericClaim, setNumericClaim] = useState('sin(x) < 1 for all x in [0, 2]');
+  const [numericMethod, setNumericMethod] = useState<'interval' | 'taylor-model' | 'solver'>('interval');
+  const [isVerifyingNumeric, setIsVerifyingNumeric] = useState(false);
+  const [numericResult, setNumericResult] = useState<LeanCertVerifyResult | null>(null);
 
   const state = useSyncExternalStore(
     femevEngine.subscribe,
@@ -40,6 +45,19 @@ export function useFemevWorkflow() {
     femevEngine.transitionToPhase('phase4_formal_proof');
   }, []);
 
+  const handleVerifyNumeric = useCallback(async () => {
+    setIsVerifyingNumeric(true);
+    try {
+      const { result } = await femevEngine.verifyNumericWithResult('feigenbaum-delta-bound', {
+        claim: numericClaim,
+        method: numericMethod,
+      });
+      setNumericResult(result);
+    } finally {
+      setIsVerifyingNumeric(false);
+    }
+  }, [numericClaim, numericMethod]);
+
   return {
     state,
     activeTab,
@@ -49,5 +67,12 @@ export function useFemevWorkflow() {
     handleFormulateConjecture,
     handleRunHeuristic,
     handleVerifyFormalProof,
+    numericClaim,
+    setNumericClaim,
+    numericMethod,
+    setNumericMethod,
+    isVerifyingNumeric,
+    numericResult,
+    handleVerifyNumeric,
   };
 }

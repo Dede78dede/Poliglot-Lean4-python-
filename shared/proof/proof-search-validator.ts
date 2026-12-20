@@ -43,12 +43,14 @@ export function validateProofSearchQuery(query: string): ProofSearchValidationRe
   const matchingPairs: Record<string, string> = { ')': '(', ']': '[', '}': '{' };
 
   for (let i = 0; i < query.length; i++) {
-    const char = query[i]!;
+    const char = query[i];
+    if (char === undefined) continue;
     if (opening.has(char)) {
       stack.push({ char, index: i });
     } else if (char in matchingPairs) {
       const expectedOpening = matchingPairs[char];
-      if (stack.length === 0 || stack[stack.length - 1]!.char !== expectedOpening) {
+      const top = stack[stack.length - 1];
+      if (!top || top.char !== expectedOpening) {
         return {
           valid: false,
           errorCode: 'UNBALANCED_DELIMITERS',
@@ -59,8 +61,8 @@ export function validateProofSearchQuery(query: string): ProofSearchValidationRe
     }
   }
 
-  if (stack.length > 0) {
-    const unclosed = stack[stack.length - 1]!;
+  const unclosed = stack[stack.length - 1];
+  if (unclosed) {
     return {
       valid: false,
       errorCode: 'UNBALANCED_DELIMITERS',

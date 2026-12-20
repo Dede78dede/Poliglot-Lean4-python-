@@ -40,8 +40,10 @@ export class SessionManager {
   async init(): Promise<void> {
     try {
       await fs.mkdir(this.baseDir, { recursive: true });
-    } catch {
-      // dir exists
+    } catch (err: unknown) {
+      if ((err as NodeJS.ErrnoException)?.code !== 'EEXIST') {
+        throw err;
+      }
     }
   }
 

@@ -78,6 +78,7 @@ except ImportError as exc:
 
 
 def _load_contracts_ast() -> tuple[ast.Module, str, dict[str, ast.ClassDef]]:
+    """Parse generated_contracts.py into an AST module, source text, and class map."""
     contracts_file = WORKSPACE_ROOT / "schemas" / "generated_contracts.py"
     source = contracts_file.read_text(encoding="utf-8")
     tree = ast.parse(source, filename=str(contracts_file))
@@ -88,6 +89,7 @@ def _load_contracts_ast() -> tuple[ast.Module, str, dict[str, ast.ClassDef]]:
 
 
 def _extract_class_fields(cls_node: ast.ClassDef) -> dict[str, str]:
+    """Return a mapping of annotated attribute names to unparsed type strings."""
     fields: dict[str, str] = {}
     for stmt in cls_node.body:
         if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
@@ -96,6 +98,7 @@ def _extract_class_fields(cls_node: ast.ClassDef) -> dict[str, str]:
 
 
 def _has_future_annotations(tree: ast.Module) -> bool:
+    """Return True when the module imports `annotations` from `__future__`."""
     for node in tree.body:
         if (
             isinstance(node, ast.ImportFrom)

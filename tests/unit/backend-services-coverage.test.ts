@@ -370,16 +370,35 @@ describe('Backend Services Coverage Suite', () => {
         ledger: wsAfter.ledger.map((e, i) => (i === 0 ? { ...e, prevHash: 'bad-genesis' } : e)),
       };
       expect(ledger.verifyChain(broken).error).toBe('INVALID_GENESIS_PREV_HASH');
-      const brokenHash = {
+      const weakHash = {
         ...wsAfter,
         ledger: wsAfter.ledger.map((e, i) => (i === 0 ? { ...e, integrityHash: 'tampered' } : e)),
+      };
+      expect(ledger.verifyChain(weakHash).error).toBe('WEAK_OR_LEGACY_INTEGRITY_HASH');
+      const brokenHash = {
+        ...wsAfter,
+        ledger: wsAfter.ledger.map((e, i) => (i === 0 ? { ...e, integrityHash: `sha256-${'0123456789abcdef'.repeat(4)}` } : e)),
       };
       expect(ledger.verifyChain(brokenHash).error).toBe('INTEGRITY_HASH_MISMATCH');
       expect(tampered).toBeDefined();
     });
 
     it('handles live WebSocket collaboration room events via BlueprintRelay', async () => {
-      const store = new WorkspaceStore({ claimTtlMs: 60_000 });
+      const mockOrchestrator = {
+        executeConsensus: async (params: { verificationReq: { requestId: string } }) => ({
+          protocolVersion: 'polyglot.verification.v1' as const,
+          requestId: params.verificationReq.requestId,
+          verdict: 'confirmed_valid' as const,
+          verified: true,
+          comparable: true,
+          badge: 'Verified by Lean 4 Kernel Consensus',
+          reason: 'Mock consensus confirmed',
+          axiomAuditStatus: 'passed' as const,
+          seal: 'SEAL_KERNEL_VERIFIED_TIER5' as const,
+          engines: { kimina: { engine: 'kimina', outcome: 'accepted' }, lake: { engine: 'lake', outcome: 'accepted' } },
+        }),
+      };
+      const store = new WorkspaceStore({ claimTtlMs: 60_000, orchestrator: mockOrchestrator as never });
       const ws = store.createWorkspace({
         id: 'ws-relay',
         name: 'Relay WS',

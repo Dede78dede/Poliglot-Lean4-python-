@@ -179,8 +179,9 @@ export class LeanServerPool {
   }
 
   public async acquire(): Promise<AutoLeanServer> {
-    if (this.available.length > 0) {
-      return this.available.pop()!;
+    const idle = this.available.pop();
+    if (idle) {
+      return idle;
     }
     const s = new AutoLeanServer(`lean-extra-${Date.now()}`, this.config.toolchain);
     await s.init();
@@ -211,9 +212,13 @@ export class LeanServerPool {
 
   public getServer(index?: number): AutoLeanServer {
     if (index !== undefined && index >= 0 && index < this.servers.length) {
-      return this.servers[index]!;
+      const indexed = this.servers[index];
+      if (indexed) return indexed;
     }
-    const server = this.servers[this.nextIndex]!;
+    const server = this.servers[this.nextIndex] ?? this.servers[0];
+    if (!server) {
+      throw new Error('LeanServerPool has no initialized servers.');
+    }
     this.nextIndex = (this.nextIndex + 1) % this.servers.length;
     return server;
   }
@@ -221,8 +226,11 @@ export class LeanServerPool {
   public async executeParallel(
     commands: readonly string[],
   ): Promise<readonly LeanInteractCommandResult[]> {
+    if (this.servers.length === 0) {
+      throw new Error('LeanServerPool has no initialized servers.');
+    }
     const promises = commands.map((code, idx) => {
-      const server = this.servers[idx % this.servers.length]!;
+      const server = this.getServer(idx % this.servers.length);
       return server.executeCommand(code, this.config.commandTimeoutMs);
     });
     return Promise.all(promises);

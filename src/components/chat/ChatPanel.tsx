@@ -108,7 +108,7 @@ export function ChatPanel(): React.JSX.Element {
     const newProviderId = e.target.value;
     if (!activeSession) return;
     const models = PROVIDER_MODELS[newProviderId] || ['default'];
-    chatStore.setProviderAndModel(activeSession.id, newProviderId, models[0]);
+    chatStore.setProviderAndModel(activeSession.id, newProviderId, models[0] ?? 'default');
   };
 
   const handleModelChange = (e: React.ChangeEvent<HTMLSelectElement>) => {

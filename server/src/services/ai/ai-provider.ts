@@ -1,31 +1,17 @@
 import type { StorageResult } from '../../../../shared/types/storage';
 import { validateProofSearchQuery } from '../../../../shared/proof/proof-search-validator';
+import type {
+  AiProvider,
+  AiSuggestion,
+  AiSuggestionRequest,
+} from '../../../../shared/ai/ai-provider-types';
 import {
   isGeminiConfigured,
   repairGeminiProof,
   suggestGeminiTactics,
 } from './gemini-proxy';
 
-export interface AiSuggestionRequest {
-  readonly goal: string;           // sanitized: max 10k, no control chars, balanced brackets
-  readonly context?: string;       // optional surrounding code
-  readonly maxTokens?: number;     // default 512
-}
-
-export interface AiSuggestion {
-  readonly tactic: string;
-  readonly confidence: 'low' | 'medium' | 'high';
-  readonly provider: string;
-  readonly explanation?: string;
-}
-
-export interface AiProvider {
-  readonly id: string;
-  readonly name: string;
-  isAvailable(): Promise<boolean>;
-  suggest(request: AiSuggestionRequest): Promise<StorageResult<AiSuggestion[]>>;
-  repair?(brokenProof: string): Promise<StorageResult<string>>;
-}
+export type { AiProvider, AiSuggestion, AiSuggestionRequest };
 
 /**
  * 1. Default Strategy: NoAiProvider

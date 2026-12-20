@@ -159,7 +159,6 @@ export async function runSuite198(): Promise<void> {
 
   const tmpWorkspace = fs.mkdtempSync(path.join(os.tmpdir(), 'polyglot-suite-198-'));
   const server = new HocuspocusServer({
-    validTokens: ['collab-token-123'],
     allowedOrigins: ['http://localhost:3000'],
   });
   const httpServer = http.createServer();
@@ -168,6 +167,11 @@ export async function runSuite198(): Promise<void> {
   await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', () => resolve()));
   const { port } = httpServer.address() as AddressInfo;
   const baseWsUrl = `ws://127.0.0.1:${port}/collab`;
+
+  const mintWsUrl = async (room: string): Promise<string> => {
+    const { ticket } = await server.issueTicket({ userId: 'suite-198-user', resourceId: room });
+    return `${baseWsUrl}?room=${encodeURIComponent(room)}&ticket=${encodeURIComponent(ticket)}`;
+  };
 
   try {
     // 198.1 & 198.2: Two real Y.Doc peers converge + Awareness propagates
@@ -180,13 +184,13 @@ export async function runSuite198(): Promise<void> {
     awareB.setLocalStateField('user', { name: 'Noether', color: '#10b981' });
 
     const clientA = await connectYjsWsClient({
-      url: `${baseWsUrl}?room=TheoremA.lean&token=collab-token-123`,
+      url: await mintWsUrl('TheoremA.lean'),
       origin: 'http://localhost:3000',
       ydoc: docA,
       awareness: awareA,
     });
     const clientB = await connectYjsWsClient({
-      url: `${baseWsUrl}?room=TheoremA.lean&token=collab-token-123`,
+      url: await mintWsUrl('TheoremA.lean'),
       origin: 'http://localhost:3000',
       ydoc: docB,
       awareness: awareB,
@@ -211,7 +215,7 @@ export async function runSuite198(): Promise<void> {
     // 198.3: Room isolation
     const docOther = new Y.Doc();
     const clientOther = await connectYjsWsClient({
-      url: `${baseWsUrl}?room=RoomB.lean&token=collab-token-123`,
+      url: await mintWsUrl('RoomB.lean'),
       origin: 'http://localhost:3000',
       ydoc: docOther,
     });
@@ -222,21 +226,22 @@ export async function runSuite198(): Promise<void> {
     console.log('  ✓ 198.3 Per-room isolation prevented RoomB updates from leaking into TheoremA.lean');
 
     // 198.4: Fail-closed WebSocket upgrade auth
-    await expectUpgradeStatus(`${baseWsUrl}?room=TheoremA.lean&token=bad-token`, 401, 'http://localhost:3000');
-    await expectUpgradeStatus(`${baseWsUrl}?room=TheoremA.lean&token=collab-token-123`, 403); // Missing Origin
-    await expectUpgradeStatus(`${baseWsUrl}?room=TheoremA.lean&token=collab-token-123`, 403, 'http://evil.com');
-    await expectUpgradeStatus(`${baseWsUrl}?room=../secret.lean&token=collab-token-123`, 400, 'http://localhost:3000');
+    await expectUpgradeStatus(`${baseWsUrl}?room=TheoremA.lean&token=collab-token-123`, 401, 'http://localhost:3000');
+    await expectUpgradeStatus(`${baseWsUrl}?room=TheoremA.lean&ticket=bad-ticket`, 401, 'http://localhost:3000');
+    await expectUpgradeStatus(await mintWsUrl('TheoremA.lean'), 403); // Missing Origin
+    await expectUpgradeStatus(await mintWsUrl('TheoremA.lean'), 403, 'http://evil.com');
+    await expectUpgradeStatus(await mintWsUrl('../secret.lean'), 400, 'http://localhost:3000');
 
     featureFlagRegistry.set('ENABLE_YJS_COLLABORATION', false);
-    await expectUpgradeStatus(`${baseWsUrl}?room=TheoremA.lean&token=collab-token-123`, 503, 'http://localhost:3000');
+    await expectUpgradeStatus(`${baseWsUrl}?room=TheoremA.lean&ticket=any`, 503, 'http://localhost:3000');
     featureFlagRegistry.set('ENABLE_YJS_COLLABORATION', true);
-    console.log('  ✓ 198.4 Fail-closed WS upgrade rejected bad tokens (401), bad/missing origin (403), traversal (400), disabled (503)');
+    console.log('  ✓ 198.4 Fail-closed WS upgrade rejected ?token= (401), bad tickets (401), bad/missing origin (403), traversal (400), disabled (503)');
 
     // 198.5: Disconnect + offline edit + reconnect convergence
     await clientB.close();
     docB.getText('monaco').insert(docB.getText('monaco').length, '\n-- offline edit');
     const clientBReconnected = await connectYjsWsClient({
-      url: `${baseWsUrl}?room=TheoremA.lean&token=collab-token-123`,
+      url: await mintWsUrl('TheoremA.lean'),
       origin: 'http://localhost:3000',
       ydoc: docB,
     });
@@ -264,7 +269,7 @@ export async function runSuite198(): Promise<void> {
         MonacoYjsAdapter.connectSession({
           wsBaseUrl: baseWsUrl,
           roomId: 'TheoremA.lean',
-          token: 'collab-token-123',
+          ticket: 'unused-when-disabled',
           userName: 'Gauss',
         }),
       (err: unknown) => err instanceof BridgeError && err.code === 'FEATURE_DISABLED'
@@ -276,8 +281,9 @@ export async function runSuite198(): Promise<void> {
 
     // 198.8: RFC 6455 close code differentiation (1003 protocol vs 1008 policy) & App Monaco wiring
     featureFlagRegistry.set('ENABLE_YJS_COLLABORATION', true);
+    const closeCheckUrl = await mintWsUrl('CloseCodeCheck.lean');
     const badFrameCloseCode = await new Promise<number>((resolve, reject) => {
-      const ws = new WebSocket(`${baseWsUrl}?room=CloseCodeCheck.lean&token=collab-token-123`, {
+      const ws = new WebSocket(closeCheckUrl, {
         headers: { Origin: 'http://localhost:3000' },
       });
       ws.once('open', () => {

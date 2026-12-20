@@ -18,6 +18,10 @@ import {
 } from 'lucide-react';
 import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import { paperproofClient, type PaperproofTree } from '../../services/femev/paperproof-http-client';
+import { createLogger } from '../../../shared/logging/logger';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
+
+const logger = createLogger('PaperproofPanel');
 
 export interface PaperproofPanelProps {
   readonly leanCode?: string;
@@ -54,8 +58,10 @@ export function PaperproofPanel({
       const generated = await paperproofClient.generateProofTree(leanCode, { theoremName });
       setTree(generated);
       setActiveStep(0);
-    } catch {
-      // Handled via problem details display
+    } catch (err: unknown) {
+      logger.warn('Paperproof proof tree unavailable; showing problem details', undefined, {
+        error: getErrorMessage(err),
+      });
     } finally {
       setIsLoading(false);
     }

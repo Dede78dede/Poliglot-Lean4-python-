@@ -9,7 +9,7 @@
 
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { blueprintStubGenerator, type BlueprintDag, type BlueprintStubOptions } from '../../../src/services/blueprint/blueprint-stub-generator';
+import { blueprintStubGenerator, type BlueprintDag, type BlueprintStubOptions } from '../../../shared/blueprint/blueprint-stub-generator';
 import { BridgeError } from '../../../shared/errors/bridge-error';
 import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
@@ -55,6 +55,16 @@ function checkRateLimit(sessionId: string): boolean {
   return true;
 }
 
+function getRequestTenantId(req: Request): string {
+  const candidate: Request & { tenantId?: unknown } = req;
+  return typeof candidate.tenantId === 'string' ? candidate.tenantId : 'default';
+}
+
+function storeHasAsyncPersistence(store: WorkspaceStore): boolean {
+  const candidate: WorkspaceStore & { hasAsyncPersistence?: () => boolean } = store;
+  return typeof candidate.hasAsyncPersistence === 'function' && candidate.hasAsyncPersistence();
+}
+
 export function createBlueprintRouter(workspaceStore?: WorkspaceStore): Router {
   const router = Router();
   const logger = createLogger('BlueprintRouter');
@@ -86,7 +96,11 @@ export function createBlueprintRouter(workspaceStore?: WorkspaceStore): Router {
       // 2. Resolve DAG: either passed in body or resolved from workspace store
       let dag: BlueprintDag | undefined = body.dag as BlueprintDag | undefined;
       if (!dag && workspaceStore) {
-        const ws = workspaceStore.getWorkspace(workspaceId);
+        const tenantId = getRequestTenantId(req);
+        const hasAsync = storeHasAsyncPersistence(workspaceStore);
+        const ws = hasAsync
+          ? await workspaceStore.getWorkspaceAsync(workspaceId, tenantId)
+          : workspaceStore.getWorkspace(workspaceId);
         if (ws) {
           dag = {
             id: ws.id,

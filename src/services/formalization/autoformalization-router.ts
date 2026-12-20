@@ -159,7 +159,12 @@ export class AutoformalizationRouter extends ExternalStoreBase<Autoformalization
       });
     }
 
-    const primary = eligibleProviders[0]!;
+    const primary = eligibleProviders[0];
+    if (!primary) {
+      throw new BridgeError('ROUTER_NO_PROVIDER_AVAILABLE', correlationId, {
+        inputType: request.inputType,
+      });
+    }
     try {
       const result = await primary.formalize(request);
       this.formalizationCounter++;
@@ -167,8 +172,8 @@ export class AutoformalizationRouter extends ExternalStoreBase<Autoformalization
       return result;
     } catch (err) {
       logger.warn(`Primary provider ${primary.name} failed, checking fallbacks`, correlationId);
-      if (eligibleProviders.length > 1) {
-        const secondary = eligibleProviders[1]!;
+      const secondary = eligibleProviders[1];
+      if (secondary) {
         const fallbackResult = await secondary.formalize(request);
         this.formalizationCounter++;
         this.notify();

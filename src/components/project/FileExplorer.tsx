@@ -1,20 +1,5 @@
 import React, { useState, useSyncExternalStore, useEffect, useRef } from 'react';
-import {
-  Folder,
-  FolderOpen,
-  FileCode,
-  FileText,
-  FileJson,
-  Plus,
-  Trash2,
-  Upload,
-  ChevronRight,
-  ChevronDown,
-  Layers,
-  Edit2,
-  Archive,
-  Eye,
-} from 'lucide-react';
+import { Plus, Upload, Layers, Archive } from 'lucide-react';
 import { useProjectContext } from '../../context/ProjectContext';
 import { sidePanelStore, type ExplorerViewMode } from '../../services/shell/side-panel-store';
 import { trashService } from '../../services/files/trash-service';
@@ -22,7 +7,11 @@ import { archiveService, type ArchivePreviewResult } from '../../services/files/
 import { TrashView } from './TrashView';
 import { ArchiveDialog } from './ArchiveDialog';
 import { FilePreview } from './FilePreview';
-import type { TreeNode } from '../../services/vfs';
+import { FileTreeNodes, renderExplorerFileIcon } from './explorer/FileTreeNodes';
+import {
+  FileExplorerContextMenu,
+  type ExplorerContextMenuState,
+} from './explorer/FileExplorerContextMenu';
 
 export interface FileExplorerProps {
   readonly onImportZipClick?: () => void;
@@ -48,28 +37,18 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const [lastSelectedPath, setLastSelectedPath] = useState<string | null>(null);
 
-  // Inline renaming state
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState<string>('');
   const [renameError, setRenameError] = useState<string | null>(null);
 
-  // New file creation state
   const [isCreatingFile, setIsCreatingFile] = useState(false);
   const [newFileName, setNewFileName] = useState('');
 
-  // Drag and drop state
   const [draggedPaths, setDraggedPaths] = useState<string[]>([]);
   const [dropTargetFolder, setDropTargetFolder] = useState<string | null>(null);
 
-  // Context menu state
-  const [contextMenu, setContextMenu] = useState<{
-    x: number;
-    y: number;
-    targetPath?: string;
-    isDirectory?: boolean;
-  } | null>(null);
+  const [contextMenu, setContextMenu] = useState<ExplorerContextMenuState | null>(null);
 
-  // Archive dialog & Preview state
   const [archiveModalData, setArchiveModalData] = useState<{
     fileName: string;
     preview: ArchivePreviewResult | null;
@@ -93,7 +72,6 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
     }
   }, [isCreatingFile]);
 
-  // Close context menu on outside click
   useEffect(() => {
     if (!contextMenu) return;
     const handleOutside = () => setContextMenu(null);
@@ -109,7 +87,6 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
     setExpandedFolders((prev) => ({ ...prev, [path]: !prev[path] }));
   };
 
-  // Selection handler with multi-select (Shift range, Ctrl/Cmd toggle)
   const handleItemSelect = (path: string, e: React.MouseEvent) => {
     if (e.shiftKey && lastSelectedPath && currentProject) {
       const allPaths = currentProject.files.map((f) => f.path);
@@ -135,7 +112,6 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
     }
   };
 
-  // Soft Delete (moves to trash first)
   const handleSoftDelete = async (path: string) => {
     const file = currentProject?.files.find((f) => f.path === path);
     const content = file?.content ?? '';
@@ -159,7 +135,6 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
     setLastSelectedPath(null);
   };
 
-  // Rename commit
   const handleRenameSubmit = async (oldPath: string) => {
     const trimmed = renameValue.trim();
     if (!trimmed || trimmed === oldPath.split('/').pop()) {
@@ -192,7 +167,6 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
     openFile(newPath);
   };
 
-  // Create ZIP from selected or all files
   const handleCreateZip = () => {
     if (!currentProject || currentProject.files.length === 0) return;
     const targets =
@@ -202,7 +176,9 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
 
     try {
       const bytes = archiveService.createArchive(targets);
-      const blob = new Blob([bytes as unknown as BlobPart], { type: 'application/zip' });
+      const blobBytes = new Uint8Array(bytes.byteLength);
+      blobBytes.set(bytes);
+      const blob = new Blob([blobBytes], { type: 'application/zip' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -215,7 +191,6 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
     }
   };
 
-  // Drag and Drop move files
   const handleDropOnFolder = async (destFolder: string) => {
     if (draggedPaths.length === 0 || !currentProject) return;
     for (const p of draggedPaths) {
@@ -234,182 +209,11 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
     setDropTargetFolder(null);
   };
 
-  const renderFileIcon = (path: string) => {
-    if (path.endsWith('.py')) return <FileCode className="w-3.5 h-3.5 text-emerald-400 shrink-0" />;
-    if (path.endsWith('.lean')) return <FileCode className="w-3.5 h-3.5 text-blue-400 shrink-0" />;
-    if (path.endsWith('.json')) return <FileJson className="w-3.5 h-3.5 text-amber-400 shrink-0" />;
-    if (path.endsWith('.zip')) return <Archive className="w-3.5 h-3.5 text-amber-300 shrink-0" />;
-    return <FileText className="w-3.5 h-3.5 text-slate-400 shrink-0" />;
+  const handlePreviewByPath = (path: string) => {
+    const f = currentProject?.files.find((file) => file.path === path);
+    if (f) setPreviewingFile({ path: f.path, content: f.content });
   };
 
-  // Render tree view
-  const renderTreeNodes = (nodes: readonly TreeNode[], depth = 0) => {
-    return nodes.map((node) => {
-      const isExpanded = expandedFolders[node.path] ?? true;
-      const isSelected = selectedPaths.has(node.path);
-      const isActive = activeFilePath === node.path;
-      const isRenaming = renamingPath === node.path;
-      const isDropTarget = dropTargetFolder === node.path;
-
-      if (node.isDirectory) {
-        return (
-          <div
-            key={node.path}
-            className="select-none"
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDropTargetFolder(node.path);
-            }}
-            onDragLeave={() => {
-              if (dropTargetFolder === node.path) setDropTargetFolder(null);
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              void handleDropOnFolder(node.path);
-            }}
-          >
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => toggleFolder(node.path)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  toggleFolder(node.path);
-                }
-              }}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                setContextMenu({ x: e.clientX, y: e.clientY, targetPath: node.path, isDirectory: true });
-              }}
-              style={{ paddingLeft: `${depth * 12 + 8}px` }}
-              className={`flex items-center gap-1.5 py-1 pr-2 rounded text-xs transition-colors cursor-pointer ${
-                isDropTarget
-                  ? 'bg-blue-600/30 text-blue-200 border border-blue-500'
-                  : 'text-slate-300 hover:bg-neutral-800/60 hover:text-white'
-              }`}
-            >
-              {isExpanded ? (
-                <ChevronDown className="w-3 h-3 text-slate-500 shrink-0" />
-              ) : (
-                <ChevronRight className="w-3 h-3 text-slate-500 shrink-0" />
-              )}
-              {isExpanded ? (
-                <FolderOpen className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-              ) : (
-                <Folder className="w-3.5 h-3.5 text-blue-400 shrink-0" />
-              )}
-              <span className="truncate">{node.name}</span>
-            </div>
-            {isExpanded && node.children && (
-              <div>{renderTreeNodes(node.children, depth + 1)}</div>
-            )}
-          </div>
-        );
-      }
-
-      return (
-        <div
-          key={node.path}
-          role="button"
-          tabIndex={0}
-          draggable
-          onDragStart={(e) => {
-            const targets = selectedPaths.has(node.path) ? Array.from(selectedPaths) : [node.path];
-            setDraggedPaths(targets);
-            e.dataTransfer.setData('text/plain', node.path);
-          }}
-          onClick={(e) => {
-            handleItemSelect(node.path, e);
-            if (!e.ctrlKey && !e.metaKey && !e.shiftKey) {
-              openFile(node.path);
-            }
-          }}
-          onDoubleClick={() => {
-            setRenamingPath(node.path);
-            setRenameValue(node.name);
-          }}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            if (!selectedPaths.has(node.path)) {
-              setSelectedPaths(new Set([node.path]));
-              setLastSelectedPath(node.path);
-            }
-            setContextMenu({ x: e.clientX, y: e.clientY, targetPath: node.path, isDirectory: false });
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'F2') {
-              setRenamingPath(node.path);
-              setRenameValue(node.name);
-            } else if (e.key === 'Delete') {
-              void handleSoftDelete(node.path);
-            } else if (e.key === 'Enter') {
-              openFile(node.path);
-            }
-          }}
-          style={{ paddingLeft: `${depth * 12 + 18}px` }}
-          className={`group flex items-center justify-between py-1 pr-2 rounded text-xs cursor-pointer font-mono transition-colors ${
-            isSelected
-              ? 'bg-[#1e293b] text-blue-200 font-semibold'
-              : isActive
-                ? 'bg-[#0f172a] text-blue-300'
-                : 'text-slate-400 hover:text-slate-200 hover:bg-neutral-800/40'
-          }`}
-        >
-          {isRenaming ? (
-            <div className="flex-1 mr-1">
-              <input
-                ref={renameInputRef}
-                type="text"
-                value={renameValue}
-                onChange={(e) => setRenameValue(e.target.value)}
-                onBlur={() => void handleRenameSubmit(node.path)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void handleRenameSubmit(node.path);
-                  if (e.key === 'Escape') setRenamingPath(null);
-                }}
-                className="w-full px-1.5 py-0.5 rounded bg-black border border-blue-500 text-xs font-mono text-white focus:outline-none"
-              />
-              {renameError && <div className="text-[10px] text-rose-400 mt-0.5">{renameError}</div>}
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5 truncate flex-1 min-w-0">
-              {renderFileIcon(node.path)}
-              <span className="truncate">{node.name}</span>
-            </div>
-          )}
-
-          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-            <button
-              type="button"
-              title="Preview file"
-              onClick={(e) => {
-                e.stopPropagation();
-                const f = currentProject?.files.find((file) => file.path === node.path);
-                if (f) setPreviewingFile({ path: f.path, content: f.content });
-              }}
-              className="p-0.5 rounded text-slate-500 hover:text-blue-300"
-            >
-              <Eye className="w-3 h-3" />
-            </button>
-            <button
-              type="button"
-              title={`Delete ${node.name}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                void handleSoftDelete(node.path);
-              }}
-              className="p-0.5 rounded text-slate-500 hover:text-rose-400"
-            >
-              <Trash2 className="w-3 h-3" />
-            </button>
-          </div>
-        </div>
-      );
-    });
-  };
-
-  // View mode switcher rendering
   if (viewMode === 'trash') {
     return <TrashView />;
   }
@@ -419,7 +223,6 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
       aria-label="File Explorer"
       className="flex flex-col h-full bg-[#090d15] text-slate-300 select-none overflow-hidden w-full font-sans"
     >
-      {/* Top action toolbar */}
       <div className="flex items-center justify-between px-3 py-2 border-b border-neutral-800 bg-[#06090e] text-xs font-semibold shrink-0">
         <div className="flex items-center gap-1.5 text-slate-200 truncate">
           <Layers className="w-3.5 h-3.5 text-blue-400 shrink-0" />
@@ -501,7 +304,6 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
         </div>
       )}
 
-      {/* New file input prompt */}
       {isCreatingFile && (
         <form
           onSubmit={(e) => {
@@ -528,7 +330,6 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
         </form>
       )}
 
-      {/* View Modes Container */}
       <div className="flex-1 overflow-y-auto p-1.5 space-y-0.5">
         {viewMode === 'changes' ? (
           <div className="space-y-1">
@@ -550,7 +351,7 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
                     className="flex items-center justify-between w-full px-2 py-1.5 rounded hover:bg-neutral-800/60 text-left font-mono text-xs transition-colors"
                   >
                     <div className="flex items-center gap-1.5 truncate">
-                      {renderFileIcon(file.path)}
+                      {renderExplorerFileIcon(file.path)}
                       <span className="truncate text-slate-200">{file.path}</span>
                     </div>
                     <span className="text-[10px] text-amber-400 font-bold">M</span>
@@ -573,115 +374,89 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
                 }`}
               >
                 <div className="flex items-center gap-1.5 truncate">
-                  {renderFileIcon(file.path)}
+                  {renderExplorerFileIcon(file.path)}
                   <span className="truncate">{file.path}</span>
                 </div>
               </button>
             ))}
           </div>
+        ) : fileTree.length === 0 ? (
+          <div className="p-4 text-center text-xs text-slate-500 leading-relaxed font-sans">
+            No files in workspace. Click <span className="text-blue-400">+</span> or import a ZIP archive.
+          </div>
         ) : (
-          fileTree.length === 0 ? (
-            <div className="p-4 text-center text-xs text-slate-500 leading-relaxed font-sans">
-              No files in workspace. Click <span className="text-blue-400">+</span> or import a ZIP archive.
-            </div>
-          ) : (
-            renderTreeNodes(fileTree)
-          )
+          <FileTreeNodes
+            nodes={fileTree}
+            expandedFolders={expandedFolders}
+            selectedPaths={selectedPaths}
+            activeFilePath={activeFilePath}
+            renamingPath={renamingPath}
+            renameValue={renameValue}
+            renameError={renameError}
+            dropTargetFolder={dropTargetFolder}
+            renameInputRef={renameInputRef}
+            onToggleFolder={toggleFolder}
+            onSetDropTarget={setDropTargetFolder}
+            onDropOnFolder={(dest) => void handleDropOnFolder(dest)}
+            onContextMenu={(x, y, targetPath, isDirectory) => {
+              if (!isDirectory && !selectedPaths.has(targetPath)) {
+                setSelectedPaths(new Set([targetPath]));
+                setLastSelectedPath(targetPath);
+              }
+              setContextMenu({ x, y, targetPath, isDirectory });
+            }}
+            onDragStartFile={(path) => {
+              const targets = selectedPaths.has(path) ? Array.from(selectedPaths) : [path];
+              setDraggedPaths(targets);
+            }}
+            onClickFile={(path, e) => {
+              handleItemSelect(path, e);
+              if (!e.ctrlKey && !e.metaKey && !e.shiftKey) {
+                openFile(path);
+              }
+            }}
+            onStartRename={(path, name) => {
+              setRenamingPath(path);
+              setRenameValue(name);
+            }}
+            onRenameValueChange={setRenameValue}
+            onRenameSubmit={(path) => void handleRenameSubmit(path)}
+            onRenameCancel={() => setRenamingPath(null)}
+            onOpenFile={openFile}
+            onPreviewFile={handlePreviewByPath}
+            onSoftDelete={(path) => void handleSoftDelete(path)}
+          />
         )}
       </div>
 
-      {/* Windows Explorer-style Context Menu */}
       {contextMenu && (
-        <div
-          role="menu"
-          aria-label="Explorer Context Menu"
-          style={{ top: `${contextMenu.y}px`, left: `${contextMenu.x}px` }}
-          className="fixed z-50 min-w-[190px] bg-[#111827] border border-neutral-700 rounded-md shadow-2xl p-1 text-xs text-slate-200 font-sans"
-        >
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setIsCreatingFile(true);
-              setContextMenu(null);
-            }}
-            className="flex items-center gap-2 w-full px-2.5 py-1.5 rounded hover:bg-neutral-800 text-left transition-colors"
-          >
-            <Plus className="w-3.5 h-3.5 text-blue-400" />
-            <span>New File</span>
-          </button>
-
-          {contextMenu.targetPath && (
-            <>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  const target = contextMenu.targetPath!;
-                  const fileName = target.split('/').pop() ?? target;
-                  setRenamingPath(target);
-                  setRenameValue(fileName);
-                  setContextMenu(null);
-                }}
-                className="flex items-center justify-between w-full px-2.5 py-1.5 rounded hover:bg-neutral-800 text-left transition-colors"
-              >
-                <div className="flex items-center gap-2">
-                  <Edit2 className="w-3.5 h-3.5 text-slate-400" />
-                  <span>Rename</span>
-                </div>
-                <span className="text-[10px] text-slate-500 font-mono">F2</span>
-              </button>
-
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  const f = currentProject?.files.find((file) => file.path === contextMenu.targetPath);
-                  if (f) setPreviewingFile({ path: f.path, content: f.content });
-                  setContextMenu(null);
-                }}
-                className="flex items-center gap-2 w-full px-2.5 py-1.5 rounded hover:bg-neutral-800 text-left transition-colors"
-              >
-                <Eye className="w-3.5 h-3.5 text-slate-400" />
-                <span>Preview</span>
-              </button>
-
-              <div className="my-1 border-t border-neutral-800" />
-
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  handleCreateZip();
-                  setContextMenu(null);
-                }}
-                className="flex items-center gap-2 w-full px-2.5 py-1.5 rounded hover:bg-neutral-800 text-left transition-colors"
-              >
-                <Archive className="w-3.5 h-3.5 text-amber-400" />
-                <span>Create ZIP Archive</span>
-              </button>
-
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  handleDeleteSelected();
-                  setContextMenu(null);
-                }}
-                className="flex items-center justify-between w-full px-2.5 py-1.5 rounded hover:bg-rose-950 text-rose-300 text-left transition-colors"
-              >
-                <div className="flex items-center gap-2">
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Delete (Move to Trash)</span>
-                </div>
-                <span className="text-[10px] font-mono">Del</span>
-              </button>
-            </>
-          )}
-        </div>
+        <FileExplorerContextMenu
+          menu={contextMenu}
+          onNewFile={() => {
+            setIsCreatingFile(true);
+            setContextMenu(null);
+          }}
+          onRename={(target) => {
+            const fileName = target.split('/').pop() ?? target;
+            setRenamingPath(target);
+            setRenameValue(fileName);
+            setContextMenu(null);
+          }}
+          onPreview={(target) => {
+            handlePreviewByPath(target);
+            setContextMenu(null);
+          }}
+          onCreateZip={() => {
+            handleCreateZip();
+            setContextMenu(null);
+          }}
+          onDeleteSelected={() => {
+            handleDeleteSelected();
+            setContextMenu(null);
+          }}
+        />
       )}
 
-      {/* Archive Inspection / Extract Modal */}
       {archiveModalData && (
         <ArchiveDialog
           isOpen={Boolean(archiveModalData)}
@@ -700,7 +475,6 @@ export function FileExplorer({ onImportZipClick }: FileExplorerProps): React.JSX
         />
       )}
 
-      {/* File Preview Modal / Slideout */}
       {previewingFile && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
           <div className="w-full max-w-2xl h-[70vh] rounded-lg overflow-hidden shadow-2xl border border-neutral-700">

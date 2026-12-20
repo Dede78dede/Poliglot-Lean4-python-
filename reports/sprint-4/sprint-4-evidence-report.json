@@ -1,0 +1,123 @@
+{
+  "sprint": 4,
+  "specId": "PCS-ENG-SPEC-5S-2026-12-14-001",
+  "candidateVersion": "2.3.0-rc",
+  "gitSha": "UNAVAILABLE_NO_GIT",
+  "nodeVersion": "v22.24.0",
+  "lockfileSha256": "2d6140173b7e7354d957e4c9a62a9dce482edc4cd59e1e515549065b8941bcbf",
+  "generatedAt": "2026-12-18T11:25:00.000Z",
+  "gates": {
+    "G0": "BLOCKED_EXTERNAL_INFRA",
+    "G1_DOCKER_BUILD": "BLOCKED_EXTERNAL_INFRA",
+    "G2_ARCH_AND_BOUNDARY": "PASS",
+    "G3_SECURITY_UNIT_AST_WS": "PASS",
+    "G4_COVERAGE_90": "PASS",
+    "W4_PLAYWRIGHT_CHROMIUM": "BLOCKED_EXTERNAL_INFRA",
+    "G5_PENDING_SPRINT_5": "PENDING_SPRINT_5"
+  },
+  "coverage": {
+    "sourceFiles": 416,
+    "lines": {
+      "total": 19990,
+      "covered": 19373,
+      "skipped": 0,
+      "pct": 96.91
+    },
+    "statements": {
+      "total": 21240,
+      "covered": 20372,
+      "skipped": 0,
+      "pct": 95.91
+    },
+    "functions": {
+      "total": 4000,
+      "covered": 3764,
+      "skipped": 0,
+      "pct": 94.1
+    },
+    "branches": {
+      "total": 16190,
+      "covered": 14574,
+      "skipped": 0,
+      "pct": 90.01
+    }
+  },
+  "bundleBudget": {
+    "mainEntryGzipKb": 10.67,
+    "totalJsGzipKb": 347.54,
+    "maxSingleChunkGzipKb": 85.15,
+    "initialLoadGzipKb": 198.8,
+    "accountingDiscrepancyKb": 0.01,
+    "serverBundleSizeKb": 1026.5
+  },
+  "uiReachability": {
+    "visitedModules": 214,
+    "reachableUiFiles": 75,
+    "totalUiFiles": 90,
+    "documentedExclusions": 15,
+    "orphans": 0,
+    "uncoveredApiPrefixes": 0
+  },
+  "moduleLoadSmoke": {
+    "loadedModules": 319,
+    "totalModules": 416,
+    "documentedExclusions": 97,
+    "sideEffectListenCalls": 0
+  },
+  "negativeTests": [
+    "NEG-019",
+    "NEG-020",
+    "NEG-021",
+    "NEG-022",
+    "NEG-023",
+    "NEG-024"
+  ],
+  "archivedGovernance": {
+    "activeFeatureFlags": 50,
+    "archivedEntries": 14,
+    "expiredFlags": 0
+  },
+  "artifactsProduced": [
+    "shared/flags/archived-modules-manifest.ts",
+    "scripts/generate-archived-manifest.ts",
+    "scripts/check-flag-expiry.ts",
+    "reports/archived-modules-manifest.json",
+    "reports/archived-modules-manifest.md",
+    "src/services/mcp/mcp-hub-client.ts",
+    "src/services/mcp/mcp-server.ts",
+    "src/services/mcp/transports/streamable-http.ts",
+    "src/services/contracts/bridge-envelope-registry.ts",
+    "server/src/services/contracts/bridge-envelope-registry.ts",
+    "server/src/services/mcp/mcp-server.ts",
+    "server/src/services/mcp/streamable-http.ts",
+    "server/src/services/collaboration/hocuspocus-server.ts",
+    "server/src/services/ai/gemini-proxy.ts",
+    "server/src/routes/chat.ts",
+    "server/src/routes/route-manifest.ts",
+    "tests/phase-15/suite-203-component-reachability.test.ts",
+    "tests/phase-15/suite-204-module-load-smoke.test.ts",
+    "tests/e2e/sprint4-security-and-boundary.test.ts",
+    "e2e/collab-w4.spec.mjs",
+    "reports/sprint-4/SPRINT_4_REPORT.md",
+    "reports/sprint-4/sprint-4-evidence-report.json"
+  ],
+  "blockingIssues": [
+    {
+      "code": "PLAYWRIGHT_AND_CHROMIUM_UNAVAILABLE",
+      "gates": [
+        "W4_PLAYWRIGHT_CHROMIUM"
+      ],
+      "detail": "@playwright/test / playwright packages and Chromium browser binaries are absent in this sandbox container.",
+      "status": "BLOCKED_EXTERNAL_INFRA"
+    },
+    {
+      "code": "DOCKER_AND_GIT_UNAVAILABLE",
+      "gates": [
+        "G0",
+        "G1_DOCKER_BUILD"
+      ],
+      "status": "BLOCKED_EXTERNAL_INFRA"
+    }
+  ],
+  "nextSprintReady": true
+}

@@ -77,11 +77,11 @@ import { HocuspocusServer } from '../../server/src/services/collaboration/hocusp
 import { BlueprintRelay } from '../../server/src/services/collaboration/blueprint-relay';
 import { WorkspaceLedgerService } from '../../server/src/services/collaboration/workspace-ledger-service';
 import { WorkspaceStore } from '../../server/src/services/collaboration/workspace-store';
-import { FULL_MCP_SERVER_TOOLS, registerFullMcpServerTools } from '../../src/services/mcp/mcp-server';
+import { FULL_MCP_SERVER_TOOLS, registerFullMcpServerTools } from '../../server/src/services/mcp/mcp-server';
 import * as blueprintExtractor from '../../shared/collaboration/blueprint-extractor';
-import { mcpServerRegistry } from '../../src/services/mcp/mcp-server-registry';
-import { VIRTUAL_TOOL_DEFINITIONS } from '../../src/services/mcp/virtual-tools';
-import { StreamableHttpServerHandler } from '../../src/services/mcp/transports/streamable-http';
+import { mcpServerRegistry } from '../../shared/mcp/mcp-server-registry';
+import { VIRTUAL_TOOL_DEFINITIONS } from '../../shared/mcp/virtual-tools';
+import { StreamableHttpServerHandler } from '../../server/src/services/mcp/streamable-http';
 import { LocalFileSystemProvider } from '../../src/services/storage/local-fs-provider';
 import { ScheduledWorkflowsService } from '../../src/services/automation/scheduled-workflows';
 import { startLiveYjsSession } from '../../src/services/collaboration/yjs-runtime';
@@ -818,7 +818,10 @@ describe('Wave 10D — Node/Backend/Services Branch Closure', () => {
     expect(failedTool.success).toBe(false);
 
     vi.spyOn(client, 'runAt').mockRejectedValueOnce('raw callTool fail');
-    const failedNonErr = await client.callTool({ toolName: 'lean_run_at', arguments: {} });
+    const failedNonErr = await client.callTool({
+      toolName: 'lean_run_at',
+      arguments: { path: 'A.lean', version: 1, line: 1, character: 0, text: 'rfl' },
+    });
     expect(failedNonErr.success).toBe(false);
     expect(failedNonErr.error).toBe('raw callTool fail');
 
@@ -1438,16 +1441,18 @@ describe('Wave 10D — Node/Backend/Services Branch Closure', () => {
     expect(ledgerSvc.verifyChain({ ...ws2, ledger: [{ ...ws2.ledger[0]!, prevHash: 'bad' }] }).error).toBe('INVALID_GENESIS_PREV_HASH');
     expect(ledgerSvc.verifyChain({ ...ws2, ledger: [ws2.ledger[0]!, { ...ws2.ledger[1]!, seq: 99 }] }).error).toBe('NON_MONOTONIC_SEQUENCE');
     expect(ledgerSvc.verifyChain({ ...ws2, ledger: [ws2.ledger[0]!, { ...ws2.ledger[1]!, prevHash: 'bad' }] }).error).toBe('PREV_HASH_MISMATCH');
-    expect(ledgerSvc.verifyChain({ ...ws2, ledger: [ws2.ledger[0]!, { ...ws2.ledger[1]!, integrityHash: 'bad' }] }).error).toBe('INTEGRITY_HASH_MISMATCH');
+    expect(ledgerSvc.verifyChain({ ...ws2, ledger: [ws2.ledger[0]!, { ...ws2.ledger[1]!, integrityHash: 'bad' }] }).error).toBe('WEAK_OR_LEGACY_INTEGRITY_HASH');
+    expect(ledgerSvc.verifyChain({ ...ws2, ledger: [ws2.ledger[0]!, { ...ws2.ledger[1]!, integrityHash: `sha256-${'0123456789abcdef'.repeat(4)}` }] }).error).toBe('INTEGRITY_HASH_MISMATCH');
 
     // 2. HocuspocusServer edge cases
     vi.spyOn(featureFlagRegistry, 'isEnabled').mockReturnValue(true);
     const tmpWs = makeTmpDir();
     const hp = new HocuspocusServer();
-    expect(hp.authenticate('polyglot-collab-token-default', undefined).success).toBe(false);
-    expect(hp.authenticate('polyglot-collab-token-default', 'https://evil.example').success).toBe(false);
+    const hpTkt = await hp.issueTicket({ tenantId: 'default', userId: 'w10d-u1', role: 'collaborator', room: 'corrupt' });
+    expect((await hp.authenticateTicket(hpTkt.ticket, undefined, 'corrupt')).success).toBe(false);
+    expect((await hp.authenticateTicket(hpTkt.ticket, 'https://evil.example', 'corrupt')).success).toBe(false);
     process.env['NODE_ENV'] = 'production';
-    expect(hp.authenticate('polyglot-collab-token-default', 'http://localhost:3000').error).toContain('not configured');
+    expect((await hp.authenticateTicket('polyglot-collab-token-default', 'http://localhost:3000', 'corrupt')).error).toContain('Invalid');
     process.env['NODE_ENV'] = 'test';
 
     // Binary .yjsbin error fallback & compaction on >=50 updates
@@ -1482,17 +1487,23 @@ describe('Wave 10D — Node/Backend/Services Branch Closure', () => {
         }),
       ).resolves.toBe('err');
 
+      const badRoomTkt = await hpTmp.issueTicket({ tenantId: 'default', userId: 'w10d-br', role: 'collaborator', room: '../evil' });
       await expect(
         new Promise((resolve) => {
-          const w = new WebSocket(`ws://127.0.0.1:${hpPort}/collab?room=../evil&token=tok-1`, { origin: 'http://localhost:3000' });
+          const w = new WebSocket(
+            `ws://127.0.0.1:${hpPort}/collab?room=../evil&ticket=${encodeURIComponent(badRoomTkt.ticket)}`,
+            { origin: 'http://localhost:3000' },
+          );
           w.on('error', () => resolve('err'));
         }),
       ).resolves.toBe('err');
 
       // Connected Hocuspocus client exercising sync, awareness, rate-limit, oversized, malformed, and compaction
-      const wsClient = new WebSocket(`ws://127.0.0.1:${hpPort}/collab?room=doc1&token=tok-1`, {
-        origin: 'http://localhost:3000',
-      });
+      const goodDocTkt = await hpTmp.issueTicket({ tenantId: 'default', userId: 'w10d-ok', role: 'collaborator', room: 'doc1' });
+      const wsClient = new WebSocket(
+        `ws://127.0.0.1:${hpPort}/collab?room=doc1&ticket=${encodeURIComponent(goodDocTkt.ticket)}`,
+        { origin: 'http://localhost:3000' },
+      );
       await new Promise<void>((resolve) => wsClient.on('open', () => resolve()));
       // Send a Yjs sync update + awareness update + unknown type
       const clientDoc = new Y.Doc();
@@ -1738,7 +1749,7 @@ describe('Wave 10D — Node/Backend/Services Branch Closure', () => {
     const sess = await startLiveYjsSession({
       wsBaseUrl: 'ws://localhost:3000/collab/',
       roomId: 'Main.lean',
-      token: 'tok',
+      ticket: 'pgtk.ZGVmYXVsdA.mock',
       userName: 'Alice',
       initialText: 'init-text',
       onStatusChange: (s) => statuses.push(s),
@@ -2137,8 +2148,12 @@ describe('Wave 10D — Node/Backend/Services Branch Closure', () => {
       expect((await fetch(`${baseUrl}/api/v1/auth/tokens/missing-tok/rotate`, { method: 'POST', headers: ah })).status).toBe(404);
       expect((await fetch(`${baseUrl}/api/v1/auth/tokens/missing-tok/revoke`, { method: 'POST', headers: ah })).status).toBe(404);
 
-      const badUserSpy = vi.spyOn(userStore, 'deleteUser').mockImplementationOnce(() => { throw new Error('cannot delete'); });
+      const lastAdminSpy = vi.spyOn(userStore, 'deleteUser').mockImplementationOnce(() => { throw new Error('CANNOT_DELETE_LAST_ADMIN'); });
       expect((await fetch(`${baseUrl}/api/v1/auth/users/any`, { method: 'DELETE', headers: ah })).status).toBe(400);
+      lastAdminSpy.mockRestore();
+
+      const badUserSpy = vi.spyOn(userStore, 'deleteUser').mockImplementationOnce(() => { throw new Error('cannot delete'); });
+      expect((await fetch(`${baseUrl}/api/v1/auth/users/any`, { method: 'DELETE', headers: ah })).status).toBe(500);
       badUserSpy.mockRestore();
     });
     delete process.env['POLYGLOT_ADMIN_PASSCODE'];
@@ -2428,6 +2443,9 @@ describe('Wave 10D — Node/Backend/Services Branch Closure', () => {
       createSettingsRouter(settingsPath),
     );
     await withServer(stApp, async (baseUrl) => {
+      // Fail-closed quarantine on corrupted settings payload (409 SETTINGS_QUARANTINED), then explicit Admin recovery -> 200
+      expect((await fetch(`${baseUrl}/api/v1/settings`)).status).toBe(409);
+      expect((await fetch(`${baseUrl}/api/v1/settings/recover`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'reset_to_defaults' }) })).status).toBe(200);
       expect((await fetch(`${baseUrl}/api/v1/settings`)).status).toBe(200);
       expect((await fetch(`${baseUrl}/api/v1/settings`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invalid: true }) })).status).toBe(400);
       expect((await fetch(`${baseUrl}/api/v1/settings/import`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ invalid: true }) })).status).toBe(400);
@@ -2752,10 +2770,11 @@ describe('Wave 10D — Node/Backend/Services Branch Closure', () => {
     const hPort = typeof hAddr === 'object' && hAddr ? hAddr.port : 0;
 
     // Trigger upgrade: Origin rejected (403), invalid room (400), malformed req.url
+    const tBadOrigin = await hp.issueTicket({ tenantId: 'default', userId: 'w10d-o', role: 'collaborator', room: 'Main.lean' });
     const req1 = http.request({
       hostname: '127.0.0.1',
       port: hPort,
-      path: '/collab?token=secret-tok',
+      path: `/collab?ticket=${encodeURIComponent(tBadOrigin.ticket)}`,
       headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Version': '13', Origin: 'https://evil.local' },
     });
     const res1 = await new Promise<number>((res) => {
@@ -2765,10 +2784,11 @@ describe('Wave 10D — Node/Backend/Services Branch Closure', () => {
     });
     expect(res1).toBe(403);
 
+    const tBadRoom = await hp.issueTicket({ tenantId: 'default', userId: 'w10d-r', role: 'collaborator', room: '../../etc' });
     const req2 = http.request({
       hostname: '127.0.0.1',
       port: hPort,
-      path: '/collab?token=secret-tok&room=..%2F..%2Fetc',
+      path: `/collab?ticket=${encodeURIComponent(tBadRoom.ticket)}&room=..%2F..%2Fetc`,
       headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', 'Sec-WebSocket-Version': '13', Origin: 'https://allowed.local' },
     });
     const res2 = await new Promise<number>((res) => {
@@ -2962,20 +2982,22 @@ describe('Wave 10D — Node/Backend/Services Branch Closure', () => {
     const sockNoUrl = { write: vi.fn(), destroy: vi.fn() };
     hpSrv2.emit('upgrade', { headers: {} }, sockNoUrl, Buffer.alloc(0));
 
-    // Omitted ?token -> url.searchParams.get('token') ?? '' + auth.error ?? 'Unauthorized'
-    const authSpy = vi.spyOn(hp2, 'authenticate').mockReturnValueOnce({ success: false } as never);
+    // Omitted ?ticket -> url.searchParams.get('ticket') ?? '' + auth.error ?? 'Unauthorized'
+    const authSpy = vi.spyOn(hp2, 'authenticateTicket').mockResolvedValueOnce({ success: false } as never);
     const sockNoErr = { write: vi.fn(), destroy: vi.fn() };
     hpSrv2.emit('upgrade', { url: '/collab', headers: {} }, sockNoErr, Buffer.alloc(0));
+    await new Promise((r) => setTimeout(r, 15));
     expect(sockNoErr.write).toHaveBeenCalledWith(expect.stringContaining('Unauthorized'));
     authSpy.mockRestore();
 
     // Non-Error throw from assertSafeDocId
-    const authOkSpy = vi.spyOn(hp2, 'authenticate').mockReturnValueOnce({ success: true } as never);
+    const authOkSpy = vi.spyOn(hp2, 'authenticateTicket').mockResolvedValueOnce({ success: true } as never);
     const pathSpy = vi.spyOn(hp2, 'assertSafeDocId').mockImplementationOnce(() => {
       throw 'raw doc err';
     });
     const sockRawPathErr = { write: vi.fn(), destroy: vi.fn() };
-    hpSrv2.emit('upgrade', { url: '/collab?token=tok-2&room=Ok.lean', headers: {} }, sockRawPathErr, Buffer.alloc(0));
+    hpSrv2.emit('upgrade', { url: '/collab?ticket=tkt-2&room=Ok.lean', headers: {} }, sockRawPathErr, Buffer.alloc(0));
+    await new Promise((r) => setTimeout(r, 15));
     expect(sockRawPathErr.write).toHaveBeenCalledWith(expect.stringContaining('Invalid room identifier'));
     pathSpy.mockRestore();
     authOkSpy.mockRestore();

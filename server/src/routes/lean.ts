@@ -2,7 +2,10 @@
  * Lean 4 Execution & Consensus Verification Routes (`/api/v1/lean`)
  *
  * Validates snippet execution and hybrid consensus requests via Zod schemas,
- * strictly enforcing server-side evidence execution (Invariant 2).
+ * strictly enforcing:
+ * - Single-engine `/execute` NEVER marks outputs as kernel-certified or mints certificates.
+ * - `/consensus` performs canonicalization v2 validation, digest verification,
+ *   forged-evidence rejection, and deterministic lexical preflight BEFORE calling engines.
  */
 
 import { Router, type NextFunction, type Request, type Response } from 'express';
@@ -12,7 +15,7 @@ import {
   LeanExecuteRequestSchema,
   type ConsensusRequest,
   type LeanExecuteRequest,
-} from '../../../src/types/contracts';
+} from '../../../shared/contracts/api-contracts';
 import { KiminaClientProxy, KiminaTimeoutError } from '../services/kimina-client-proxy';
 import { type LeanProjectFile, type LeanProjectRunner } from '../services/lean-project-runner';
 import {
@@ -22,20 +25,20 @@ import {
 } from '../services/verification/hybrid-adjudicator';
 import { ConsensusExecutionOrchestrator } from '../services/verification/consensus-orchestrator';
 import { isValidSha256Digest, normalizeSha256, sha256Hex } from '../services/verification/server-provenance';
+import {
+  canonicalizeProjectPayload,
+  compareCodeUnits,
+} from '../../../shared/crypto/sha256';
+import {
+  scanLeanProjectPreflight,
+  scanLeanSnippetPreflight,
+} from '../../../shared/verification/lean-lexical-preflight';
 import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
 import { validateRequest, getValidated } from '../middleware/validate-request';
 import { sendProblemCode } from '../middleware/error-handler';
 
 const logger = createLogger('lean-route');
-
-function buildCanonicalProjectPayload(files: readonly LeanProjectFile[]): string {
-  return JSON.stringify(
-    [...files]
-      .sort((a, b) => a.path.localeCompare(b.path))
-      .map((f) => ({ path: f.path, content: f.content })),
-  );
-}
 
 function rejectForgedEvidence(req: Request, res: Response, next: NextFunction): void {
   if (req.body && typeof req.body === 'object' && ('kiminaEvidence' in req.body || 'lakeEvidence' in req.body)) {
@@ -53,7 +56,7 @@ export function createLeanRouter(proxy: KiminaClientProxy, runner?: LeanProjectR
   const router = Router();
   const orchestrator = new ConsensusExecutionOrchestrator(proxy, runner);
 
-  // POST /api/v1/lean/execute
+  // POST /api/v1/lean/execute — strictly non-certifying single-engine check
   router.post(
     '/execute',
     validateRequest({ body: LeanExecuteRequestSchema }),
@@ -63,6 +66,14 @@ export function createLeanRouter(proxy: KiminaClientProxy, runner?: LeanProjectR
 
       try {
         const result = await proxy.verify(code, timeoutMs);
+        const requestId =
+          result.correlationId ??
+          (typeof req.headers['x-correlation-id'] === 'string' ? req.headers['x-correlation-id'] : undefined) ??
+          crypto.randomUUID();
+        const success =
+          result.exitCode === 0 &&
+          !result.simulated &&
+          (result.sorries?.length ?? 0) === 0;
 
         res.setHeader('X-Kimina-Simulated', String(result.simulated));
         res.status(200).json({
@@ -70,8 +81,13 @@ export function createLeanRouter(proxy: KiminaClientProxy, runner?: LeanProjectR
           stderr: result.stderr,
           exitCode: result.exitCode,
           durationMs: result.durationMs,
-          verified: result.verified,
+          verified: false,
           simulated: result.simulated,
+          executionLevel: 'single_engine_non_certifying',
+          certification: null,
+          success,
+          engine: result.simulated ? 'simulator' : 'kimina',
+          requestId,
           correlationId: result.correlationId,
           sorries: result.sorries,
           diagnostics: result.diagnostics,
@@ -99,7 +115,7 @@ export function createLeanRouter(proxy: KiminaClientProxy, runner?: LeanProjectR
     }
   );
 
-  // POST /api/v1/lean/consensus
+  // POST /api/v1/lean/consensus — dual-engine adjudication authority
   router.post(
     '/consensus',
     rejectForgedEvidence,
@@ -118,10 +134,16 @@ export function createLeanRouter(proxy: KiminaClientProxy, runner?: LeanProjectR
         requireConsensus: requestData.requireConsensus,
       };
 
-      const hasCode = typeof requestData.code === 'string' && requestData.code.trim().length > 0;
-      const hasFiles = Array.isArray(requestData.files) && requestData.files.length > 0;
+      const rawCode =
+        typeof requestData.code === 'string' && requestData.code.trim().length > 0
+          ? requestData.code
+          : undefined;
+      const rawFiles =
+        Array.isArray(requestData.files) && requestData.files.length > 0
+          ? requestData.files
+          : undefined;
 
-      if (!hasCode && !hasFiles) {
+      if (rawCode === undefined && rawFiles === undefined) {
         const adjudication: AdjudicationResultV1 = {
           protocolVersion: CANONICAL_VERIFICATION_PROTOCOL,
           requestId: verificationReq.requestId,
@@ -147,15 +169,21 @@ export function createLeanRouter(proxy: KiminaClientProxy, runner?: LeanProjectR
         return;
       }
 
-      const kiminaSource = hasCode
-        ? requestData.code!
-        : requestData.files!
-            .filter((f) => f.path.endsWith('.lean'))
-            .sort((a, b) => a.path.localeCompare(b.path))
-            .map((f) => f.content)
-            .join('\n\n');
+      let canonicalPayload: string;
+      try {
+        canonicalPayload =
+          rawCode !== undefined
+            ? rawCode
+            : canonicalizeProjectPayload(rawFiles ?? []);
+      } catch (err: unknown) {
+        sendProblemCode(req, res, 'INVALID_JSON_INPUT', {
+          type: 'https://polyglot.dev/errors/invalid-project-paths',
+          title: 'Canonicalization Validation Failed',
+          detail: getErrorMessage(err) || 'Invalid or duplicate project file path.',
+        });
+        return;
+      }
 
-      const canonicalPayload = hasCode ? requestData.code! : buildCanonicalProjectPayload(requestData.files!);
       const computedSourceDigest = sha256Hex(canonicalPayload);
       if (normalizeSha256(requestData.sourceDigest) !== normalizeSha256(computedSourceDigest)) {
         sendProblemCode(req, res, 'INVALID_JSON_INPUT', {
@@ -166,19 +194,49 @@ export function createLeanRouter(proxy: KiminaClientProxy, runner?: LeanProjectR
         return;
       }
 
+      // Deterministic Lean lexical preflight BEFORE dispatching to Kimina or Lake
+      const preflight =
+        rawCode !== undefined
+          ? scanLeanSnippetPreflight(rawCode, 'Consensus.lean')
+          : scanLeanProjectPreflight(rawFiles ?? []);
+
+      if (!preflight.ok) {
+        const firstIssue = preflight.issues[0];
+        sendProblemCode(req, res, 'UNPROCESSABLE_ENTITY', {
+          type: 'https://polyglot.dev/errors/unproven-sorry-rejected',
+          title: 'Unproven Proof Obligation Rejected (Preflight)',
+          status: 422,
+          detail: firstIssue
+            ? `Preflight rejected Lean submission containing "${firstIssue.token}" at ${firstIssue.path}:${firstIssue.line}:${firstIssue.column}. Zero verification engines were invoked.`
+            : 'Preflight rejected Lean submission. Zero verification engines were invoked.',
+          issues: preflight.issues,
+        });
+        return;
+      }
+
+      const kiminaSource =
+        rawCode !== undefined
+          ? rawCode
+          : (rawFiles ?? [])
+              .filter((f) => f.path.endsWith('.lean'))
+              .sort((a, b) => compareCodeUnits(a.path, b.path))
+              .map((f) => f.content)
+              .join('\n\n');
+
       const effectiveSessionId = requestData.sessionId ?? crypto.randomUUID();
       const timeoutMs = requestData.timeoutMs ?? proxy.getConfig().timeoutMs;
 
-      const lakeFiles: LeanProjectFile[] = hasFiles
-        ? [...requestData.files!]
-        : [
-            { path: 'lean-toolchain', content: `${requestData.environment.leanToolchain}\n` },
-            {
-              path: 'lakefile.toml',
-              content: 'name = "consensus"\ndefaultTargets = ["Consensus"]\n[[lean_lib]]\nname = "Consensus"\n',
-            },
-            { path: 'Consensus.lean', content: requestData.code! },
-          ];
+      const lakeFiles: LeanProjectFile[] =
+        rawFiles !== undefined
+          ? [...rawFiles]
+          : [
+              { path: 'lean-toolchain', content: `${requestData.environment.leanToolchain}\n` },
+              {
+                path: 'lakefile.toml',
+                content: 'name = "consensus"\ndefaultTargets = ["Consensus"]\n[[lean_lib]]\nname = "Consensus"\n',
+              },
+              { path: 'Consensus.lean', content: rawCode ?? '' },
+            ];
 
       const adjudication = await orchestrator.executeConsensus({
         verificationReq,

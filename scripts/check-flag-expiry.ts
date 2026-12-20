@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { FEATURE_FLAGS } from '../shared/flags/feature-flag-registry';
+import { ARCHIVED_MODULES_MANIFEST } from '../shared/flags/archived-modules-manifest';
 
 const GRANDFATHER_EXPIRY_ISO = '2027-12-31T00:00:00Z';
 const ADR019_CUTOFF_MS = Date.parse('2026-11-11T00:00:00Z');
@@ -26,6 +27,8 @@ export interface FlagCheckResult {
   readonly missingMetadata: string[];
   readonly nonDefaultOffExperiments: string[];
   readonly ttlViolations: string[];
+  readonly archivedEntriesCount: number;
+  readonly archivedViolations: string[];
 }
 
 export function checkFlagExpiry(
@@ -44,6 +47,7 @@ export function checkFlagExpiry(
   const missingMetadata: string[] = [];
   const nonDefaultOffExperiments: string[] = [];
   const ttlViolations: string[] = [];
+  const archivedViolations: string[] = [];
 
   for (const [name, meta] of Object.entries(FEATURE_FLAGS)) {
     if (
@@ -86,9 +90,26 @@ export function checkFlagExpiry(
     }
   }
 
+  for (const arch of ARCHIVED_MODULES_MANIFEST) {
+    if (!arch.owner || !arch.archivePath || !arch.rationale || !arch.reactivationCriteria || !arch.reviewDate || !arch.expiresAt) {
+      archivedViolations.push(`${arch.id}: missing required metadata`);
+      continue;
+    }
+    const reviewMs = Date.parse(arch.reviewDate);
+    const expiryMs = Date.parse(arch.expiresAt);
+    if (Number.isNaN(reviewMs) || Number.isNaN(expiryMs)) {
+      archivedViolations.push(`${arch.id}: invalid reviewDate/expiresAt ISO timestamp`);
+      continue;
+    }
+    if (strict && expiryMs < currentDate.getTime()) {
+      archivedViolations.push(`${arch.id}: review horizon expired (${arch.expiresAt})`);
+    }
+  }
+
   const valid =
     missingMetadata.length === 0 &&
     untrackedExpiredFlags.length === 0 &&
+    archivedViolations.length === 0 &&
     (!strict ||
       (expiredFlags.length === 0 &&
         nonDefaultOffExperiments.length === 0 &&
@@ -102,6 +123,8 @@ export function checkFlagExpiry(
     missingMetadata,
     nonDefaultOffExperiments,
     ttlViolations,
+    archivedEntriesCount: ARCHIVED_MODULES_MANIFEST.length,
+    archivedViolations,
   };
 }
 
@@ -113,10 +136,16 @@ if (process.argv[1]?.endsWith('check-flag-expiry.ts')) {
   );
   const result = checkFlagExpiry(now, path.resolve('CHANGELOG.md'), { strict });
   console.log(`Total feature flags: ${result.totalFlags}`);
+  console.log(`Archived module entries: ${result.archivedEntriesCount}`);
   console.log(`Expired flags: ${result.expiredFlags.length}`);
 
   if (result.missingMetadata.length > 0) {
     console.error(`❌ Flags missing required metadata: ${result.missingMetadata.join(', ')}`);
+    process.exit(1);
+  }
+
+  if (result.archivedViolations.length > 0) {
+    console.error(`❌ Archived module manifest violations: ${result.archivedViolations.join('; ')}`);
     process.exit(1);
   }
 
@@ -146,6 +175,6 @@ if (process.argv[1]?.endsWith('check-flag-expiry.ts')) {
     process.exit(1);
   }
 
-  console.log('✅ All feature flags comply with governance & expiry policy.');
+  console.log('✅ All feature flags and archived modules comply with governance & expiry policy.');
   process.exit(0);
 }

@@ -55,7 +55,7 @@ Implemented in `src/middleware/auth.ts`:
 - **Bearer Token**: `Authorization: Bearer <token>`
 - **SSE Fallback**: `GET /api/v1/.../build-stream?token=<token>` (for browser EventSource connections where custom request headers cannot be set).
 - **Public Whitelist**: `/api/health` and `/mcp` endpoints require no Bearer authentication (MCP uses transport-level protocol checks).
-- **CI Test Secret**: `X-Polyglot-Test-Secret: polyglot-ci-test-2026` is accepted **strictly** when `process.env.NODE_ENV === 'test' && process.env.ALLOW_CI_BYPASS === 'true'`.
+- **CI Test Secret**: `X-Polyglot-Test-Secret` is accepted **strictly** when `process.env.NODE_ENV === 'test' && process.env.ALLOW_CI_BYPASS === 'true'` and matches `process.env.POLYGLOT_CI_TEST_SECRET` in constant time.
 
 ---
 

@@ -39,6 +39,10 @@ const CertifiedCasSchema = z.object({
   goal: z.string(),
 });
 
+const CasPolynomialSchema = z.object({
+  polynomial: z.string().trim().min(1).max(2048),
+});
+
 export function createAutoCorrectRouter(): Router {
   const router = Router();
 
@@ -209,6 +213,52 @@ export function createAutoCorrectRouter(): Router {
 
       const result = await veriphyClient.certifyAlgebraicGoal(body.goal);
       res.status(200).json({ success: true, result });
+    }
+  );
+
+  // POST /api/v1/autocorrect/cas/factor
+  router.post(
+    '/cas/factor',
+    validateRequest({ body: CasPolynomialSchema }),
+    async (req: Request, res: Response): Promise<void> => {
+      const { body } = getValidated<
+        Record<string, string>,
+        Record<string, unknown>,
+        z.infer<typeof CasPolynomialSchema>
+      >(res);
+
+      try {
+        const result = await veriphyClient.factorPolynomial(body.polynomial);
+        res.status(result.ok ? 200 : 422).json(result);
+      } catch (err: unknown) {
+        sendProblemCode(req, res, 'SERVICE_UNAVAILABLE', {
+          error: 'VERIPHY_CAS_FAILED',
+          detail: getErrorMessage(err),
+        });
+      }
+    }
+  );
+
+  // POST /api/v1/autocorrect/cas/coefficients
+  router.post(
+    '/cas/coefficients',
+    validateRequest({ body: CasPolynomialSchema }),
+    async (req: Request, res: Response): Promise<void> => {
+      const { body } = getValidated<
+        Record<string, string>,
+        Record<string, unknown>,
+        z.infer<typeof CasPolynomialSchema>
+      >(res);
+
+      try {
+        const result = await veriphyClient.computeCoefficients(body.polynomial);
+        res.status(result.ok ? 200 : 422).json(result);
+      } catch (err: unknown) {
+        sendProblemCode(req, res, 'SERVICE_UNAVAILABLE', {
+          error: 'VERIPHY_CAS_FAILED',
+          detail: getErrorMessage(err),
+        });
+      }
     }
   );
 

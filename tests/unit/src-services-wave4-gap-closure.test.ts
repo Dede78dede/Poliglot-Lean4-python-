@@ -55,7 +55,7 @@ import {
   restoreWorkspace,
 } from '../../server/src/services/workspace/workspace-archive-service';
 import { TreeThinkProvider } from '../../src/services/proof/treethink/treethink-provider';
-import { FULL_MCP_SERVER_TOOLS, registerFullMcpServerTools } from '../../src/services/mcp/mcp-server';
+import { FULL_MCP_SERVER_TOOLS, registerFullMcpServerTools } from '../../server/src/services/mcp/mcp-server';
 import { KeybindingResolver } from '../../src/services/navigation/keybinding-resolver';
 import { commandRegistry } from '../../src/services/navigation/command-registry';
 import { registerDefaultCommands } from '../../src/services/navigation/default-commands';
@@ -74,7 +74,7 @@ import { BackendOtelEngine } from '../../src/services/telemetry/otel-backend';
 import {
   StreamableHttpRateLimiter,
   StreamableHttpServerHandler,
-} from '../../src/services/mcp/transports/streamable-http';
+} from '../../server/src/services/mcp/streamable-http';
 import { MathesisProvider } from '../../src/services/formalization/mathesis-provider';
 import { Tier1AstCache } from '../../src/services/memory/tier1-ast-cache';
 import { evaluateSessionLifecycle } from '../../src/services/memory/tier5-lifecycle';
@@ -597,7 +597,7 @@ describe('Wave 4 Bucket B: src Services, Workers & Stores Coverage', () => {
     featureFlagRegistry.set('ENABLE_YJS_COLLABORATION', false);
     const serverDisabled = new HocuspocusServer();
     expect(() => serverDisabled.checkEnabled()).toThrow(BridgeError);
-    expect(() => serverDisabled.authenticate('t', 'http://localhost:3000')).toThrow(BridgeError);
+    await expect(serverDisabled.authenticateTicket('t', 'http://localhost:3000', 'Main.lean')).rejects.toThrow(BridgeError);
 
     featureFlagRegistry.set('ENABLE_YJS_COLLABORATION', true);
     const wsDir = makeTmpDir('hocuspocus-');
@@ -606,10 +606,11 @@ describe('Wave 4 Bucket B: src Services, Workers & Stores Coverage', () => {
       allowedOrigins: ['http://localhost:3000'],
     });
 
-    expect(hp.authenticate('tok-secret', '').success).toBe(false);
-    expect(hp.authenticate('tok-secret', 'http://evil.local').success).toBe(false);
-    expect(hp.authenticate('bad-tok', 'http://localhost:3000').success).toBe(false);
-    expect(hp.authenticate('tok-secret', 'http://localhost:3000').success).toBe(true);
+    const tGood = await hp.issueTicket({ tenantId: 'default', userId: 'w4-u1', role: 'collaborator', room: 'Main.lean' });
+    expect((await hp.authenticateTicket(tGood.ticket, '', 'Main.lean')).success).toBe(false);
+    expect((await hp.authenticateTicket(tGood.ticket, 'http://evil.local', 'Main.lean')).success).toBe(false);
+    expect((await hp.authenticateTicket('bad-tok', 'http://localhost:3000', 'Main.lean')).success).toBe(false);
+    expect((await hp.authenticateTicket(tGood.ticket, 'http://localhost:3000', 'Main.lean')).success).toBe(true);
 
     expect(() => hp.assertSafeDocId(wsDir, '../escape')).toThrow(BridgeError);
     expect(() => hp.assertSafeDocId(wsDir, '')).toThrow(BridgeError);
@@ -635,11 +636,18 @@ describe('Wave 4 Bucket B: src Services, Workers & Stores Coverage', () => {
     await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', () => resolve()));
     const port = (httpServer.address() as { port: number }).port;
 
-    // 403 rejected origin upgrade test
+    // 403 rejected origin upgrade test (valid ticket + evil Origin)
+    const badOriginTicket = await hpReloaded.issueTicket({
+      tenantId: 'default',
+      userId: 'w4-u2',
+      role: 'collaborator',
+      room: 'Main.lean',
+    });
     await new Promise<void>((resolve) => {
-      const badWs = new WebSocket(`ws://127.0.0.1:${port}/collab?room=Main.lean&token=tok-secret`, {
-        origin: 'http://evil.local',
-      });
+      const badWs = new WebSocket(
+        `ws://127.0.0.1:${port}/collab?room=Main.lean&ticket=${encodeURIComponent(badOriginTicket.ticket)}`,
+        { origin: 'http://evil.local' },
+      );
       badWs.on('error', () => resolve());
       badWs.on('unexpected-response', (_req, res) => {
         expect(res.statusCode).toBe(403);
@@ -654,12 +662,18 @@ describe('Wave 4 Bucket B: src Services, Workers & Stores Coverage', () => {
       }
     });
 
+    const liveTicket = await hpReloaded.issueTicket({
+      tenantId: 'default',
+      userId: 'w4-live',
+      role: 'collaborator',
+      room: 'Live.lean',
+    });
     const remoteUpdates: string[] = [];
     const statuses: string[] = [];
     const session = await startLiveYjsSession({
       wsBaseUrl: `ws://127.0.0.1:${port}/collab`,
       roomId: 'Live.lean',
-      token: 'tok-secret',
+      ticket: liveTicket.ticket,
       userName: 'Researcher',
       initialText: 'theorem t : True := trivial',
       onRemoteText: (t) => remoteUpdates.push(t),
@@ -1290,7 +1304,8 @@ describe('Wave 4 Bucket B: src Services, Workers & Stores Coverage', () => {
     const authVault = new AuthTokenVault(path.join(vaultDir, 'tokens.json'));
     const tok = authVault.createToken('CI Token', undefined, { userId: 'u1', expiresInMs: 60_000 });
     expect(authVault.validateToken(tok.rawToken).valid).toBe(true);
-    expect(authVault.updateTokenRole(tok.id, 'researcher' as any)).toBe(true);
+    expect(authVault.updateTokenRole(tok.id, 'researcher' as any)).toBe(false);
+    expect(authVault.updateTokenRole(tok.id, 'collaborator')).toBe(true);
     const rot = authVault.rotateToken(tok.id);
     expect(authVault.validateToken(rot.newRawToken).valid).toBe(true);
     expect(authVault.revokeToken(rot.id)).toBe(true);

@@ -3,6 +3,10 @@ import type {
   LedgerEntry,
 } from '../../../../shared/types/blueprint';
 import {
+  isRepeated8HexPseudoSha256,
+  isValidCanonicalSha256Digest,
+} from '../../../../shared/crypto/sha256';
+import {
   computeLedgerEntryHash,
   GENESIS_PREV_HASH,
 } from './workspace-store.types';
@@ -82,6 +86,13 @@ export class WorkspaceLedgerService {
       if (entry.prevHash !== prevEntry.integrityHash) {
         return { valid: false, brokenSeq: entry.seq, error: 'PREV_HASH_MISMATCH' };
       }
+    }
+
+    if (
+      !isValidCanonicalSha256Digest(entry.integrityHash) ||
+      isRepeated8HexPseudoSha256(entry.integrityHash)
+    ) {
+      return { valid: false, brokenSeq: entry.seq, error: 'WEAK_OR_LEGACY_INTEGRITY_HASH' };
     }
 
     const expectedHash = computeLedgerEntryHash(

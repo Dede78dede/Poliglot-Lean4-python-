@@ -70,7 +70,8 @@ export class WorkspaceArchiveService {
         });
       }
 
-      const raw = vfsFiles[relPath]!;
+      const raw = vfsFiles[relPath];
+      if (raw === undefined) continue;
       const data = typeof raw === 'string' ? fflate.strToU8(raw) : raw;
 
       if (data.byteLength > ZIP_LIMITS.MAX_FILE_UNCOMPRESSED_BYTES) {
@@ -107,7 +108,8 @@ export class WorkspaceArchiveService {
       const collabKeys = Object.keys(extraSections.collaboration).sort();
       for (const k of collabKeys) {
         const entryPath = `collaboration/${k}`;
-        const data = extraSections.collaboration[k]!;
+        const data = extraSections.collaboration[k];
+        if (!data) continue;
         const sha256 = this.computeSha256(data);
         zipEntries[entryPath] = data;
         manifestEntries.push({ path: entryPath, sha256, sizeBytes: data.byteLength });
@@ -140,7 +142,10 @@ export class WorkspaceArchiveService {
 
     let totalUncompressed = 0;
     for (const k of Object.keys(zipEntries)) {
-      totalUncompressed += zipEntries[k]!.byteLength;
+      const entry = zipEntries[k];
+      if (entry) {
+        totalUncompressed += entry.byteLength;
+      }
     }
     if (totalUncompressed > ZIP_LIMITS.MAX_TOTAL_UNCOMPRESSED_BYTES) {
       throw new BridgeError('WORKSPACE_ARCHIVE_INVALID', correlationId, {
@@ -151,7 +156,10 @@ export class WorkspaceArchiveService {
     const fflateInput: fflate.AsyncZippable = {};
     const sortedKeys = Object.keys(zipEntries).sort();
     for (const k of sortedKeys) {
-      fflateInput[k] = [zipEntries[k]!, { mtime: deterministicDate }];
+      const entry = zipEntries[k];
+      if (entry) {
+        fflateInput[k] = [entry, { mtime: deterministicDate }];
+      }
     }
 
     const archiveData = fflate.zipSync(fflateInput as fflate.Zippable);
@@ -199,7 +207,7 @@ export class WorkspaceArchiveService {
 
     const validationEntries: ZipValidationEntry[] = Object.keys(unzipped).map((p) => ({
       path: p,
-      uncompressedSize: unzipped[p]!.byteLength,
+      uncompressedSize: unzipped[p]?.byteLength ?? 0,
     }));
 
     const valResult = validateZipEntries(validationEntries, archiveData.byteLength);
@@ -214,7 +222,8 @@ export class WorkspaceArchiveService {
       };
     }
 
-    if (!unzipped['manifest.json']) {
+    const manifestBytes = unzipped['manifest.json'];
+    if (!manifestBytes) {
       errors.push('Missing manifest.json in archive root');
       return {
         valid: false,
@@ -228,7 +237,7 @@ export class WorkspaceArchiveService {
 
     let manifest: PolyglotManifest;
     try {
-      const manifestStr = fflate.strFromU8(unzipped['manifest.json']!);
+      const manifestStr = fflate.strFromU8(manifestBytes);
       manifest = JSON.parse(manifestStr) as PolyglotManifest;
     } catch {
       errors.push('Failed to parse manifest.json as valid JSON');
@@ -248,17 +257,22 @@ export class WorkspaceArchiveService {
       );
     }
 
-    if (!unzipped['SHA256SUMS']) {
+    const sumsBytes = unzipped['SHA256SUMS'];
+    if (!sumsBytes) {
       errors.push('Missing SHA256SUMS checksum file');
     } else {
-      const sumsText = fflate.strFromU8(unzipped['SHA256SUMS']!);
+      const sumsText = fflate.strFromU8(sumsBytes);
       const lines = sumsText.split('\n').filter((l) => l.trim().length > 0);
       for (const line of lines) {
         const twoSpaceMatch = /^([0-9a-fA-F]{64})\s{2}(.+)$/.exec(line);
-        const parts = twoSpaceMatch ? [twoSpaceMatch[1]!, twoSpaceMatch[2]!] : line.split(/\s+/);
+        const parts =
+          twoSpaceMatch && twoSpaceMatch[1] && twoSpaceMatch[2]
+            ? [twoSpaceMatch[1], twoSpaceMatch[2]]
+            : line.split(/\s+/);
         if (parts.length >= 2) {
-          const expectedSha = parts[0]!;
-          const filePath = twoSpaceMatch ? parts[1]! : parts.slice(1).join(' ');
+          const expectedSha = parts[0];
+          const filePath = twoSpaceMatch ? parts[1] : parts.slice(1).join(' ');
+          if (!expectedSha || !filePath) continue;
           const fileData = unzipped[filePath];
           if (!fileData) {
             errors.push(`File ${filePath} listed in SHA256SUMS is missing in archive`);
@@ -372,13 +386,15 @@ export class WorkspaceArchiveService {
       let restoredCount = 0;
       for (const archiveFilePath of Object.keys(unzipped)) {
         if (archiveFilePath.startsWith(vfsPrefix)) {
+          const entryData = unzipped[archiveFilePath];
+          if (!entryData) continue;
           const relPath = archiveFilePath.slice(vfsPrefix.length);
           const stagingFile = path.resolve(stagingDir, relPath);
           const parentDir = path.dirname(stagingFile);
           if (!fs.existsSync(parentDir)) {
             fs.mkdirSync(parentDir, { recursive: true });
           }
-          fs.writeFileSync(stagingFile, unzipped[archiveFilePath]!);
+          fs.writeFileSync(stagingFile, entryData);
           restoredCount++;
         }
       }
@@ -512,27 +528,27 @@ export async function inspectArchive(
     };
   }
 
-  const manifest = result.manifest as unknown as Record<string, unknown> & {
-    schemaVersion?: string;
-    toolchain?: string;
-    createdAt?: string;
-    files?: Array<{ path: string; sha256?: string }>;
-  };
+  const manifest = result.manifest;
+  const manifestRecord: Record<string, unknown> = manifest ? { ...manifest } : {};
   const files =
-    manifest?.files?.map((f) => ({
+    manifest?.files.map((f) => ({
       path: f.path.startsWith('vfs/') ? f.path.slice(4) : f.path,
       sha256: f.sha256,
-    })) || [];
+    })) ?? [];
+  const manifestToolchain =
+    typeof manifestRecord['toolchain'] === 'string'
+      ? manifestRecord['toolchain']
+      : TOOLCHAIN_VERSIONS.archiveDefault;
 
   return {
     valid: true,
     manifest: {
       format: 'polyglot-workspace',
       version: manifest?.schemaVersion || '1.0.0',
-      toolchain: manifest?.toolchain || TOOLCHAIN_VERSIONS.archiveDefault,
+      toolchain: manifestToolchain,
       exportedAt: manifest?.createdAt,
       fileCount: files.length,
-      ...manifest,
+      ...manifestRecord,
     },
     files,
   };

@@ -22,6 +22,7 @@ import { createTelemetryRouter } from './routes/telemetry';
 import { createProofAutomationRouter } from './routes/proof-automation';
 import { createPublicAuthRouter, createProtectedAuthRouter } from './routes/auth';
 import { createAiRouter } from './routes/ai';
+import { createDebugRouter } from './routes/debug';
 import { createAutoCorrectRouter } from './routes/autocorrect';
 import { createAutomationRouter, exportProjectBundleHandler } from './routes/automation';
 import { createBlueprintRouter } from './routes/blueprint';
@@ -35,6 +36,7 @@ import { createInteractRouter } from './routes/interact';
 import { createSettingsRouter } from './routes/settings';
 import { createWorkspaceArchiveRouter } from './routes/workspace';
 import { createWorkspacesRouter } from './routes/workspaces';
+import { MOUNTED_DOMAIN_ROUTES_COUNT, ROUTE_MANIFEST } from './routes/route-manifest';
 import { KiminaClientProxy } from './services/kimina-client-proxy';
 import { resolveKiminaConfig } from './config/kimina-config';
 import { LeanProjectRunner } from './services/lean-project-runner';
@@ -43,11 +45,18 @@ import { ProofCoordinator } from './services/proof/proof-coordinator';
 import { AxleAdvancedService } from './services/proof/axle-advanced';
 import { BlueprintSyncService } from './services/proof/blueprint-sync';
 import { WorkspaceStore } from './services/collaboration/workspace-store';
-import { authMiddleware, mcpAuthMiddleware, mcpOriginMiddleware, requireRole } from './middleware/auth';
-import { standardRateLimiter, mcpRateLimiter } from './middleware/rate-limit';
+import { ConsensusExecutionOrchestrator } from './services/verification/consensus-orchestrator';
+import {
+  createAuthMiddleware,
+  createMcpAuthMiddleware,
+  mcpOriginMiddleware,
+  requireRole,
+  resolveIsolationMode,
+} from './middleware/auth';
+import { createRateLimitMiddleware } from './middleware/rate-limit';
 import { APP_ROLES, type AppRole } from '../../shared/auth/roles';
-import { tokenVault } from './services/auth/token-vault';
-import { backendOtelEngine } from '../../src/services/telemetry/otel-backend';
+import { TokenVault, tokenVault } from './services/auth/token-vault';
+import { backendOtelEngine } from '../../shared/observability/otel-backend';
 import { runWithTraceContext } from '../../shared/logging/logger';
 import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { centralErrorHandler } from './middleware/error-handler';
@@ -57,15 +66,18 @@ import {
   isAllowedOrigin,
   resolveCanonicalBaseUrl,
 } from '../../shared/security/mcp-origin';
-import type { PersistenceStore } from './persistence/persistence-types';
+import type { PersistenceHealth, PersistenceStore } from './persistence/persistence-types';
 import { createPersistenceStoreSync } from './persistence/persistence-factory';
 import { UserStore, userStore } from './services/auth/user-store';
+import { getErrorMessage } from '../../shared/errors/error-utils';
 
 export interface CreateAppOptions {
   readonly kiminaProxy?: KiminaClientProxy;
   readonly leanRunner?: LeanProjectRunner;
   readonly workspaceStore?: WorkspaceStore;
   readonly persistence?: PersistenceStore;
+  readonly tokenVault?: TokenVault;
+  readonly userStore?: UserStore;
   readonly settingsStoragePath?: string;
   readonly chatStoragePath?: string;
 }
@@ -92,8 +104,6 @@ export function createApp(options: CreateAppOptions = {}): Express {
   if (process.env.ENABLE_YJS_COLLABORATION === 'true') {
     featureFlagRegistry.set('ENABLE_YJS_COLLABORATION', true);
   }
-
-  tokenVault.ensureEnvBootstrapToken();
 
   app.use(express.json({ limit: '10mb' }));
 
@@ -154,6 +164,20 @@ export function createApp(options: CreateAppOptions = {}): Express {
     runWithTraceContext(serverSpanCtx, () => next());
   });
 
+  const configuredDialect = process.env.POLYGLOT_DB_DIALECT?.trim().toLowerCase();
+  const persistence =
+    options.persistence ??
+    (configuredDialect === 'sqlite' || configuredDialect === 'memory'
+      ? createPersistenceStoreSync()
+      : undefined);
+
+  const activeTokenVault =
+    options.tokenVault ?? (persistence ? new TokenVault({ persistence }) : tokenVault);
+  activeTokenVault.ensureEnvBootstrapToken();
+
+  const activeUserStore =
+    options.userStore ?? (persistence ? new UserStore({ persistence }) : userStore);
+
   const kiminaConfig = resolveKiminaConfig();
   const kiminaProxy = options.kiminaProxy ?? new KiminaClientProxy(kiminaConfig);
   const leanRunnerConfig = resolveLeanRunnerConfig();
@@ -161,16 +185,17 @@ export function createApp(options: CreateAppOptions = {}): Express {
   const proofCoordinator = new ProofCoordinator();
   const axleService = new AxleAdvancedService();
   const blueprintSync = new BlueprintSyncService();
-  const workspaceStore = options.workspaceStore ?? new WorkspaceStore();
-  const configuredDialect = process.env.POLYGLOT_DB_DIALECT?.trim().toLowerCase();
-  const persistence =
-    options.persistence ??
-    (configuredDialect === 'sqlite' || configuredDialect === 'memory'
-      ? createPersistenceStoreSync()
-      : undefined);
-  const activeUserStore = persistence?.sync
-    ? new UserStore({ persistence })
-    : userStore;
+  const consensusOrchestrator = new ConsensusExecutionOrchestrator(kiminaProxy, leanRunner);
+  const workspaceStore =
+    options.workspaceStore ??
+    new WorkspaceStore({
+      orchestrator: consensusOrchestrator,
+      persistence,
+    });
+
+  const isolationMode = resolveIsolationMode(persistence?.dialect);
+  const activeAuthMiddleware = createAuthMiddleware(activeTokenVault, isolationMode);
+  const activeMcpAuthMiddleware = createMcpAuthMiddleware(activeTokenVault, isolationMode);
 
   // Public Health, Liveness, and Readiness Endpoints
   app.get('/healthz', (_req, res) => {
@@ -178,14 +203,32 @@ export function createApp(options: CreateAppOptions = {}): Express {
   });
 
   app.get('/readyz', async (_req, res) => {
-    const [kiminaReady, runnerReady] = await Promise.all([
+    const checkPersistence = async (): Promise<PersistenceHealth | null> => {
+      if (!persistence) return null;
+      try {
+        return await persistence.healthcheck();
+      } catch (err) {
+        return {
+          dialect: persistence.dialect,
+          ok: false,
+          latencyMs: 0,
+          tenantCount: 0,
+          error: getErrorMessage(err),
+        };
+      }
+    };
+
+    const [kiminaReady, runnerReady, persistHealth] = await Promise.all([
       kiminaConfig.mode === 'real' ? kiminaProxy.checkReady() : Promise.resolve(false),
       leanRunnerConfig.mode === 'real' ? leanRunner.checkReady() : Promise.resolve(false),
+      checkPersistence(),
     ]);
 
     const realKiminaRequired = kiminaConfig.mode === 'real';
     const realRunnerRequired = leanRunnerConfig.mode === 'real';
+    const persistenceReady = !persistHealth || persistHealth.ok;
     const isReady =
+      persistenceReady &&
       (!realKiminaRequired || (Boolean(kiminaConfig.baseUrl) && kiminaReady)) &&
       (!realRunnerRequired || (Boolean(leanRunnerConfig.runnerUrl) && runnerReady));
 
@@ -195,13 +238,17 @@ export function createApp(options: CreateAppOptions = {}): Express {
         timestamp: new Date().toISOString(),
         kimina: { mode: kiminaConfig.mode, reachable: kiminaReady },
         runner: { mode: leanRunnerConfig.mode, reachable: runnerReady },
+        ...(persistHealth ? { persistence: persistHealth } : {}),
       });
     } else {
       res.status(503).json({
         status: 'not_ready',
-        error: 'Kimina or Lake runner service unconfigured or unreachable in real mode',
+        error: !persistenceReady
+          ? `Persistence readiness check failed: ${persistHealth?.error ?? 'unavailable'}`
+          : 'Kimina or Lake runner service unconfigured or unreachable in real mode',
         kimina: { mode: kiminaConfig.mode, reachable: kiminaReady },
         runner: { mode: leanRunnerConfig.mode, reachable: runnerReady },
+        ...(persistHealth ? { persistence: persistHealth } : {}),
       });
     }
   });
@@ -231,7 +278,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
       authMounted: true,
       rbacEnabled: true,
       allRoutersMounted: true,
-      mountedRoutesCount: 27,
+      mountedRoutesCount: MOUNTED_DOMAIN_ROUTES_COUNT,
+      routeManifestEntries: ROUTE_MANIFEST.length,
     });
   });
 
@@ -248,19 +296,30 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.get('/.well-known/oauth-protected-resource/mcp', sendProtectedResourceMetadata('/mcp'));
   app.get('/.well-known/oauth-protected-resource/api/v1/mcp', sendProtectedResourceMetadata('/api/v1/mcp'));
 
+  const appStandardRateLimiter = createRateLimitMiddleware({
+    windowMs: 60_000,
+    maxRequests: 100,
+    envMaxVar: 'RATE_LIMIT_MAX',
+  });
+  const appMcpRateLimiter = createRateLimitMiddleware({
+    windowMs: 60_000,
+    maxRequests: 30,
+    keyPrefix: 'mcp',
+  });
+
   // MCP 2026-07-28 Endpoint (Strict Origin + Rate limit + Bearer/Token auth)
   const mcpRouter = createMcpServerRouter();
-  app.use('/mcp', mcpRateLimiter, mcpOriginMiddleware, mcpAuthMiddleware, mcpRouter);
-  app.use('/api/v1/mcp', mcpRateLimiter, mcpOriginMiddleware, mcpAuthMiddleware, mcpRouter);
+  app.use('/mcp', appMcpRateLimiter, mcpOriginMiddleware, activeMcpAuthMiddleware, mcpRouter);
+  app.use('/api/v1/mcp', appMcpRateLimiter, mcpOriginMiddleware, activeMcpAuthMiddleware, mcpRouter);
 
   // Public Authentication Entry Points (/status, /bootstrap, /login)
-  app.use('/api/v1/auth', standardRateLimiter, createPublicAuthRouter(activeUserStore));
+  app.use('/api/v1/auth', appStandardRateLimiter, createPublicAuthRouter(activeUserStore, activeTokenVault));
 
   // Authenticated /api/v1 Gate (Standard rate limit + Bearer Token / RBAC Middleware)
-  app.use('/api/v1', standardRateLimiter, authMiddleware);
+  app.use('/api/v1', appStandardRateLimiter, activeAuthMiddleware);
 
-  // Authenticated Auth Session & Admin User/Token Routes
-  app.use('/api/v1/auth', createProtectedAuthRouter(activeUserStore));
+  // Authenticated Auth Session, Stream Tickets & Admin User/Token Routes
+  app.use('/api/v1/auth', createProtectedAuthRouter(activeUserStore, activeTokenVault));
 
   // Role groups matching shared/auth/roles.ts
   const verifyGuard = requireRoleForWrites(APP_ROLES.ADMIN, APP_ROLES.VERIFIER);
@@ -290,6 +349,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
     createProofAutomationRouter(proofCoordinator, axleService, blueprintSync, workspaceStore)
   );
   app.use('/api/v1/telemetry', contributeGuard, createTelemetryRouter());
+  app.use('/api/v1/debug', requireRole(APP_ROLES.ADMIN), createDebugRouter());
 
   // Newly Mounted Workbench Routers (Sprint 2 Full Backend Exposure)
   app.use('/api/v1/ai', contributeGuard, createAiRouter());
@@ -310,13 +370,11 @@ export function createApp(options: CreateAppOptions = {}): Express {
     createSettingsRouter({ storagePath: options.settingsStoragePath, persistence }),
   );
   app.use('/api/v1/workspace', verifyGuard, createWorkspaceArchiveRouter());
-  const workspacesRouter = createWorkspacesRouter(workspaceStore);
   app.post(
     '/api/v1/workspaces/:id/blueprint/verify',
-    requireRole(APP_ROLES.ADMIN, APP_ROLES.VERIFIER),
-    workspacesRouter
+    requireRole(APP_ROLES.ADMIN, APP_ROLES.VERIFIER)
   );
-  app.use('/api/v1/workspaces', contributeGuard, workspacesRouter);
+  app.use('/api/v1/workspaces', contributeGuard, createWorkspacesRouter(workspaceStore));
   app.use('/api/v1', contributeGuard, createInteractRouter(kiminaProxy));
 
   app.use(centralErrorHandler);

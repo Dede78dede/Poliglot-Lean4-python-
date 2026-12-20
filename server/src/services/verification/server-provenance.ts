@@ -1,13 +1,14 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isRepeated8HexPseudoSha256 } from '../../../../shared/crypto/sha256';
 
 export const PROVENANCE_SCHEMA_VERSION = 'polyglot.provenance.v2' as const;
 export const PROVENANCE_ISSUER = 'polyglot-server-executor' as const;
 export const PROVENANCE_MAX_AGE_MS = 5 * 60_000;
 export const PROVENANCE_MAX_CLOCK_SKEW_MS = 30_000;
 export const MIN_PRODUCTION_SECRET_CHARS = 32;
-export const SHA256_DIGEST_REGEX = /^(?:sha256:)?[a-f0-9]{64}$/i;
+export const SHA256_DIGEST_REGEX = /^(?:sha256[-:])?[a-f0-9]{64}$/i;
 
 export interface ProvenanceDiagnosticRecord {
   readonly severity: 'error' | 'warning' | 'info';
@@ -163,11 +164,18 @@ export function resolveServerProvenanceKeyRing(
 }
 
 export function normalizeSha256(digest: string): string {
-  return digest.startsWith('sha256:') ? digest.slice(7).toLowerCase() : digest.toLowerCase();
+  if (digest.startsWith('sha256:') || digest.startsWith('sha256-')) {
+    return digest.slice(7).toLowerCase();
+  }
+  return digest.toLowerCase();
 }
 
 export function isValidSha256Digest(digest: string | undefined): boolean {
-  return typeof digest === 'string' && SHA256_DIGEST_REGEX.test(digest);
+  return (
+    typeof digest === 'string' &&
+    SHA256_DIGEST_REGEX.test(digest) &&
+    !isRepeated8HexPseudoSha256(digest)
+  );
 }
 
 export function sha256Hex(content: string | Uint8Array): string {

@@ -185,7 +185,7 @@ def main() -> None:
         method = parse_method_kind(raw_method)
         res = evaluate_claim(raw_claim, method=method)
         print(json.dumps(res))
-    except Exception as exc:
+    except (json.JSONDecodeError, ValueError, TypeError) as exc:
         print(json.dumps({"verified": False, "error": str(exc)}))
 
 

@@ -18,11 +18,13 @@ export const API_ENDPOINTS = Object.freeze({
     tokens: '/api/v1/auth/tokens',
     tokenRotate: (tokenId: string) => `/api/v1/auth/tokens/${encodeURIComponent(tokenId)}/rotate`,
     tokenRevoke: (tokenId: string) => `/api/v1/auth/tokens/${encodeURIComponent(tokenId)}/revoke`,
+    streamTicket: '/api/v1/auth/stream-ticket',
     githubDeviceCode: '/api/v1/auth/github/device/code',
     githubDeviceToken: '/api/v1/auth/github/device/token',
   },
   settings: {
     root: '/api/v1/settings',
+    recover: '/api/v1/settings/recover',
   },
   workspaces: {
     list: '/api/v1/workspaces',
@@ -58,13 +60,25 @@ export const API_ENDPOINTS = Object.freeze({
     specialized: '/api/v1/autocorrect/specialized',
     cloud: '/api/v1/autocorrect/cloud',
     certifiedCas: '/api/v1/autocorrect/certified-cas',
+    casFactor: '/api/v1/autocorrect/cas/factor',
+    casCoefficients: '/api/v1/autocorrect/cas/coefficients',
+  },
+  femev: {
+    paperproof: (id: string) => `/api/v1/femev/${encodeURIComponent(id)}/paperproof`,
+    verifyNumeric: '/api/v1/femev/verify-numeric',
+  },
+  contracts: {
+    parityCheck: '/api/v1/contracts/parity-check',
+    bridge: (bridgeName: string, action: string) =>
+      `/api/v1/contracts/bridge/${encodeURIComponent(bridgeName)}/${encodeURIComponent(action)}`,
   },
   translation: {
     lp2: '/api/v1/translation/lp2',
     fidelityCheck: '/api/v1/translation/fidelity-check',
   },
   notebook: {
-    session: '/api/v1/notebook/session',
+    session: '/api/v1/notebook/sessions',
+    sessions: '/api/v1/notebook/sessions',
   },
   projects: {
     lspecCiTemplate: (projectId: string) =>
@@ -74,7 +88,17 @@ export const API_ENDPOINTS = Object.freeze({
       `/api/v1/projects/lean/session/${encodeURIComponent(projectId)}/pin`,
   },
   lean: {
+    execute: '/api/v1/lean/execute',
     consensus: '/api/v1/lean/consensus',
+  },
+  debug: {
+    logs: '/api/v1/debug/logs',
+    stream: '/api/v1/debug/stream',
+    clear: '/api/v1/debug/logs',
+    download: (format: 'json' | 'ndjson' | 'txt') => `/api/v1/debug/logs?format=${format}`,
+  },
+  config: {
+    secretsStatus: '/api/v1/config/secrets-status',
   },
   health: {
     live: '/healthz',

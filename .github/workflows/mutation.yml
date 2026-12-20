@@ -6,15 +6,19 @@ on:
     - cron: '0 2 * * 0' # Weekly Sunday at 02:00 UTC
   pull_request:
     paths:
-      - 'src/services/verification/**'
-      - 'src/services/proof/**'
-      - 'src/shared/contracts/**'
+      - 'shared/utils/safe-regexp.ts'
+      - 'shared/archive/**'
+      - 'server/src/routes/contracts.ts'
+      - 'server/src/middleware/**'
+      - 'server/src/services/mcp/**'
+      - 'server/src/services/verification/**'
+      - 'scripts/run-mutation-tests.ts'
   workflow_dispatch:
     inputs:
       scope:
-        description: 'Mutation test scope (changed-files | full)'
+        description: 'Mutation test scope (critical-harness | full-stryker)'
         required: true
-        default: 'changed-files'
+        default: 'critical-harness'
 
 concurrency:
   group: mutation-${{ github.ref }}
@@ -31,16 +35,23 @@ jobs:
         with:
           fetch-depth: 50
 
-      - name: Set up Node.js 20
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
-      - name: Run Targeted Differential Mutation Suite
+      - name: Run Critical Mutation Harness (17 Security & Contract Mutants)
+        run: npx tsx scripts/run-mutation-tests.ts
+
+      - name: Optional Differential StrykerJS Probe
+        if: ${{ inputs.scope == 'full-stryker' }}
         run: |
-          echo "Running differential mutation coverage on critical verification contracts..."
-          npx tsx scripts/verify-all.ts --mutation-subset
+          if npx --no-install stryker --version >/dev/null 2>&1; then
+            npx stryker run --since origin/main
+          else
+            echo "SKIPPED-ENV: StrykerJS is not installed in package.json; critical 17-mutant harness already passed."
+          fi

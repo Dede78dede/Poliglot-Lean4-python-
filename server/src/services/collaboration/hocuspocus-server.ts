@@ -1,16 +1,18 @@
 /**
- * Hocuspocus CRDT Collaboration Server
+ * Hocuspocus CRDT Collaboration Server (Sprint 3 S3.2 / S3.3)
  *
  * Implements real Yjs CRDT synchronization over WebSocket (`y-protocols/sync` &
  * `y-protocols/awareness` with `lib0` binary framing):
- * - Fail-closed token authentication & mandatory CORS origin allowlist verification
- * - No hardcoded dev token fallback in NODE_ENV === 'production'
- * - Path-contained snapshot persistence at .collab/{docId}.yjs (+ binary CRDT state .yjsbin)
+ * - Single-use short-lived ticket authentication (?ticket=) + mandatory CORS origin allowlist
+ * - Query parameter ?token= strictly rejected with 401 Unauthorized (NEG-015)
+ * - Zero hardcoded dev tokens (`DEV_FALLBACK_TOKENS` eliminated)
+ * - Tenant-scoped path-contained snapshot persistence + optional PersistenceStore mirroring
  * - Per-room isolation, max 64 KB frame size guard, and per-connection rate limiting
  * - Periodic update compaction (threshold = 50 updates)
  * - Epistemic barrier: edits are collaborative text changes and cannot certify proofs.
  */
 
+import { createHash, randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type http from 'node:http';
@@ -24,6 +26,15 @@ import { featureFlagRegistry } from '../../../../shared/flags/feature-flag-regis
 import { BridgeError } from '../../../../shared/errors/bridge-error';
 import { createLogger } from '../../../../shared/logging/logger';
 import { WS_CLOSE_CODES } from '../../../../shared/types/verification-ui';
+import { APP_ROLES, type AppRole } from '../../../../shared/auth/roles';
+import {
+  DEFAULT_TENANT_ID,
+  TENANT_ID_REGEX,
+  resolveTenantId,
+  type PersistedStreamTicketRecord,
+  type PersistenceStore,
+} from '../../persistence/persistence-types';
+import { extractTicketTenantHint, type TokenVault } from '../auth/token-vault';
 
 const logger = createLogger('hocuspocus-server');
 
@@ -31,19 +42,29 @@ const MESSAGE_SYNC = 0;
 const MESSAGE_AWARENESS = 1;
 const MAX_FRAME_BYTES = 64 * 1024;
 const DEFAULT_RATE_LIMIT_PER_SEC = 120;
-const DEV_FALLBACK_TOKENS = ['polyglot-collab-token-default', 'collab-secret-dev'] as const;
+const TICKET_PREFIX = 'pgtk.';
 
 export interface HocuspocusAuthConfig {
-  readonly validTokens: readonly string[];
-  readonly allowedOrigins: readonly string[];
+  readonly allowedOrigins?: readonly string[];
+  readonly persistence?: PersistenceStore;
+  readonly tokenVault?: TokenVault;
+  readonly defaultTenantId?: string;
+  readonly authorizeRoomAccess?: (ctx: {
+    readonly tenantId: string;
+    readonly userId: string;
+    readonly role: AppRole;
+    readonly docId: string;
+  }) => boolean | Promise<boolean>;
 }
 
 export interface CollabPeerInfo {
   userId: string;
+  role?: AppRole;
   cursor?: { line: number; ch: number };
 }
 
 export interface CollabDocumentState {
+  readonly tenantId: string;
   readonly docId: string;
   readonly workspacePath: string;
   readonly content: string;
@@ -53,8 +74,15 @@ export interface CollabDocumentState {
   readonly lastSnapshotAt?: number;
 }
 
+interface ConnectionIdentity {
+  readonly tenantId: string;
+  readonly userId: string;
+  readonly role: AppRole;
+}
+
 interface InternalRoom {
   readonly key: string;
+  readonly tenantId: string;
   readonly workspacePath: string;
   readonly docId: string;
   readonly ydoc: Y.Doc;
@@ -62,28 +90,10 @@ interface InternalRoom {
   readonly awareness: awarenessProtocol.Awareness;
   readonly peers: Map<string, CollabPeerInfo>;
   readonly conns: Map<WebSocket, Set<number>>;
+  readonly connIdentity: Map<WebSocket, ConnectionIdentity>;
   version: number;
   updateCount: number;
   lastSnapshotAt?: number;
-}
-
-function resolveDefaultTokens(): readonly string[] {
-  const envTokens =
-    typeof process !== 'undefined' && process.env?.POLYGLOT_COLLAB_TOKENS
-      ? process.env.POLYGLOT_COLLAB_TOKENS.split(',')
-          .map((t) => t.trim())
-          .filter(Boolean)
-      : [];
-
-  if (envTokens.length > 0) {
-    return envTokens;
-  }
-
-  if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'production') {
-    return [];
-  }
-
-  return [...DEV_FALLBACK_TOKENS];
 }
 
 function rawDataToUint8Array(data: RawData): Uint8Array {
@@ -94,18 +104,34 @@ function rawDataToUint8Array(data: RawData): Uint8Array {
   return new Uint8Array(data);
 }
 
+function sha256Hex(raw: string): string {
+  return createHash('sha256').update(raw.trim(), 'utf8').digest('hex');
+}
+
 export class HocuspocusServer {
   private readonly rooms = new Map<string, InternalRoom>();
-  private readonly config: HocuspocusAuthConfig;
-  private readonly explicitTokensConfigured: boolean;
+  private readonly allowedOrigins: readonly string[];
+  private readonly defaultTenantId: string;
+  private readonly authorizeRoomAccess?: HocuspocusAuthConfig['authorizeRoomAccess'];
+  private persistence?: PersistenceStore;
+  private vault?: TokenVault;
+  private readonly standaloneTickets = new Map<string, PersistedStreamTicketRecord>();
   private readonly compactionThreshold = 50;
 
-  constructor(config?: Partial<HocuspocusAuthConfig>) {
-    this.explicitTokensConfigured = Array.isArray(config?.validTokens);
-    this.config = {
-      validTokens: config?.validTokens ?? resolveDefaultTokens(),
-      allowedOrigins: config?.allowedOrigins ?? ['http://localhost:3000', 'http://127.0.0.1:3000'],
-    };
+  constructor(config?: HocuspocusAuthConfig) {
+    this.allowedOrigins = config?.allowedOrigins ?? ['http://localhost:3000', 'http://127.0.0.1:3000'];
+    this.persistence = config?.persistence;
+    this.vault = config?.tokenVault;
+    this.defaultTenantId = resolveTenantId(config?.defaultTenantId ?? DEFAULT_TENANT_ID);
+    this.authorizeRoomAccess = config?.authorizeRoomAccess;
+  }
+
+  public setPersistence(persistence?: PersistenceStore): void {
+    this.persistence = persistence;
+  }
+
+  public setTokenVault(vault?: TokenVault): void {
+    this.vault = vault;
   }
 
   public isEnabled(): boolean {
@@ -121,13 +147,70 @@ export class HocuspocusServer {
     }
   }
 
-  public authenticate(token: string, origin?: string): { success: boolean; error?: string } {
-    if (!this.isEnabled()) {
-      throw new BridgeError('FEATURE_DISABLED', `yjs-${Date.now()}`, {
-        feature: 'ENABLE_YJS_COLLABORATION',
-        message: 'Yjs collaboration is disabled by feature flag ENABLE_YJS_COLLABORATION',
+  public async issueTicket(params: {
+    tenantId?: string;
+    userId?: string;
+    role?: AppRole;
+    resourceId?: string;
+    ttlMs?: number;
+  } = {}): Promise<{ ticket: string; ticketId: string; expiresAt: string; tenantId: string }> {
+    const tenantId = resolveTenantId(params.tenantId ?? this.defaultTenantId);
+    const userId = params.userId ?? 'collab-peer';
+    const role = params.role ?? APP_ROLES.COLLABORATOR;
+    const ttlMs = Math.max(1000, Math.min(30_000, params.ttlMs ?? 15_000));
+
+    if (this.vault) {
+      const issued = await this.vault.issueStreamTicketAsync({
+        tenantId,
+        userId,
+        role,
+        baseRole: role,
+        channel: 'collab',
+        resourceId: params.resourceId,
+        ttlMs,
       });
+      return {
+        ticket: issued.ticket,
+        ticketId: issued.ticketId,
+        expiresAt: issued.expiresAt,
+        tenantId: issued.tenantId,
+      };
     }
+
+    const ticketId = `stk-${Date.now().toString(36)}-${randomBytes(6).toString('hex')}`;
+    const encodedTenant = Buffer.from(tenantId, 'utf8').toString('base64url');
+    const ticket = `${TICKET_PREFIX}${encodedTenant}.${randomBytes(32).toString('base64url')}`;
+    const createdAt = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + ttlMs).toISOString();
+
+    const record: PersistedStreamTicketRecord = {
+      tenantId,
+      id: ticketId,
+      ticketHash: sha256Hex(ticket),
+      channel: 'collab',
+      ...(params.resourceId ? { resourceId: params.resourceId } : {}),
+      userId,
+      role,
+      baseRole: role,
+      expiresAt,
+      createdAt,
+    };
+
+    if (this.persistence) {
+      await this.persistence.createStreamTicket(record);
+    } else {
+      this.standaloneTickets.set(ticketId, record);
+    }
+
+    return { ticket, ticketId, expiresAt, tenantId };
+  }
+
+  public async authenticateTicket(
+    rawTicket: string,
+    origin?: string,
+    resourceId?: string,
+  ): Promise<{ success: boolean; error?: string; tenantId?: string; userId?: string; role?: AppRole; resourceId?: string }> {
+    this.checkEnabled();
 
     const trimmedOrigin = origin?.trim() ?? '';
     if (!trimmedOrigin) {
@@ -137,39 +220,104 @@ export class HocuspocusServer {
       };
     }
 
-    if (!this.config.allowedOrigins.includes(trimmedOrigin)) {
+    if (!this.allowedOrigins.includes(trimmedOrigin)) {
       return {
         success: false,
         error: 'HOCUSPOCUS_AUTH_FAILED: Origin not permitted by CORS allowlist',
       };
     }
 
-    const activeTokens = this.explicitTokensConfigured ? this.config.validTokens : resolveDefaultTokens();
-    if (activeTokens.length === 0) {
+    if (!rawTicket || typeof rawTicket !== 'string' || rawTicket.trim().length === 0) {
       return {
         success: false,
-        error: 'HOCUSPOCUS_AUTH_FAILED: Collaboration tokens not configured for production environment',
+        error: 'HOCUSPOCUS_AUTH_FAILED: Single-use collaboration ticket is required',
       };
     }
 
-    if (!token || !activeTokens.includes(token)) {
+    let consumed: PersistedStreamTicketRecord | null = null;
+    if (this.vault) {
+      consumed = await this.vault.consumeStreamTicketAsync(rawTicket, 'collab', resourceId, this.defaultTenantId);
+    } else {
+      const tenantHint = extractTicketTenantHint(rawTicket) ?? this.defaultTenantId;
+      const tid = resolveTenantId(tenantHint);
+      const ticketHash = sha256Hex(rawTicket);
+      const nowIso = new Date().toISOString();
+
+      if (this.persistence) {
+        consumed = await this.persistence.consumeStreamTicket(tid, ticketHash, 'collab', resourceId, nowIso);
+      } else {
+        const nowMs = Date.parse(nowIso);
+        for (const [id, rec] of this.standaloneTickets.entries()) {
+          if (rec.tenantId !== tid || rec.channel !== 'collab' || rec.ticketHash !== ticketHash) {
+            continue;
+          }
+          if (rec.usedAt || Date.parse(rec.expiresAt) <= nowMs) {
+            consumed = null;
+            break;
+          }
+          if (rec.resourceId && rec.resourceId !== (resourceId ?? '')) {
+            consumed = null;
+            break;
+          }
+          const updated: PersistedStreamTicketRecord = { ...rec, usedAt: nowIso };
+          this.standaloneTickets.set(id, updated);
+          consumed = updated;
+          break;
+        }
+      }
+    }
+
+    if (!consumed) {
       return {
         success: false,
-        error: 'HOCUSPOCUS_AUTH_FAILED: Invalid or missing collaboration token',
+        error: 'HOCUSPOCUS_AUTH_FAILED: Invalid, expired, or already-used collaboration ticket',
       };
     }
 
-    return { success: true };
+    if (this.authorizeRoomAccess && resourceId) {
+      const aclAllowed = await this.authorizeRoomAccess({
+        tenantId: consumed.tenantId,
+        userId: consumed.userId,
+        role: consumed.role,
+        docId: resourceId,
+      });
+      if (!aclAllowed) {
+        return {
+          success: false,
+          error: `HOCUSPOCUS_ACL_DENIED: Principal ${consumed.userId} lacks access to room ${resourceId}`,
+        };
+      }
+    }
+
+    return {
+      success: true,
+      tenantId: consumed.tenantId,
+      userId: consumed.userId,
+      role: consumed.role,
+      resourceId: consumed.resourceId,
+    };
   }
 
-  public assertSafeDocId(workspacePath: string, docId: string): { collabDir: string; snapshotFile: string; binFile: string } {
+  public assertSafeDocId(
+    workspacePath: string,
+    docId: string,
+    tenantId = this.defaultTenantId,
+  ): { collabDir: string; snapshotFile: string; binFile: string } {
+    if (!TENANT_ID_REGEX.test(tenantId)) {
+      throw new BridgeError('YJS_SYNC_FAILED', `yjs-${Date.now()}`, {
+        reason: `Invalid tenant identifier for collaboration room: ${tenantId}`,
+      });
+    }
     if (!docId || docId.includes('\0') || docId.trim().length === 0) {
       throw new BridgeError('YJS_SYNC_FAILED', `yjs-${Date.now()}`, {
         reason: 'Document identifier must be non-empty and valid',
       });
     }
 
-    const collabDir = path.resolve(workspacePath, '.collab');
+    const collabDir =
+      tenantId === DEFAULT_TENANT_ID
+        ? path.resolve(workspacePath, '.collab')
+        : path.resolve(workspacePath, '.collab', 'tenants', tenantId);
     const snapshotFile = path.resolve(collabDir, `${docId}.yjs`);
     const binFile = path.resolve(collabDir, `${docId}.yjsbin`);
     const relText = path.relative(collabDir, snapshotFile);
@@ -192,6 +340,7 @@ export class HocuspocusServer {
 
   private toPublicState(room: InternalRoom): CollabDocumentState {
     return {
+      tenantId: room.tenantId,
       docId: room.docId,
       workspacePath: room.workspacePath,
       content: room.ytext.toString(),
@@ -202,9 +351,14 @@ export class HocuspocusServer {
     };
   }
 
-  private getOrCreateInternalRoom(workspacePath: string, docId: string): InternalRoom {
-    const paths = this.assertSafeDocId(workspacePath, docId);
-    const key = `${path.resolve(workspacePath)}::${docId}`;
+  private getOrCreateInternalRoom(
+    workspacePath: string,
+    docId: string,
+    tenantId = this.defaultTenantId,
+  ): InternalRoom {
+    const tid = resolveTenantId(tenantId);
+    const paths = this.assertSafeDocId(workspacePath, docId, tid);
+    const key = `${tid}::${path.resolve(workspacePath)}::${docId}`;
 
     const existing = this.rooms.get(key);
     if (existing) {
@@ -243,9 +397,11 @@ export class HocuspocusServer {
     const awareness = new awarenessProtocol.Awareness(ydoc);
     const peers = new Map<string, CollabPeerInfo>();
     const conns = new Map<WebSocket, Set<number>>();
+    const connIdentity = new Map<WebSocket, ConnectionIdentity>();
 
     const room: InternalRoom = {
       key,
+      tenantId: tid,
       workspacePath,
       docId,
       ydoc,
@@ -253,6 +409,7 @@ export class HocuspocusServer {
       awareness,
       peers,
       conns,
+      connIdentity,
       version: 1,
       updateCount: 0,
     };
@@ -275,7 +432,7 @@ export class HocuspocusServer {
         room.version += 1;
         room.updateCount += 1;
         if (room.updateCount >= this.compactionThreshold) {
-          this.persistSnapshot(workspacePath, docId);
+          this.persistSnapshot(workspacePath, docId, tid);
         }
       }
     });
@@ -284,7 +441,7 @@ export class HocuspocusServer {
       'update',
       (
         changes: { added: number[]; updated: number[]; removed: number[] },
-        origin: unknown
+        origin: unknown,
       ) => {
         const changedClients = changes.added.concat(changes.updated).concat(changes.removed);
         if (origin && room.conns.has(origin as WebSocket)) {
@@ -293,6 +450,8 @@ export class HocuspocusServer {
           for (const id of changes.removed) controlled.delete(id);
         }
 
+        const identity =
+          origin && typeof origin === 'object' ? room.connIdentity.get(origin as WebSocket) : undefined;
         const states = awareness.getStates();
         for (const id of changedClients) {
           const clientKey = `awareness-${id}`;
@@ -301,9 +460,11 @@ export class HocuspocusServer {
             | undefined;
           if (!st) {
             room.peers.delete(clientKey);
-          } else if (st.user?.name) {
+          } else if (identity || st.user?.name) {
+            // Bind awareness principal identity to authenticated ticket userId when known
             room.peers.set(clientKey, {
-              userId: st.user.name,
+              userId: identity?.userId ?? st.user?.name ?? clientKey,
+              ...(identity ? { role: identity.role } : {}),
               cursor: st.cursor,
             });
           }
@@ -313,7 +474,7 @@ export class HocuspocusServer {
         encoding.writeVarUint(encoder, MESSAGE_AWARENESS);
         encoding.writeVarUint8Array(
           encoder,
-          awarenessProtocol.encodeAwarenessUpdate(awareness, changedClients)
+          awarenessProtocol.encodeAwarenessUpdate(awareness, changedClients),
         );
         const payload = encoding.toUint8Array(encoder);
 
@@ -322,28 +483,33 @@ export class HocuspocusServer {
             conn.send(payload);
           }
         }
-      }
+      },
     );
 
     this.rooms.set(key, room);
     return room;
   }
 
-  public getOrCreateDocument(workspacePath: string, docId: string): CollabDocumentState {
-    const room = this.getOrCreateInternalRoom(workspacePath, docId);
+  public getOrCreateDocument(
+    workspacePath: string,
+    docId: string,
+    tenantId = this.defaultTenantId,
+  ): CollabDocumentState {
+    const room = this.getOrCreateInternalRoom(workspacePath, docId, tenantId);
     return this.toPublicState(room);
   }
 
-  public getYDoc(workspacePath: string, docId: string): Y.Doc {
-    return this.getOrCreateInternalRoom(workspacePath, docId).ydoc;
+  public getYDoc(workspacePath: string, docId: string, tenantId = this.defaultTenantId): Y.Doc {
+    return this.getOrCreateInternalRoom(workspacePath, docId, tenantId).ydoc;
   }
 
   public applyUpdate(
     workspacePath: string,
     docId: string,
-    diff: { text: string; insertAt?: number; deleteCount?: number }
+    diff: { text: string; insertAt?: number; deleteCount?: number },
+    tenantId = this.defaultTenantId,
   ): CollabDocumentState {
-    const room = this.getOrCreateInternalRoom(workspacePath, docId);
+    const room = this.getOrCreateInternalRoom(workspacePath, docId, tenantId);
 
     room.ydoc.transact(() => {
       if (diff.insertAt !== undefined) {
@@ -367,27 +533,72 @@ export class HocuspocusServer {
     room.updateCount += 1;
 
     if (room.updateCount >= this.compactionThreshold) {
-      this.persistSnapshot(workspacePath, docId);
+      this.persistSnapshot(workspacePath, docId, room.tenantId);
     }
 
     return this.toPublicState(room);
   }
 
-  public persistSnapshot(workspacePath: string, docId: string): string {
-    const room = this.getOrCreateInternalRoom(workspacePath, docId);
-    const { collabDir, snapshotFile, binFile } = this.assertSafeDocId(workspacePath, docId);
+  public persistSnapshot(
+    workspacePath: string,
+    docId: string,
+    tenantId = this.defaultTenantId,
+  ): string {
+    const room = this.getOrCreateInternalRoom(workspacePath, docId, tenantId);
+    const { collabDir, snapshotFile, binFile } = this.assertSafeDocId(workspacePath, docId, room.tenantId);
 
     if (!fs.existsSync(collabDir)) {
       fs.mkdirSync(collabDir, { recursive: true });
     }
 
-    fs.writeFileSync(snapshotFile, room.ytext.toString(), 'utf8');
-    fs.writeFileSync(binFile, Buffer.from(Y.encodeStateAsUpdate(room.ydoc)));
+    const content = room.ytext.toString();
+    const encodedState = Buffer.from(Y.encodeStateAsUpdate(room.ydoc));
+
+    fs.writeFileSync(snapshotFile, content, 'utf8');
+    fs.writeFileSync(binFile, encodedState);
 
     room.updateCount = 0;
     room.lastSnapshotAt = Date.now();
 
+    if (this.persistence) {
+      void this.persistence
+        .upsertCollabSnapshot({
+          tenantId: room.tenantId,
+          workspaceKey: path.resolve(workspacePath),
+          docId,
+          content,
+          ydocStateBase64: encodedState.toString('base64'),
+          version: room.version,
+          updatedAt: room.lastSnapshotAt,
+        })
+        .catch(() => {
+          // Non-blocking DB snapshot mirror during synchronous WS close
+        });
+    }
+
     return snapshotFile;
+  }
+
+  public async persistSnapshotAsync(
+    workspacePath: string,
+    docId: string,
+    tenantId = this.defaultTenantId,
+  ): Promise<string> {
+    const file = this.persistSnapshot(workspacePath, docId, tenantId);
+    if (this.persistence) {
+      const room = this.getOrCreateInternalRoom(workspacePath, docId, tenantId);
+      const encodedState = Buffer.from(Y.encodeStateAsUpdate(room.ydoc));
+      await this.persistence.upsertCollabSnapshot({
+        tenantId: room.tenantId,
+        workspaceKey: path.resolve(workspacePath),
+        docId,
+        content: room.ytext.toString(),
+        ydocStateBase64: encodedState.toString('base64'),
+        version: room.version,
+        updatedAt: room.lastSnapshotAt ?? Date.now(),
+      });
+    }
+    return file;
   }
 
   public updatePeerCursor(
@@ -395,14 +606,20 @@ export class HocuspocusServer {
     docId: string,
     peerId: string,
     userId: string,
-    cursor?: { line: number; ch: number }
+    cursor?: { line: number; ch: number },
+    tenantId = this.defaultTenantId,
   ): void {
-    const room = this.getOrCreateInternalRoom(workspacePath, docId);
+    const room = this.getOrCreateInternalRoom(workspacePath, docId, tenantId);
     room.peers.set(peerId, { userId, cursor });
   }
 
-  public removePeer(workspacePath: string, docId: string, peerId: string): void {
-    const room = this.getOrCreateInternalRoom(workspacePath, docId);
+  public removePeer(
+    workspacePath: string,
+    docId: string,
+    peerId: string,
+    tenantId = this.defaultTenantId,
+  ): void {
+    const room = this.getOrCreateInternalRoom(workspacePath, docId, tenantId);
     room.peers.delete(peerId);
   }
 
@@ -411,11 +628,23 @@ export class HocuspocusServer {
     options: {
       readonly workspacePath: string;
       readonly docId: string;
+      readonly tenantId?: string;
+      readonly userId?: string;
+      readonly role?: AppRole;
       readonly maxMessagesPerSecond?: number;
-    }
+    },
   ): void {
-    const room = this.getOrCreateInternalRoom(options.workspacePath, options.docId);
+    const tenantId = resolveTenantId(options.tenantId ?? this.defaultTenantId);
+    const role = options.role ?? APP_ROLES.COLLABORATOR;
+    const room = this.getOrCreateInternalRoom(options.workspacePath, options.docId, tenantId);
     room.conns.set(ws, new Set());
+    if (options.userId) {
+      room.connIdentity.set(ws, {
+        tenantId,
+        userId: options.userId,
+        role,
+      });
+    }
 
     const syncEncoder = encoding.createEncoder();
     encoding.writeVarUint(syncEncoder, MESSAGE_SYNC);
@@ -428,7 +657,7 @@ export class HocuspocusServer {
       encoding.writeVarUint(awarenessEncoder, MESSAGE_AWARENESS);
       encoding.writeVarUint8Array(
         awarenessEncoder,
-        awarenessProtocol.encodeAwarenessUpdate(room.awareness, Array.from(awarenessStates.keys()))
+        awarenessProtocol.encodeAwarenessUpdate(room.awareness, Array.from(awarenessStates.keys())),
       );
       ws.send(encoding.toUint8Array(awarenessEncoder));
     }
@@ -460,6 +689,14 @@ export class HocuspocusServer {
         const messageType = decoding.readVarUint(decoder);
 
         if (messageType === MESSAGE_SYNC) {
+          // Peek sync subtype to enforce read-only ACL for VIEWER connections on SyncStep2 (1) & SyncUpdate (2)
+          const peekDecoder = decoding.createDecoder(buf);
+          decoding.readVarUint(peekDecoder);
+          const syncSubtype = decoding.readVarUint(peekDecoder);
+          if (role === APP_ROLES.VIEWER && (syncSubtype === 1 || syncSubtype === 2)) {
+            ws.close(WS_CLOSE_CODES.POLICY_VIOLATION, 'Read-only viewer cannot mutate Yjs document');
+            return;
+          }
           const encoder = encoding.createEncoder();
           encoding.writeVarUint(encoder, MESSAGE_SYNC);
           syncProtocol.readSyncMessage(decoder, encoder, room.ydoc, ws);
@@ -481,12 +718,13 @@ export class HocuspocusServer {
     ws.on('close', () => {
       const controlledIds = room.conns.get(ws);
       room.conns.delete(ws);
+      room.connIdentity.delete(ws);
       if (controlledIds && controlledIds.size > 0) {
         awarenessProtocol.removeAwarenessStates(room.awareness, Array.from(controlledIds), null);
       }
       if (room.updateCount > 0) {
         try {
-          this.persistSnapshot(options.workspacePath, options.docId);
+          this.persistSnapshot(options.workspacePath, options.docId, tenantId);
         } catch {
           // ignore snapshot persistence failure on teardown if temp dir was removed
         }
@@ -496,7 +734,7 @@ export class HocuspocusServer {
 
   public attachUpgradeHandler(
     httpServer: http.Server,
-    options: { readonly workspacePath: string }
+    options: { readonly workspacePath: string },
   ): WebSocketServer {
     const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES });
 
@@ -522,57 +760,92 @@ export class HocuspocusServer {
               title: 'FEATURE_DISABLED',
               status: 503,
               detail: 'ENABLE_YJS_COLLABORATION is disabled.',
-            })
+            }),
         );
         socket.destroy();
         return;
       }
 
-      const token = url.searchParams.get('token') ?? '';
-      const docId = url.searchParams.get('room') ?? 'Main.lean';
-      const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
-
-      const auth = this.authenticate(token, origin);
-      if (!auth.success) {
-        const statusLine = auth.error?.includes('Origin')
-          ? '403 Forbidden'
-          : '401 Unauthorized';
+      // Ban ?token= in WebSocket query strings (NEG-015)
+      if (url.searchParams.has('token')) {
         socket.write(
-          `HTTP/1.1 ${statusLine}\r\nContent-Type: application/problem+json\r\nConnection: close\r\n\r\n` +
+          'HTTP/1.1 401 Unauthorized\r\nContent-Type: application/problem+json\r\nConnection: close\r\n\r\n' +
             JSON.stringify({
               type: 'https://polyglot.dev/errors/hocuspocus-auth-failed',
               title: 'HOCUSPOCUS_AUTH_FAILED',
-              status: auth.error?.includes('Origin') ? 403 : 401,
-              detail: auth.error ?? 'Unauthorized',
-            })
+              status: 401,
+              detail: 'Query-parameter ?token= is forbidden. Exchange a Bearer token at POST /api/v1/auth/stream-ticket for a single-use ?ticket=.',
+            }),
         );
         socket.destroy();
         return;
       }
 
-      try {
-        this.assertSafeDocId(options.workspacePath, docId);
-      } catch (pathErr) {
-        socket.write(
-          'HTTP/1.1 400 Bad Request\r\nContent-Type: application/problem+json\r\nConnection: close\r\n\r\n' +
-            JSON.stringify({
-              type: 'https://polyglot.dev/errors/yjs-sync-failed',
-              title: 'YJS_SYNC_FAILED',
-              status: 400,
-              detail: pathErr instanceof Error ? pathErr.message : 'Invalid room identifier',
-            })
-        );
-        socket.destroy();
-        return;
-      }
+      const ticket = url.searchParams.get('ticket') ?? '';
+      const docId = url.searchParams.get('room') ?? 'Main.lean';
+      const origin = typeof req.headers.origin === 'string' ? req.headers.origin : '';
 
-      wss.handleUpgrade(req, socket, head, (ws) => {
-        wss.emit('connection', ws, req);
-        this.handleConnection(ws, {
-          workspacePath: options.workspacePath,
-          docId,
-        });
-      });
+      void (async () => {
+        try {
+          const auth = await this.authenticateTicket(ticket, origin, docId);
+          if (!auth.success) {
+            const isForbidden = Boolean(
+              auth.error?.includes('Origin') || auth.error?.includes('ACL_DENIED'),
+            );
+            const statusLine = isForbidden ? '403 Forbidden' : '401 Unauthorized';
+            socket.write(
+              `HTTP/1.1 ${statusLine}\r\nContent-Type: application/problem+json\r\nConnection: close\r\n\r\n` +
+                JSON.stringify({
+                  type: 'https://polyglot.dev/errors/hocuspocus-auth-failed',
+                  title: isForbidden ? 'HOCUSPOCUS_ACL_DENIED' : 'HOCUSPOCUS_AUTH_FAILED',
+                  status: isForbidden ? 403 : 401,
+                  detail: auth.error ?? 'Unauthorized',
+                }),
+            );
+            socket.destroy();
+            return;
+          }
+
+          const boundTenantId = auth.tenantId ?? this.defaultTenantId;
+          try {
+            this.assertSafeDocId(options.workspacePath, docId, boundTenantId);
+          } catch (pathErr) {
+            socket.write(
+              'HTTP/1.1 400 Bad Request\r\nContent-Type: application/problem+json\r\nConnection: close\r\n\r\n' +
+                JSON.stringify({
+                  type: 'https://polyglot.dev/errors/yjs-sync-failed',
+                  title: 'YJS_SYNC_FAILED',
+                  status: 400,
+                  detail: pathErr instanceof Error ? pathErr.message : 'Invalid room identifier',
+                }),
+            );
+            socket.destroy();
+            return;
+          }
+
+          wss.handleUpgrade(req, socket, head, (ws) => {
+            wss.emit('connection', ws, req);
+            this.handleConnection(ws, {
+              workspacePath: options.workspacePath,
+              docId,
+              tenantId: boundTenantId,
+              userId: auth.userId,
+              role: auth.role,
+            });
+          });
+        } catch {
+          socket.write(
+            'HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/problem+json\r\nConnection: close\r\n\r\n' +
+              JSON.stringify({
+                type: 'https://polyglot.dev/errors/service-unavailable',
+                title: 'SERVICE_UNAVAILABLE',
+                status: 503,
+                detail: 'Persistence service failed while verifying collaboration ticket.',
+              }),
+          );
+          socket.destroy();
+        }
+      })();
     });
 
     return wss;

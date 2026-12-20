@@ -8,11 +8,13 @@ import {
   Lock,
   Coins,
   Cpu,
+  BookOpen,
 } from 'lucide-react';
 import { tokenVault, type SecretMetadata } from '../../services/storage/webcrypto-keystore';
 import { configRepository } from '../../services/config/config-repository';
 import { TokenBudgetDashboard } from '../ai/TokenBudgetDashboard';
 import { AiProfileSelector } from '../ai/AiProfileSelector';
+import { SetupHelperPanel } from './SetupHelperPanel';
 import type { AiProfile } from '../../types/ai-profile';
 
 export interface SecretsManagerProps {
@@ -21,7 +23,7 @@ export interface SecretsManagerProps {
 }
 
 export function SecretsManager({ isOpen, onClose }: SecretsManagerProps): React.JSX.Element | null {
-  const [activeTab, setActiveTab] = useState<'vault' | 'budgets' | 'profiles'>('vault');
+  const [activeTab, setActiveTab] = useState<'vault' | 'setup' | 'budgets' | 'profiles'>('vault');
   const [passphrase, setPassphrase] = useState('');
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [secrets, setSecrets] = useState<readonly SecretMetadata[]>([]);
@@ -121,6 +123,18 @@ export function SecretsManager({ isOpen, onClose }: SecretsManagerProps): React.
           >
             <KeyRound className="w-3.5 h-3.5" />
             <span>Credentials Vault</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('setup')}
+            className={`px-4 py-2.5 flex items-center gap-2 border-b-2 transition-colors ${
+              activeTab === 'setup'
+                ? 'border-cyan-500 text-cyan-300 bg-cyan-950/20'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            <span>Setup Guide</span>
           </button>
           <button
             type="button"
@@ -276,6 +290,8 @@ export function SecretsManager({ isOpen, onClose }: SecretsManagerProps): React.
               )}
             </>
           )}
+
+          {activeTab === 'setup' && <SetupHelperPanel />}
 
           {activeTab === 'budgets' && (
             <TokenBudgetDashboard className="border-0 p-0 bg-transparent" />

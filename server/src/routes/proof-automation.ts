@@ -14,8 +14,8 @@ import type { WorkspaceStore } from '../services/collaboration/workspace-store';
 import { ERROR_REGISTRY, createProblemDetails, type ProblemDetails } from '../../../shared/errors/error-registry';
 import { validateRequest, getValidated, extractCorrelationId } from '../middleware/validate-request';
 import { sendProblem, sendProblemCode } from '../middleware/error-handler';
-import { SpeculativeProbeRequestSchema } from '../../../src/types/contracts';
-import { automationMetrics } from '../../../src/services/proof/metrics/automation-metrics';
+import { SpeculativeProbeRequestSchema } from '../../../shared/contracts/api-contracts';
+import { automationMetrics } from '../../../shared/metrics/automation-metrics';
 
 const DuperBodySchema = z.object({
   goal: z.string().min(1),
@@ -82,6 +82,21 @@ async function ensureLeanBeamEnabled(req: Request, res: Response, next: NextFunc
     return;
   }
   next();
+}
+
+function getRequestTenantId(req: Request): string {
+  const candidate: Request & { tenantId?: unknown } = req;
+  return typeof candidate.tenantId === 'string' ? candidate.tenantId : 'default';
+}
+
+function storeHasAsyncPersistence(store: WorkspaceStore): boolean {
+  const candidate: WorkspaceStore & { hasAsyncPersistence?: () => boolean } = store;
+  return typeof candidate.hasAsyncPersistence === 'function' && candidate.hasAsyncPersistence();
+}
+
+function unrefBatchTimer(timer: ReturnType<typeof setTimeout>): void {
+  const candidate: { unref?: () => void } = timer;
+  candidate.unref?.();
 }
 
 export function createProofAutomationRouter(
@@ -168,25 +183,55 @@ export function createProofAutomationRouter(
     }
   );
 
-  // Task P8-3: LeanArchitect Blueprint Sync
+  // Task P8-3: LeanArchitect Blueprint Sync (both parameterized and body workspaceId aliases)
+  const executeBlueprintSync = async (
+    req: Request,
+    res: Response,
+    workspaceId: string,
+    body: BlueprintSyncBody
+  ): Promise<void> => {
+    const tenantId = getRequestTenantId(req);
+    const hasAsync = storeHasAsyncPersistence(workspaceStore);
+    const ws = hasAsync
+      ? await workspaceStore.getWorkspaceAsync(workspaceId, tenantId)
+      : workspaceStore.getWorkspace(workspaceId);
+    if (!ws) {
+      sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', { detail: 'Workspace not found' });
+      return;
+    }
+
+    const result = syncService.syncWorkspace(ws, {
+      mode: body.mode,
+      files: body.files,
+      targetLeanFilePath: body.targetLeanFilePath,
+    });
+
+    res.status(200).json(result);
+  };
+
+  router.post(
+    '/blueprint/sync',
+    validateRequest({
+      body: BlueprintSyncBodySchema.extend({
+        workspaceId: z.string().min(1),
+      }),
+    }),
+    async (req: Request, res: Response) => {
+      const { body } = getValidated<
+        Record<string, string>,
+        Record<string, unknown>,
+        BlueprintSyncBody & { workspaceId: string }
+      >(res);
+      await executeBlueprintSync(req, res, body.workspaceId, body);
+    }
+  );
+
   router.post(
     '/workspaces/:id/blueprint/sync',
     validateRequest({ params: BlueprintSyncParamSchema, body: BlueprintSyncBodySchema }),
-    (req: Request, res: Response) => {
+    async (req: Request, res: Response) => {
       const { params, body } = getValidated<BlueprintSyncParam, Record<string, unknown>, BlueprintSyncBody>(res);
-      const ws = workspaceStore.getWorkspace(params.id);
-      if (!ws) {
-        sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', { detail: 'Workspace not found' });
-        return;
-      }
-
-      const result = syncService.syncWorkspace(ws, {
-        mode: body.mode,
-        files: body.files,
-        targetLeanFilePath: body.targetLeanFilePath,
-      });
-
-      res.status(200).json(result);
+      await executeBlueprintSync(req, res, params.id, body);
     }
   );
 
@@ -199,7 +244,7 @@ export function createProofAutomationRouter(
       const { body } = getValidated<Record<string, string>, Record<string, unknown>, ProbeBody>(res);
       const { path: filePath, version, line, character, text, workspace, toolchain } = body;
 
-      const { defaultLeanBeamClient } = await import('../../../src/services/mcp/lean-beam-client');
+      const { defaultLeanBeamClient } = await import('../../../shared/mcp/lean-beam-client');
       const result = await defaultLeanBeamClient.runAt({
         path: String(filePath || 'Main.lean'),
         version: Number(version || 1),
@@ -230,10 +275,10 @@ export function createProofAutomationRouter(
         : [];
 
       const timeoutBudgetMs = Math.min(Math.max(Number(timeoutMs) || 5000, 50), 5000);
-      const { defaultLeanBeamClient } = await import('../../../src/services/mcp/lean-beam-client');
+      const { defaultLeanBeamClient } = await import('../../../shared/mcp/lean-beam-client');
       const batchController = new AbortController();
       const batchTimer = setTimeout(() => batchController.abort(), timeoutBudgetMs);
-      (batchTimer as unknown as { unref?: () => void }).unref?.();
+      unrefBatchTimer(batchTimer);
 
       const MAX_CONCURRENCY = 4;
       const candidates: Array<{
@@ -255,7 +300,8 @@ export function createProofAutomationRouter(
       const worker = async (): Promise<void> => {
         while (nextIndex < candidateTactics.length) {
           const idx = nextIndex++;
-          const tactic = candidateTactics[idx]!;
+          const tactic = candidateTactics[idx];
+          if (tactic === undefined) continue;
           const startedAt = Date.now();
           try {
             const probeResult = await defaultLeanBeamClient.runAt({
@@ -353,7 +399,7 @@ export function createProofAutomationRouter(
         return;
       }
 
-      const { defaultPaperproofClient } = await import('../../../src/services/mcp/paperproof-mcp-client');
+      const { defaultPaperproofClient } = await import('../../../shared/mcp/paperproof-mcp-client');
       const toolName = body.action === 'steps' ? 'lean_proof_steps' : 'lean_proof_structure';
 
       const result = await defaultPaperproofClient.callTool({

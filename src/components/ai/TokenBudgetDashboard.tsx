@@ -87,7 +87,7 @@ export function TokenBudgetDashboard({ className = '' }: TokenBudgetDashboardPro
                     {b.usedThisMonth.toLocaleString()} / {b.monthlyLimit.toLocaleString()}
                   </td>
                   <td className="py-2.5 px-3 text-[10px] text-slate-400">
-                    {b.resetAtDaily.split('T')[1].slice(0, 5)} UTC
+                    {(b.resetAtDaily.split('T')[1] ?? '00:00').slice(0, 5)} UTC
                   </td>
                   <td className="py-2.5 px-3">
                     {isExhausted ? (

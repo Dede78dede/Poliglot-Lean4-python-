@@ -12,8 +12,8 @@ import {
   LEAN_LSP_MCP_TOOLS,
   type McpToolCategory,
   type McpToolDeclaration,
-} from '../../../server/src/services/mcp/mcp-client-types';
-import { mcpExternalSearchRateLimiter } from '../../../server/src/services/mcp/mcp-rate-limiter';
+} from '../../../shared/mcp/mcp-client-types';
+import { mcpExternalSearchRateLimiter } from '../../../shared/mcp/mcp-rate-limiter';
 import { defaultLeanLspClient } from '../../services/mcp/lean-lsp-client';
 import {
   mcpServerRegistry,

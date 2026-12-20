@@ -9,6 +9,8 @@
 import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import { BridgeError } from '../../../shared/errors/bridge-error';
 import { redactSensitiveData } from '../../../shared/logging/logger';
+import { randomHex } from '../../../shared/utils/csprng';
+import { createTimeoutAbort } from '../../../shared/utils/lifecycle';
 import {
   OTEL_PINNED_VERSION,
   OTEL_DEFAULT_ENDPOINT,
@@ -63,23 +65,11 @@ export class BrowserOtelTracer {
   }
 
   public static generateTraceId(): string {
-    const arr = new Uint8Array(16);
-    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-      crypto.getRandomValues(arr);
-    } else {
-      for (let i = 0; i < 16; i++) arr[i] = Math.floor(Math.random() * 256);
-    }
-    return Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
+    return randomHex(16);
   }
 
   public static generateSpanId(): string {
-    const arr = new Uint8Array(8);
-    if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
-      crypto.getRandomValues(arr);
-    } else {
-      for (let i = 0; i < 8; i++) arr[i] = Math.floor(Math.random() * 256);
-    }
-    return Array.from(arr, (b) => b.toString(16).padStart(2, '0')).join('');
+    return randomHex(8);
   }
 
   public startTrace(traceId?: string): string {
@@ -176,20 +166,19 @@ export class BrowserOtelTracer {
       ...span,
       attributes: (redactSensitiveData(span.attributes) as Record<string, unknown>) || {},
     };
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), BROWSER_EXPORT_TIMEOUT_MS);
+    const timeout = createTimeoutAbort(BROWSER_EXPORT_TIMEOUT_MS);
     try {
       await fetch(this.endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ resourceSpans: [{ scopeSpans: [{ spans: [sanitizedSpan] }] }] }),
-        signal: controller.signal,
+        signal: timeout.signal,
         keepalive: true,
       });
     } catch {
       // Local exporter offline / ignored silently
     } finally {
-      clearTimeout(timer);
+      timeout.clear();
     }
   }
 

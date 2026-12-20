@@ -3,11 +3,11 @@
  */
 
 import assert from 'node:assert/strict';
-import { mcpServerRegistry } from '../../src/services/mcp/mcp-server-registry';
+import { mcpServerRegistry } from '../../shared/mcp/mcp-server-registry';
 import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { defaultLeanBeamClient } from '../../src/services/mcp/lean-beam-client';
 import { startLeanBeamMockServer } from '../phase-14/mocks/lean-beam-mock';
-import '../../src/services/mcp/mcp-server'; // ensure registration
+import '../../server/src/services/mcp/mcp-server'; // ensure server tool registration
 
 export async function runSuite116(): Promise<void> {
   console.log('\n--- Test Suite 116: Polyglot MCP Tools (probe + propose) ---');
@@ -75,9 +75,11 @@ export async function runSuite116(): Promise<void> {
     });
     assert.equal(commitRes.success, true);
     const commitData = commitRes.data as any;
-    assert.equal(commitData.committed, true);
+    assert.equal(commitData.acceptedProposal, true);
+    assert.equal(commitData.certified, false);
+    assert.equal(commitData.committed, false, 'Uncertified proposal must not mark committed=true without kernel certification');
     assert.equal(commitData.kernelSeal, null, 'Unconfirmed commit must withhold SEAL_KERNEL_VERIFIED_TIER5');
-    assert.equal(commitData.status, 'awaiting_adjudication');
+    assert.equal(commitData.status, 'adjudicating');
     console.log('  ✓ 116.5 Epistemic discipline invariant preserved (probes & local commits withhold Tier-5 seal)');
   } finally {
     defaultLeanBeamClient.setEndpoint(undefined);

@@ -31,14 +31,12 @@ const SKIP_DIRS = new Set([
 ]);
 
 const SKIP_FILES = new Set([
-  'data/tokens.json',
   'package-lock.json',
   'sbom.cdx.json',
   'sbom.spdx.json',
 ]);
 
 const SKIP_PATH_PREFIXES = [
-  'public/assets/aistudio/',
   'reports/',
   'docs/',
 ];
@@ -93,6 +91,11 @@ const SECRET_RULES: readonly SecretRule[] = [
   {
     name: 'Live Secret Key Prefix',
     regex: /\b(?:sk_live|rk_live|sq0csp)-[0-9A-Za-z_-]{16,}\b/,
+  },
+  {
+    name: 'Trivial Weak Token Hash in Token Vault',
+    regex: /"tokenHash"\s*:\s*"(?:6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b|8c6976e5b5410415bde908bd4dee15dfb167a9c873fc4bb8a81f6f2ab448a918|5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8|8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92|2bb80d537b1da3e38bd30361aa855686bde0eacd7162fef6a25fe97bf527a25b)"/,
+    skipInTests: true,
   },
   {
     name: 'Hardcoded High-Entropy Bearer / Secret Literal',

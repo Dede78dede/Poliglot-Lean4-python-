@@ -22,7 +22,7 @@ import { BridgeError } from '../../shared/errors/bridge-error';
 import {
   bridgeAdapters,
   MIGRATED_BRIDGES,
-} from '../../src/services/contracts/bridge-envelope-registry';
+} from '../../server/src/services/contracts/bridge-envelope-registry';
 import {
   createResultEnvelopeSchema,
   SerializedBridgeErrorSchema,

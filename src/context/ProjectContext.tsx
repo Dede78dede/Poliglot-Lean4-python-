@@ -60,8 +60,8 @@ export function ProjectProvider({ children }: { readonly children: React.ReactNo
       await vfs.writeFile(project.id, f);
     }
 
-    if (project.files.length > 0) {
-      const firstFile = project.files[0]!;
+    const firstFile = project.files[0];
+    if (firstFile) {
       setActiveFilePath(firstFile.path);
       setOpenTabs([firstFile.path]);
     } else {

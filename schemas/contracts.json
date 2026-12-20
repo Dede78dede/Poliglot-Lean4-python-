@@ -235,6 +235,12 @@
       "requireConsensus": {
         "default": true,
         "type": "boolean"
+      },
+      "kiminaEvidence": {
+        "not": {}
+      },
+      "lakeEvidence": {
+        "not": {}
       }
     },
     "required": [
@@ -406,6 +412,26 @@
       },
       "simulated": {
         "type": "boolean"
+      },
+      "executionLevel": {
+        "type": "string",
+        "const": "single_engine_non_certifying"
+      },
+      "certification": {
+        "type": "null"
+      },
+      "success": {
+        "type": "boolean"
+      },
+      "engine": {
+        "type": "string",
+        "enum": [
+          "kimina",
+          "simulator"
+        ]
+      },
+      "requestId": {
+        "type": "string"
       }
     },
     "required": [

@@ -20,6 +20,9 @@ export interface ExecutionResult {
   readonly durationMs: number;
   readonly simulated?: boolean;
   readonly verified: boolean;
+  readonly executionLevel?: 'single_engine_non_certifying';
+  readonly certification?: null;
+  readonly success?: boolean;
 }
 
 export interface ExecutionRequest {

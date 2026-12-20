@@ -57,8 +57,12 @@ export interface SyncAccessHandleLike {
 
 interface SyncCapableFileHandle {
   createSyncAccessHandle?: () => Promise<SyncAccessHandleLike>;
-  getFile?: () => Promise<{ arrayBuffer(): Promise<ArrayBuffer> }>;
-  createWritable?: () => Promise<{ write(data: Uint8Array): Promise<void>; close(): Promise<void> }>;
+  getFile?: () => Promise<File>;
+  createWritable?: () => Promise<FileSystemWritableFileStream>;
+}
+
+interface RemovableDirectoryHandle {
+  removeEntry?: (name: string, options?: { recursive?: boolean }) => Promise<void>;
 }
 
 function normalizeSha256Hex(hex: string): string {
@@ -244,7 +248,7 @@ export class BrowserOpfsAdapter implements OpfsStorageAdapter {
       if (!dir) return null;
 
       const fileHandle = await dir.getFileHandle(fileName, { create: false });
-      const syncCandidate = fileHandle as unknown as SyncCapableFileHandle;
+      const syncCandidate: SyncCapableFileHandle = fileHandle;
 
       if (typeof syncCandidate.createSyncAccessHandle === 'function') {
         try {
@@ -260,7 +264,7 @@ export class BrowserOpfsAdapter implements OpfsStorageAdapter {
             access.close();
           }
         } catch {
-          // Fall back to async getFile() when not in a DedicatedWorker context
+          // Fallback to async getFile() when sync access handle is unsupported outside DedicatedWorker
         }
       }
 
@@ -281,7 +285,7 @@ export class BrowserOpfsAdapter implements OpfsStorageAdapter {
       if (!dir) return;
 
       const fileHandle = await dir.getFileHandle(fileName, { create: true });
-      const syncCandidate = fileHandle as unknown as SyncCapableFileHandle;
+      const syncCandidate: SyncCapableFileHandle = fileHandle;
 
       if (typeof syncCandidate.createSyncAccessHandle === 'function') {
         try {
@@ -301,7 +305,9 @@ export class BrowserOpfsAdapter implements OpfsStorageAdapter {
 
       if (typeof syncCandidate.createWritable === 'function') {
         const writable = await syncCandidate.createWritable();
-        await writable.write(data);
+        const writableBytes = new Uint8Array(data.byteLength);
+        writableBytes.set(data);
+        await writable.write(writableBytes);
         await writable.close();
       }
     } catch {
@@ -313,9 +319,7 @@ export class BrowserOpfsAdapter implements OpfsStorageAdapter {
     try {
       const dir = await this.getVersionDirectory(version);
       if (!dir) return;
-      const removableDir = dir as unknown as {
-        removeEntry?: (name: string) => Promise<void>;
-      };
+      const removableDir: RemovableDirectoryHandle = dir;
       if (typeof removableDir.removeEntry === 'function') {
         await removableDir.removeEntry(fileName);
       }
@@ -329,13 +333,117 @@ export class BrowserOpfsAdapter implements OpfsStorageAdapter {
     try {
       const root = await navigator.storage.getDirectory();
       const dirName = `pyodide_assets_v${oldVersion}`;
-      const removableRoot = root as unknown as {
-        removeEntry(name: string, options?: { recursive?: boolean }): Promise<void>;
-      };
-      await removableRoot.removeEntry(dirName, { recursive: true });
+      const removableRoot: RemovableDirectoryHandle = root;
+      if (typeof removableRoot.removeEntry === 'function') {
+        await removableRoot.removeEntry(dirName, { recursive: true });
+      }
     } catch {
       // Ignored if directory doesn't exist
     }
+  }
+}
+
+async function verifyCachedAssetBytes(
+  data: Uint8Array,
+  expectedSha256: string | undefined,
+  onMismatch: () => Promise<void>,
+): Promise<
+  | { readonly ok: true; readonly verifiedSha256: boolean; readonly sha256?: string }
+  | { readonly ok: false }
+> {
+  if (!expectedSha256) {
+    return { ok: true, verifiedSha256: false };
+  }
+  const check = await verifySha256Hex(data, expectedSha256);
+  if (!check.valid) {
+    await onMismatch();
+    return { ok: false };
+  }
+  return { ok: true, verifiedSha256: true, sha256: check.actualHex };
+}
+
+async function tryReadFromOpfs(
+  adapter: OpfsStorageAdapter,
+  fileName: string,
+  version: string,
+  expectedSha256: string | undefined,
+  startTime: number,
+): Promise<CachedAssetResult | null> {
+  try {
+    const opfsData = await adapter.readFile(fileName, version);
+    if (!opfsData) return null;
+    const verification = await verifyCachedAssetBytes(opfsData, expectedSha256, async () => {
+      await adapter.deleteFile?.(fileName, version);
+    });
+    if (!verification.ok) return null;
+    return {
+      data: opfsData,
+      source: 'opfs',
+      durationMs: Math.round(performance.now() - startTime),
+      verifiedSha256: verification.verifiedSha256,
+      ...(verification.sha256 ? { sha256: verification.sha256 } : {}),
+    };
+  } catch {
+    // Expected fallback to next cache tier when OPFS is unavailable or throws
+    return null;
+  }
+}
+
+async function tryReadFromCacheApi(
+  cdnUrl: string,
+  fileName: string,
+  version: string,
+  adapter: OpfsStorageAdapter,
+  expectedSha256: string | undefined,
+  startTime: number,
+): Promise<CachedAssetResult | null> {
+  if (typeof caches === 'undefined') return null;
+  try {
+    const cache = await caches.open(CACHE_API_NAME);
+    const cachedResponse = await cache.match(cdnUrl);
+    if (!cachedResponse || !cachedResponse.ok) return null;
+    const data = new Uint8Array(await cachedResponse.arrayBuffer());
+    const verification = await verifyCachedAssetBytes(data, expectedSha256, async () => {
+      await cache.delete?.(cdnUrl);
+    });
+    if (!verification.ok) return null;
+    void adapter.writeFile(fileName, data, version);
+    return {
+      data,
+      source: 'cache-api',
+      durationMs: Math.round(performance.now() - startTime),
+      verifiedSha256: verification.verifiedSha256,
+      ...(verification.sha256 ? { sha256: verification.sha256 } : {}),
+    };
+  } catch {
+    // Expected fallback to CDN fetch when Cache API is unavailable
+    return null;
+  }
+}
+
+async function persistFetchedAsset(
+  adapter: OpfsStorageAdapter,
+  fileName: string,
+  version: string,
+  cdnUrl: string,
+  data: Uint8Array,
+): Promise<void> {
+  try {
+    await adapter.writeFile(fileName, data, version);
+  } catch {
+    // Expected best-effort write; ignore storage quota failure
+  }
+  if (typeof caches === 'undefined') return;
+  try {
+    const cache = await caches.open(CACHE_API_NAME);
+    const responseBytes = new Uint8Array(data.byteLength);
+    responseBytes.set(data);
+    await cache.put(
+      cdnUrl,
+      new Response(responseBytes, { headers: { 'Content-Type': 'application/wasm' } }),
+    );
+  } catch {
+    // Expected best-effort write; ignore cache API failure
   }
 }
 
@@ -363,82 +471,18 @@ export async function fetchPyodideAssetWithFallback(
     options?.manifest?.[fileName] ??
     undefined;
 
-  // 1. Check OPFS
-  try {
-    const opfsData = await adapter.readFile(fileName, version);
-    if (opfsData) {
-      if (expectedSha256) {
-        const check = await verifySha256Hex(opfsData, expectedSha256);
-        if (!check.valid) {
-          await adapter.deleteFile?.(fileName, version);
-        } else {
-          const durationMs = Math.round(performance.now() - startTime);
-          return {
-            data: opfsData,
-            source: 'opfs',
-            durationMs,
-            verifiedSha256: true,
-            sha256: check.actualHex,
-          };
-        }
-      } else {
-        const durationMs = Math.round(performance.now() - startTime);
-        return {
-          data: opfsData,
-          source: 'opfs',
-          durationMs,
-          verifiedSha256: false,
-        };
-      }
-    }
-  } catch {
-    // Fall through to next tier
-  }
+  const opfsHit = await tryReadFromOpfs(adapter, fileName, version, expectedSha256, startTime);
+  if (opfsHit) return opfsHit;
 
-  // 2. Check Cache API
-  if (typeof caches !== 'undefined') {
-    try {
-      const cache = await caches.open(CACHE_API_NAME);
-      const cachedResponse = await cache.match(cdnUrl);
-      if (cachedResponse && cachedResponse.ok) {
-        const buf = await cachedResponse.arrayBuffer();
-        const data = new Uint8Array(buf);
-        if (expectedSha256) {
-          const check = await verifySha256Hex(data, expectedSha256);
-          if (!check.valid) {
-            await cache.delete?.(cdnUrl);
-          } else {
-            void adapter.writeFile(fileName, data, version);
-            const durationMs = Math.round(performance.now() - startTime);
-            return {
-              data,
-              source: 'cache-api',
-              durationMs,
-              verifiedSha256: true,
-              sha256: check.actualHex,
-            };
-          }
-        } else {
-          // Asynchronously populate OPFS for future loads
-          void adapter.writeFile(fileName, data, version);
-          const durationMs = Math.round(performance.now() - startTime);
-          return { data, source: 'cache-api', durationMs, verifiedSha256: false };
-        }
-      }
-    } catch {
-      // Fall through to CDN fetch
-    }
-  }
+  const cacheHit = await tryReadFromCacheApi(cdnUrl, fileName, version, adapter, expectedSha256, startTime);
+  if (cacheHit) return cacheHit;
 
-  // 3. Direct CDN / Custom Mirror Fetch
   const res = await fetchFn(cdnUrl);
   if (!res.ok) {
     throw new Error(`Failed to fetch Pyodide asset "${fileName}" from ${cdnUrl}: HTTP ${res.status}`);
   }
 
-  const arrayBuffer = await res.arrayBuffer();
-  const data = new Uint8Array(arrayBuffer);
-
+  const data = new Uint8Array(await res.arrayBuffer());
   let actualSha256: string | undefined;
   let verifiedSha256 = false;
   if (expectedSha256) {
@@ -453,31 +497,12 @@ export async function fetchPyodideAssetWithFallback(
     verifiedSha256 = true;
   }
 
-  // Store verified (or hashless custom-URL fallback) asset in OPFS
-  try {
-    await adapter.writeFile(fileName, data, version);
-  } catch {
-    // Ignore storage quota failure
-  }
+  await persistFetchedAsset(adapter, fileName, version, cdnUrl, data);
 
-  // Store in Cache API
-  if (typeof caches !== 'undefined') {
-    try {
-      const cache = await caches.open(CACHE_API_NAME);
-      const clonedResponse = new Response(data, {
-        headers: { 'Content-Type': 'application/wasm' },
-      });
-      await cache.put(cdnUrl, clonedResponse);
-    } catch {
-      // Ignore cache failure
-    }
-  }
-
-  const durationMs = Math.round(performance.now() - startTime);
   return {
     data,
     source: 'cdn',
-    durationMs,
+    durationMs: Math.round(performance.now() - startTime),
     verifiedSha256,
     ...(actualSha256 ? { sha256: actualSha256 } : {}),
   };
@@ -500,7 +525,7 @@ export async function invalidatePyodideCache(
     try {
       await caches.delete(`polyglot_pyodide_cache_v${oldVersion}`);
     } catch {
-      // Ignore
+      // Expected cleanup no-op if cache bucket does not exist
     }
   }
 }

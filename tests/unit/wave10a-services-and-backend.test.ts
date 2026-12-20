@@ -638,10 +638,25 @@ describe('Wave 10A — Backend Routes, Config & Services Branch Coverage', () =>
     await new Promise<void>((r) => rawHttp.listen(0, '127.0.0.1', () => r()));
     const port = (rawHttp.address() as { port: number }).port;
     try {
-      // Bad origin rejected (403)
+      // Query ?token= rejected (401)
       await expect(
         new Promise<void>((resolve, reject) => {
           const ws = new WebSocket(`ws://127.0.0.1:${port}/collab?token=polyglot-collab-token-default&room=Doc.lean`, {
+            headers: { Origin: 'http://localhost:3000' },
+          });
+          ws.once('unexpected-response', (_req, res) => {
+            expect(res.statusCode).toBe(401);
+            resolve();
+          });
+          ws.once('open', () => reject(new Error('Expected 401')));
+        }),
+      ).resolves.toBeUndefined();
+
+      // Bad origin rejected (403)
+      const badOriginTicket = await hp.issueTicket({ tenantId: 'default', userId: 'w10a-bad', role: 'collaborator', room: 'Doc.lean' });
+      await expect(
+        new Promise<void>((resolve, reject) => {
+          const ws = new WebSocket(`ws://127.0.0.1:${port}/collab?ticket=${encodeURIComponent(badOriginTicket.ticket)}&room=Doc.lean`, {
             headers: { Origin: 'https://evil.com' },
           });
           ws.once('error', reject);
@@ -650,8 +665,9 @@ describe('Wave 10A — Backend Routes, Config & Services Branch Coverage', () =>
       ).rejects.toThrow();
 
       // Valid WS connection + sync + awareness + unsupported frame -> close
+      const goodTicket = await hp.issueTicket({ tenantId: 'default', userId: 'w10a-ok', role: 'collaborator', room: 'Doc.lean' });
       await new Promise<void>((resolve) => {
-        const ws = new WebSocket(`ws://127.0.0.1:${port}/collab?token=polyglot-collab-token-default&room=Doc.lean`, {
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/collab?ticket=${encodeURIComponent(goodTicket.ticket)}&room=Doc.lean`, {
           headers: { Origin: 'http://localhost:3000' },
         });
         ws.once('open', () => {

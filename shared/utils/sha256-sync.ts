@@ -99,16 +99,14 @@ function pureSha256Hex(input: string): string {
 export function sha256SyncHex(input: string): string {
   if (typeof process !== 'undefined' && process.versions?.node) {
     try {
-      const getBuiltin = (
-        process as unknown as {
-          getBuiltinModule?: (id: string) => {
-            createHash?: (alg: string) => {
-              update: (data: string, encoding: 'utf8') => { digest: (enc: 'hex') => string };
-            };
-          } | undefined;
-        }
-      ).getBuiltinModule;
-      const nodeCrypto = getBuiltin?.('node:crypto');
+      const nodeProc: typeof process & {
+        getBuiltinModule?: (id: string) => {
+          createHash?: (alg: string) => {
+            update: (data: string, encoding: 'utf8') => { digest: (enc: 'hex') => string };
+          };
+        } | undefined;
+      } = process;
+      const nodeCrypto = nodeProc.getBuiltinModule?.('node:crypto');
       if (nodeCrypto?.createHash) {
         return nodeCrypto.createHash('sha256').update(input, 'utf8').digest('hex');
       }

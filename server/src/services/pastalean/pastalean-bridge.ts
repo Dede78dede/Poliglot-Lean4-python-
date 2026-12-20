@@ -13,44 +13,21 @@
 
 import type { ProofOutcome } from '../../../../shared/types/proof-outcome';
 
-export interface PastaLeanTranslationRequest {
-  readonly pythonCode: string;
-  readonly target: 'term' | 'command'; // --target term | --target command
-  readonly functionName?: string;
-}
+import type {
+  PastaLeanTranslationRequest,
+  PastaLeanTranslation,
+  PastaLeanProofAttempt,
+  TwoFileWorkspaceResult,
+  PastaLeanBridgeConfig,
+} from '../../../../shared/types/bridge-dtos';
 
-export interface PastaLeanTranslation {
-  readonly provableFunction: string;      // Lean code: def <fn>_provable ...
-  readonly computableFunction: string;    // Lean code: def <fn>_computable ... 'rn
-  readonly hoareTheorem: string;          // theorem <fn>_spec : ...
-  readonly typeInference: Readonly<Record<string, string>>; // var -> Lean type
-  readonly pyAnySlots: readonly string[]; // variables fallen back to PyAny
-  readonly rawLeanOutput: string;         // full generated Lean
-}
-
-export interface PastaLeanProofAttempt {
-  readonly proved: boolean;
-  readonly proofTerm?: string;
-  readonly goalState?: string;            // if not proved
-  readonly tacticsUsed: readonly string[]; // taste?, mvcgen, ...
-  readonly durationMs: number;
-}
-
-export interface TwoFileWorkspaceResult {
-  readonly generatedLeanPath: string;     // 'Generated.lean'
-  readonly generatedLeanCode: string;
-  readonly proofsLeanPath: string;        // 'Proofs.lean'
-  readonly proofsLeanCode: string;
-  readonly fidelityVerified: boolean;     // checks '; rfl' equivalence
-  readonly fidelityDiagnostic?: string;
-  readonly outcome: ProofOutcome;
-}
-
-export interface PastaLeanBridgeConfig {
-  readonly serverUrl?: string; // default http://localhost:8083
-  readonly timeoutMs?: number;
-  readonly defaultTarget?: 'term' | 'command';
-}
+export type {
+  PastaLeanTranslationRequest,
+  PastaLeanTranslation,
+  PastaLeanProofAttempt,
+  TwoFileWorkspaceResult,
+  PastaLeanBridgeConfig,
+};
 
 export class PastaLeanBridge {
   constructor(_config: PastaLeanBridgeConfig = {}) {}
@@ -98,9 +75,11 @@ export class PastaLeanBridge {
     // Inspect body for untyped local variables
     const bodyAssignments = pythonCode.matchAll(/([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*([^#\n]+)/g);
     for (const match of bodyAssignments) {
-      const varName = match[1]!;
+      const varName = match[1];
+      const rawVal = match[2];
+      if (!varName || rawVal === undefined) continue;
       if (!typeInference[varName]) {
-        const val = match[2]!.trim();
+        const val = rawVal.trim();
         if (/^\d+$/.test(val)) {
           typeInference[varName] = 'Int';
         } else if (/^['"].*['"]$/.test(val)) {
@@ -356,7 +335,7 @@ export class PastaLeanBridge {
     return params
       .map((p) => {
         const m = p.match(/\(([^:]+)/);
-        return m ? ` ${m[1]!.trim()}` : '';
+        return m && m[1] ? ` ${m[1].trim()}` : '';
       })
       .join('');
   }

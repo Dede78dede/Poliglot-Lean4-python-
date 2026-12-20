@@ -37,8 +37,9 @@ export function useBlueprintWorkspace(isOpen: boolean) {
     if (!isOpen) return;
     void sharedWorkspaceClient.fetchWorkspaces().then((list) => {
       setWorkspaces(list);
-      if (list.length > 0 && !list.some((w) => w.id === selectedWorkspaceId)) {
-        setSelectedWorkspaceId(list[0].id);
+      const firstWs = list[0];
+      if (firstWs && !list.some((w) => w.id === selectedWorkspaceId)) {
+        setSelectedWorkspaceId(firstWs.id);
       }
     });
   }, [isOpen, selectedWorkspaceId]);
@@ -51,8 +52,9 @@ export function useBlueprintWorkspace(isOpen: boolean) {
       if (ws) {
         setWorkspace(ws);
         setPresences(ws.collaborators || []);
-        if (ws.nodes.length > 0 && !selectedNodeId) {
-          setSelectedNodeId(ws.nodes[0].id);
+        const firstNode = ws.nodes[0];
+        if (firstNode && !selectedNodeId) {
+          setSelectedNodeId(firstNode.id);
         }
       }
     });

@@ -101,7 +101,7 @@ export function resolveCanonicalBaseUrl(headers: HeaderMapLike = {}): string {
         return parsed.origin;
       }
     } catch {
-      // Fall through to validated Host header
+      // Fallback on invalid APP_URL to validated Host header
     }
   }
 

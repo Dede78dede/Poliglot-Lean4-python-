@@ -1,10 +1,10 @@
 {
-  "timestamp": "2026-12-14T12:00:18.464Z",
+  "timestamp": "2026-12-19T20:31:54.020Z",
   "phase": "2.3.0-rc",
   "provenance": {
     "gitSha": "UNAVAILABLE_NO_GIT",
-    "nodeVersion": "v22.23.5",
-    "lockfileSha256": "6843e357b05b00e8011bbcf43f1879e09f7e7eec6db4a1488a7ee4661c4868c7",
+    "nodeVersion": "v22.24.0",
+    "lockfileSha256": "2d6140173b7e7354d957e4c9a62a9dce482edc4cd59e1e515549065b8941bcbf",
     "command": "npm run build && npm run bundle:measure"
   },
   "methodology": {
@@ -23,125 +23,124 @@
     "maxAccountingDiscrepancyKb": 0.5
   },
   "measured": {
-    "mainEntryGzipKb": 10.65,
-    "totalJsGzipKb": 346.96,
-    "totalJsRawKb": 1211.54,
-    "cssGzipKb": 16.8,
-    "htmlGzipKb": 1.65,
-    "initialLoadGzipKb": 195.66,
-    "maxSingleChunkGzipKb": 82.02,
-    "accountingDiscrepancyKb": 0.01
+    "mainEntryGzipKb": 10.67,
+    "totalJsGzipKb": 358.29,
+    "totalJsRawKb": 1253.46,
+    "cssGzipKb": 17.02,
+    "htmlGzipKb": 1.64,
+    "initialLoadGzipKb": 196.87,
+    "maxSingleChunkGzipKb": 88.9,
+    "accountingDiscrepancyKb": 0.02
   },
   "initialLoadChunks": [
-    "index--ZcNniZl.js",
+    "index-DydxcFOz.js",
     "rolldown-runtime-XKyaHtl9.js",
     "react-vendor-DAENFm9u.js",
     "aria-vendor-DSGrsdZ7.js",
-    "icons-vendor-HO7-s_Tr.js",
-    "monaco-vendor-D1gryqMf.js",
-    "shared-core-BX5OaLKz.js"
+    "shared-core-DIrn2mLb.js",
+    "icons-vendor-GuHqTxQX.js"
   ],
   "chunks": [
     {
-      "name": "shared-core-BX5OaLKz.js",
-      "gzipKb": 82.02
+      "name": "shared-core-DIrn2mLb.js",
+      "gzipKb": 88.9
     },
     {
       "name": "react-vendor-DAENFm9u.js",
       "gzipKb": 55.65
     },
     {
-      "name": "workbench-drawers-vmkF3dU1.js",
-      "gzipKb": 37.39
+      "name": "workbench-drawers-DQbELkCz.js",
+      "gzipKb": 35.03
     },
     {
       "name": "aria-vendor-DSGrsdZ7.js",
       "gzipKb": 34.41
     },
     {
+      "name": "studio-modals-DuJgsGD0.js",
+      "gzipKb": 28.74
+    },
+    {
       "name": "yjs-runtime-CHM_pJVc.js",
       "gzipKb": 25.2
     },
     {
-      "name": "studio-modals-f8amud5M.js",
-      "gzipKb": 24.18
+      "name": "discovery-panel-B902f6yJ.js",
+      "gzipKb": 14.65
     },
     {
-      "name": "femev-workspace-DlvYxaRR.js",
-      "gzipKb": 15.06
+      "name": "femev-workspace-BqpkCQ4n.js",
+      "gzipKb": 14.33
     },
     {
-      "name": "discovery-panel-CIY38vwn.js",
-      "gzipKb": 14.55
+      "name": "shared-domain-Sc8Vsvug.js",
+      "gzipKb": 13.51
     },
     {
-      "name": "proof-tooling-DPk50XlZ.js",
-      "gzipKb": 12.18
+      "name": "proof-tooling-CB0m8C-R.js",
+      "gzipKb": 11.45
     },
     {
-      "name": "index--ZcNniZl.js",
-      "gzipKb": 10.65
+      "name": "index-DydxcFOz.js",
+      "gzipKb": 10.67
     },
     {
-      "name": "icons-vendor-HO7-s_Tr.js",
-      "gzipKb": 7.86
+      "name": "icons-vendor-GuHqTxQX.js",
+      "gzipKb": 6.81
     },
     {
-      "name": "EditorPane-M-wYDzG2.js",
-      "gzipKb": 5.15
+      "name": "EditorPane-C1g3z5FD.js",
+      "gzipKb": 5.14
     },
     {
-      "name": "monaco-vendor-D1gryqMf.js",
-      "gzipKb": 4.64
+      "name": "pyodide.worker-Dp7wMVFH.js",
+      "gzipKb": 4.48
     },
     {
-      "name": "pyodide.worker-IEAEChXF.js",
-      "gzipKb": 4.35
+      "name": "BlueprintCanvas-DO2pqH4y.js",
+      "gzipKb": 3.23
     },
     {
-      "name": "BlueprintCanvas-B3LTJ2MC.js",
-      "gzipKb": 4.34
-    },
-    {
-      "name": "lean-beam-client-CcAS1TxX.js",
-      "gzipKb": 3.78
-    },
-    {
-      "name": "RecommendationsPanel-dyb49so8.js",
+      "name": "RecommendationsPanel-DH3TplT1.js",
       "gzipKb": 2.17
     },
     {
-      "name": "yjs-runtime-Du8dfSD9.js",
-      "gzipKb": 1.58
+      "name": "yjs-runtime-DQa3HIVr.js",
+      "gzipKb": 2.02
     },
     {
-      "name": "ArchonPanel-BEo5hsuc.js",
+      "name": "ArchonPanel-pCuFkheA.js",
       "gzipKb": 1.37
     },
     {
       "name": "rolldown-runtime-XKyaHtl9.js",
       "gzipKb": 0.42
+    },
+    {
+      "name": "lean-beam-client-DMGhxuVj.js",
+      "gzipKb": 0.09
     }
   ],
   "files": {
-    "ArchonPanel-BEo5hsuc.js": {
+    "ArchonPanel-pCuFkheA.js": {
       "rawBytes": 3375,
       "gzipBytes": 1407,
       "gzipKb": 1.37
     },
-    "BlueprintCanvas-B3LTJ2MC.js": {
-      "rawBytes": 14428,
-      "gzipBytes": 4449,
-      "gzipKb": 4.34
+    "BlueprintCanvas-DO2pqH4y.js": {
+      "rawBytes": 11674,
+      "gzipBytes": 3308,
+      "gzipKb": 3.23
     },
-    "EditorPane-M-wYDzG2.js": {
-      "rawBytes": 13184,
-      "gzipBytes": 5276,
-      "gzipKb": 5.15
+    "EditorPane-C1g3z5FD.js": {
+      "rawBytes": 13143,
+      "gzipBytes": 5262,
+      "gzipKb": 5.14
     },
-    "RecommendationsPanel-dyb49so8.js": {
+    "RecommendationsPanel-DH3TplT1.js": {
       "rawBytes": 6870,
-      "gzipBytes": 2225,
+      "gzipBytes": 2224,
       "gzipKb": 2.17
     },
     "aria-vendor-DSGrsdZ7.js": {
@@ -149,50 +148,45 @@
       "gzipBytes": 35233,
       "gzipKb": 34.41
     },
-    "discovery-panel-CIY38vwn.js": {
-      "rawBytes": 50014,
-      "gzipBytes": 14898,
-      "gzipKb": 14.55
+    "discovery-panel-B902f6yJ.js": {
+      "rawBytes": 50544,
+      "gzipBytes": 15002,
+      "gzipKb": 14.65
     },
-    "femev-workspace-DlvYxaRR.js": {
-      "rawBytes": 60903,
-      "gzipBytes": 15421,
-      "gzipKb": 15.06
+    "femev-workspace-BqpkCQ4n.js": {
+      "rawBytes": 59865,
+      "gzipBytes": 14677,
+      "gzipKb": 14.33
     },
-    "icons-vendor-HO7-s_Tr.js": {
-      "rawBytes": 25150,
-      "gzipBytes": 8053,
-      "gzipKb": 7.86
+    "icons-vendor-GuHqTxQX.js": {
+      "rawBytes": 22610,
+      "gzipBytes": 6976,
+      "gzipKb": 6.81
     },
-    "index--ZcNniZl.js": {
-      "rawBytes": 35685,
-      "gzipBytes": 10903,
-      "gzipKb": 10.65
+    "index-DydxcFOz.js": {
+      "rawBytes": 35706,
+      "gzipBytes": 10931,
+      "gzipKb": 10.67
     },
-    "index-DDvHmcy9.css": {
-      "rawBytes": 113330,
-      "gzipBytes": 17208,
-      "gzipKb": 16.8
+    "index-W3WxvMfr.css": {
+      "rawBytes": 114920,
+      "gzipBytes": 17425,
+      "gzipKb": 17.02
     },
-    "lean-beam-client-CcAS1TxX.js": {
-      "rawBytes": 15439,
-      "gzipBytes": 3871,
-      "gzipKb": 3.78
+    "lean-beam-client-DMGhxuVj.js": {
+      "rawBytes": 68,
+      "gzipBytes": 88,
+      "gzipKb": 0.09
     },
-    "monaco-vendor-D1gryqMf.js": {
-      "rawBytes": 13996,
-      "gzipBytes": 4753,
-      "gzipKb": 4.64
+    "proof-tooling-CB0m8C-R.js": {
+      "rawBytes": 52036,
+      "gzipBytes": 11728,
+      "gzipKb": 11.45
     },
-    "proof-tooling-DPk50XlZ.js": {
-      "rawBytes": 54152,
-      "gzipBytes": 12473,
-      "gzipKb": 12.18
-    },
-    "pyodide.worker-IEAEChXF.js": {
-      "rawBytes": 11932,
-      "gzipBytes": 4452,
-      "gzipKb": 4.35
+    "pyodide.worker-Dp7wMVFH.js": {
+      "rawBytes": 12294,
+      "gzipBytes": 4584,
+      "gzipKb": 4.48
     },
     "react-vendor-DAENFm9u.js": {
       "rawBytes": 181230,
@@ -204,43 +198,48 @@
       "gzipBytes": 429,
       "gzipKb": 0.42
     },
-    "shared-core-BX5OaLKz.js": {
-      "rawBytes": 272121,
-      "gzipBytes": 83992,
-      "gzipKb": 82.02
+    "shared-core-DIrn2mLb.js": {
+      "rawBytes": 291435,
+      "gzipBytes": 91036,
+      "gzipKb": 88.9
     },
-    "studio-modals-f8amud5M.js": {
-      "rawBytes": 117299,
-      "gzipBytes": 24758,
-      "gzipKb": 24.18
+    "shared-domain-Sc8Vsvug.js": {
+      "rawBytes": 50024,
+      "gzipBytes": 13835,
+      "gzipKb": 13.51
     },
-    "workbench-drawers-vmkF3dU1.js": {
-      "rawBytes": 157128,
-      "gzipBytes": 38284,
-      "gzipKb": 37.39
+    "studio-modals-DuJgsGD0.js": {
+      "rawBytes": 137571,
+      "gzipBytes": 29434,
+      "gzipKb": 28.74
+    },
+    "workbench-drawers-DQbELkCz.js": {
+      "rawBytes": 146379,
+      "gzipBytes": 35874,
+      "gzipKb": 35.03
     },
     "yjs-runtime-CHM_pJVc.js": {
       "rawBytes": 86755,
       "gzipBytes": 25804,
       "gzipKb": 25.2
     },
-    "yjs-runtime-Du8dfSD9.js": {
-      "rawBytes": 3207,
-      "gzipBytes": 1617,
-      "gzipKb": 1.58
+    "yjs-runtime-DQa3HIVr.js": {
+      "rawBytes": 4213,
+      "gzipBytes": 2068,
+      "gzipKb": 2.02
     },
     "index.html": {
-      "rawBytes": 5094,
-      "gzipBytes": 1692,
-      "gzipKb": 1.65
+      "rawBytes": 5010,
+      "gzipBytes": 1677,
+      "gzipKb": 1.64
     }
   },
   "status": "PASS",
   "verdict": "PASS",
   "failureReasons": [],
   "advisoryWarnings": [
-    "Total JS 346.96 KB > 290 KB (ADR-017 legacy target)"
+    "Total JS 358.29 KB > 290 KB (ADR-017 legacy target)"
   ],
-  "marginMainKb": 169.35,
-  "marginTotalKb": -56.96
+  "marginMainKb": 169.33,
+  "marginTotalKb": -68.29
 }

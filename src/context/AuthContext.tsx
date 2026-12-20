@@ -129,7 +129,7 @@ export function AuthProvider({ children }: { readonly children: React.ReactNode 
         }
       }
     } catch {
-      // Server unreachable (e.g., isolated component test); keep non-blocking state
+      // Non-fatal fallback when server is unreachable (e.g., isolated component test)
     } finally {
       setLoading(false);
     }

@@ -161,6 +161,12 @@
             },
             "type": "array"
           },
+          "kiminaEvidence": {
+            "not": {}
+          },
+          "lakeEvidence": {
+            "not": {}
+          },
           "protocolVersion": {
             "const": "polyglot.verification.v1",
             "type": "string"
@@ -270,14 +276,31 @@
       "LeanExecuteResponse": {
         "additionalProperties": false,
         "properties": {
+          "certification": {
+            "type": "null"
+          },
           "durationMs": {
             "minimum": 0,
             "type": "number"
+          },
+          "engine": {
+            "enum": [
+              "kimina",
+              "simulator"
+            ],
+            "type": "string"
+          },
+          "executionLevel": {
+            "const": "single_engine_non_certifying",
+            "type": "string"
           },
           "exitCode": {
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
+          },
+          "requestId": {
+            "type": "string"
           },
           "simulated": {
             "type": "boolean"
@@ -287,6 +310,9 @@
           },
           "stdout": {
             "type": "string"
+          },
+          "success": {
+            "type": "boolean"
           },
           "verified": {
             "type": "boolean"

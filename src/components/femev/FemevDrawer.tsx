@@ -5,6 +5,7 @@ import { PaperproofPanel } from './PaperproofPanel';
 import { EvidenceTimelinePanel } from './EvidenceTimelinePanel';
 import { useFemevWorkflow, type FemevDrawerTab } from '../../hooks/useFemevWorkflow';
 import { FemevWorkflowTab } from './FemevWorkflowTab';
+import { FemevNumericTab } from './FemevNumericTab';
 import { FemevKernelsTab } from './FemevKernelsTab';
 
 export interface FemevDrawerProps {
@@ -15,6 +16,7 @@ export interface FemevDrawerProps {
 
 const FEMEV_TABS: readonly { readonly id: FemevDrawerTab; readonly label: string }[] = [
   { id: 'workflow', label: 'Workflow' },
+  { id: 'numeric', label: 'Numeric' },
   { id: 'paperproof', label: 'Paperproof' },
   { id: 'timeline', label: 'Timeline' },
   { id: 'kernels', label: '6-Kernel' },
@@ -120,6 +122,18 @@ export function FemevDrawer({
             onFormulateConjecture={wf.handleFormulateConjecture}
             onRunHeuristic={wf.handleRunHeuristic}
             onVerifyFormalProof={wf.handleVerifyFormalProof}
+          />
+        )}
+
+        {wf.activeTab === 'numeric' && (
+          <FemevNumericTab
+            numericClaim={wf.numericClaim}
+            onNumericClaimChange={wf.setNumericClaim}
+            numericMethod={wf.numericMethod}
+            onNumericMethodChange={wf.setNumericMethod}
+            isVerifyingNumeric={wf.isVerifyingNumeric}
+            numericResult={wf.numericResult}
+            onVerifyNumeric={wf.handleVerifyNumeric}
           />
         )}
 

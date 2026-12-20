@@ -1,4 +1,5 @@
 import { runDeterministicPythonFixer } from './ruff-fixer';
+import { escapeRegExp, safeCompileRegExp } from '../../../../shared/utils/safe-regexp';
 
 export interface PyFixerWorkerReport {
   readonly workerName: string;
@@ -98,8 +99,8 @@ export function verifyBehavioralContractGate(
 
   // Ensure all original functions still exist in repaired code
   for (const fn of originalFuncs) {
-    const fnRegex = new RegExp(`def\\s+${fn}\\s*\\(`);
-    if (!fnRegex.test(repairedCode)) {
+    const fnRegex = safeCompileRegExp(`def\\s+${escapeRegExp(fn)}\\s*\\(`);
+    if (!fnRegex.ok || !fnRegex.regex.test(repairedCode)) {
       return {
         passed: false,
         reason: `CONTRACT_GATE_FAILED: Function "${fn}" was dropped or corrupted during repair.`,

@@ -8,9 +8,9 @@
 
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { backendOtelEngine } from '../../../src/services/telemetry/otel-backend';
+import { backendOtelEngine } from '../../../shared/observability/otel-backend';
 import { redactSensitiveData } from '../../../shared/logging/logger';
-import { TelemetrySpanPayloadSchema } from '../../../src/types/contracts';
+import { TelemetrySpanPayloadSchema } from '../../../shared/contracts/api-contracts';
 import { validateRequest, getValidated } from '../middleware/validate-request';
 import { sendProblemCode } from '../middleware/error-handler';
 

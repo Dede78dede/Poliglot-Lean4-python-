@@ -2,7 +2,12 @@
  * Blueprint DAG Extractor (`shared/collaboration/blueprint-extractor.ts`)
  *
  * Parses Lean 4 and Python source files into declaration nodes, dependency edges,
- * topological layers, and deterministic content hashes for collaborative workspaces.
+ * topological layers, cycle diagnostics, and SHA-256 content hashes.
+ *
+ * Epistemic Invariant:
+ * Static extraction NEVER mints `kernel_verified`, `empirically_validated`,
+ * `kernelCertificate`, or `empiricalCertificate`. Only dual-engine kernel
+ * consensus (via HybridAdjudicator) or executed witness runs may certify nodes.
  */
 
 import type {
@@ -12,7 +17,11 @@ import type {
   EdgeRole,
   VerificationStatus,
 } from '../types/blueprint';
-import { TOOLCHAIN_VERSIONS } from '../config/toolchain-policy';
+import { computeContentHash, compareCodeUnits } from '../crypto/sha256';
+import { compileEscapedWordRegExp, escapeRegExp, safeCompileRegExp } from '../utils/safe-regexp';
+import { scanLeanSnippetPreflight } from '../verification/lean-lexical-preflight';
+
+export { computeContentHash };
 
 export interface SourceFilePayload {
   readonly path: string;
@@ -25,17 +34,9 @@ export interface ExtractionResult {
   readonly edges: readonly BlueprintEdge[];
   readonly layersCount: number;
   readonly acyclic: boolean;
+  readonly cycles: readonly (readonly string[])[];
+  readonly cycleEdges: readonly string[];
   readonly hybridComplexityScore: number;
-}
-
-export function computeContentHash(text: string): string {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  const hex = (hash >>> 0).toString(16).padStart(8, '0');
-  return `sha256-${hex.repeat(8).slice(0, 64)}`;
 }
 
 export function extractLeanDeclarations(filePath: string, content: string): BlueprintNode[] {
@@ -46,26 +47,35 @@ export function extractLeanDeclarations(filePath: string, content: string): Blue
     const line = lines[lineIdx] ?? '';
     const trimmed = line.trimStart();
 
-    if (/^(?:@\[[^\]]+\]\s*)?(?:(?:noncomputable|private|protected)\s+)?(theorem|lemma|def|axiom|inductive)\s+([A-Za-z0-9_.'’]+)/.test(trimmed)) {
+    const declRegex =
+      /^(?:@\[[^\]]+\]\s*)?(?:(?:noncomputable|private|protected)\s+)?(theorem|lemma|def|axiom|inductive)\s+([A-Za-z0-9_.'’]+)/;
+    if (declRegex.test(trimmed)) {
       const startLine = lineIdx + 1;
-      const match = trimmed.match(/^(?:@\[[^\]]+\]\s*)?(?:(?:noncomputable|private|protected)\s+)?(theorem|lemma|def|axiom|inductive)\s+([A-Za-z0-9_.'’]+)/);
+      const match = trimmed.match(declRegex);
       if (!match || !match[2]) continue;
 
       const kindRaw = match[1];
       const name = match[2];
       const kind: DeclarationKind =
-        kindRaw === 'theorem' ? 'theorem' :
-        kindRaw === 'lemma' ? 'lemma' :
-        kindRaw === 'axiom' ? 'axiom' :
-        kindRaw === 'inductive' ? 'inductive' : 'definition';
+        kindRaw === 'theorem'
+          ? 'theorem'
+          : kindRaw === 'lemma'
+            ? 'lemma'
+            : kindRaw === 'axiom'
+              ? 'axiom'
+              : kindRaw === 'inductive'
+                ? 'inductive'
+                : 'definition';
 
       let endLine = startLine;
       const declLines: string[] = [line];
       for (let lookahead = lineIdx + 1; lookahead < lines.length; lookahead++) {
         const nextLine = lines[lookahead] ?? '';
         if (
-          lookahead > lineIdx + 1 &&
-          /^(?:@\[[^\]]+\]\s*)?(?:(?:noncomputable|private|protected)\s+)?(theorem|lemma|def|axiom|inductive)\s+/.test(nextLine.trimStart())
+          !/^\s+/.test(nextLine) &&
+          /^(?:@\[[^\]]+\]\s*)?(?:(?:noncomputable|private|protected)\s+)?(theorem|lemma|def|axiom|inductive)\s+/.test(
+            nextLine,
+          )
         ) {
           break;
         }
@@ -80,22 +90,26 @@ export function extractLeanDeclarations(filePath: string, content: string): Blue
       const signatureMatch = declCode.match(/^([\s\S]*?)(?::=|\bby\b|\n\s*:=)/);
       const signature = (signatureMatch?.[1] ?? declLines[0] ?? '').trim();
 
-      const hasSorry = /\b(sorry|admit)\b/.test(declCode);
-      const isAxiom = kind === 'axiom';
+      // Use deterministic lexical preflight scanner instead of naive regex
+      const preflight = scanLeanSnippetPreflight(declCode, filePath);
+      const hasSorry = !preflight.ok;
+
       let status: VerificationStatus;
       const openGoals: string[] = [];
 
-      if (isAxiom) {
-        status = 'kernel_verified';
+      if (kind === 'axiom') {
+        status = 'assumption';
       } else if (hasSorry) {
         status = 'unproven';
-        openGoals.push(`Unproven proof obligation in ${name} (contains sorry)`);
+        for (const issue of preflight.issues) {
+          openGoals.push(
+            `Unproven proof obligation in ${name} (contains ${issue.token} at line ${issue.line}, col ${issue.column})`,
+          );
+        }
       } else if (kind === 'definition' || kind === 'inductive') {
-        status = 'kernel_verified';
-      } else if (/\b(by\s+rfl|by\s+decide|by\s+omega|by\s+simp|by\s+exact|by\s+constructor|by\s+intro)/.test(declCode) || declCode.includes(':= by')) {
-        status = 'kernel_verified';
+        status = 'parsed';
       } else {
-        status = 'kernel_verified';
+        status = 'candidate';
       }
 
       let statement: string | undefined;
@@ -121,20 +135,6 @@ export function extractLeanDeclarations(filePath: string, content: string): Blue
         ...(openGoals.length > 0 ? { openGoals } : {}),
         complexityWeight: Math.min(10, Math.max(1, Math.round(declLines.length / 3) + (hasSorry ? 3 : 0))),
         layer: 0,
-        ...(status === 'kernel_verified'
-          ? {
-              kernelCertificate: {
-                verifiedAt: Date.now() - 3600000,
-                contentHash,
-                kernelTermsChecked: 5,
-                durationMs: 84,
-                toolchain: TOOLCHAIN_VERSIONS.kiminaDefault,
-                zeroSorryVerified: true,
-                strictGoalsTerm: true,
-                signatureSeal: `LEAN4_KERNEL_SEAL_${contentHash.slice(7, 19)}`,
-              },
-            }
-          : {}),
       });
     }
   }
@@ -161,11 +161,7 @@ export function extractPythonWitnesses(filePath: string, content: string): Bluep
       for (let lookahead = lineIdx + 1; lookahead < lines.length; lookahead++) {
         const nextLine = lines[lookahead] ?? '';
         const nextTrimmed = nextLine.trimStart();
-        if (
-          lookahead > lineIdx + 1 &&
-          nextTrimmed.length > 0 &&
-          !/^\s+/.test(nextLine)
-        ) {
+        if (lookahead > lineIdx + 1 && nextTrimmed.length > 0 && !/^\s+/.test(nextLine)) {
           break;
         }
         funcLines.push(nextLine);
@@ -175,8 +171,8 @@ export function extractPythonWitnesses(filePath: string, content: string): Bluep
       const funcCode = funcLines.join('\n');
       const isPrefixedWitness = /^(test_|verify_|witness_|check_)/.test(funcName);
       const hasInlineAssert = /\bassert\b/.test(funcCode);
-      const escapedName = funcName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const hasFileAssert = new RegExp(`\\bassert\\b[^\\n]*\\b${escapedName}\\b`).test(content);
+      const fileAssertRegex = safeCompileRegExp(`\\bassert\\b[^\\n]*\\b${escapeRegExp(funcName)}\\b`);
+      const hasFileAssert = fileAssertRegex.ok && fileAssertRegex.regex.test(content);
 
       if (!isPrefixedWitness && !hasInlineAssert && !hasFileAssert) {
         continue;
@@ -187,8 +183,8 @@ export function extractPythonWitnesses(filePath: string, content: string): Bluep
       const targetStatement = witnessTargetMatch?.[1]
         ? `Validates invariant for ${witnessTargetMatch[1]}`
         : hasFileAssert || hasInlineAssert
-        ? `Assert-verified Python invariant (${funcName})`
-        : 'Empirical Python test harness';
+          ? `Candidate Python witness (${funcName})`
+          : 'Empirical Python test harness candidate';
 
       nodes.push({
         id: funcName,
@@ -199,19 +195,11 @@ export function extractPythonWitnesses(filePath: string, content: string): Bluep
         lineRange: { start: startLine, end: endLine },
         signature: `def ${funcName}(${match[2] ?? ''}):`,
         statement: targetStatement,
-        status: 'empirically_validated',
+        status: 'candidate',
         code: funcCode,
         contentHash,
         complexityWeight: 2,
         layer: 0,
-        empiricalCertificate: {
-          validatedAt: Date.now() - 1800000,
-          passedTests: 100,
-          totalTests: 100,
-          durationMs: 42,
-          oracleType: 'pyodide_numpy',
-          testWitnessHash: contentHash,
-        },
       });
     }
   }
@@ -233,17 +221,16 @@ export function deriveBlueprintEdges(nodes: readonly BlueprintNode[]): Blueprint
           from: node.id,
           to: targetId,
           role: 'witness_dependency',
-          description: `Empirical Python test witness asserts invariant for ${targetId}`,
+          description: `Python test witness candidate references ${targetId}`,
         });
       }
     } else {
       for (const other of nodes) {
         if (other.id === node.id || other.language === 'python') continue;
 
-        const escaped = other.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const regex = new RegExp(`\\b${escaped}\\b`);
+        const compiled = compileEscapedWordRegExp(other.name);
 
-        if (regex.test(node.code)) {
+        if (compiled.ok && compiled.regex.test(node.code)) {
           let role: EdgeRole = 'theorem_dependency';
           if (other.kind === 'definition' || other.kind === 'inductive') {
             role = node.signature.includes(other.name) ? 'type_dependency' : 'value_dependency';
@@ -277,10 +264,75 @@ export function deriveBlueprintEdges(nodes: readonly BlueprintNode[]): Blueprint
   return uniqueEdges;
 }
 
+function detectDirectedCycles(
+  nodes: readonly BlueprintNode[],
+  edges: readonly BlueprintEdge[],
+): { readonly cycles: readonly (readonly string[])[]; readonly cycleEdges: readonly string[] } {
+  const adjacency = new Map<string, BlueprintEdge[]>();
+  for (const node of nodes) {
+    adjacency.set(node.id, []);
+  }
+  for (const edge of edges) {
+    const list = adjacency.get(edge.from);
+    if (list && adjacency.has(edge.to)) {
+      list.push(edge);
+    }
+  }
+
+  const state = new Map<string, 0 | 1 | 2>();
+  const stack: string[] = [];
+  const cycles: string[][] = [];
+  const seenCycleSigs = new Set<string>();
+  const cycleEdgeSet = new Set<string>();
+
+  function dfs(u: string): void {
+    state.set(u, 1);
+    stack.push(u);
+
+    for (const edge of adjacency.get(u) ?? []) {
+      const v = edge.to;
+      const vState = state.get(v) ?? 0;
+      if (vState === 0) {
+        dfs(v);
+      } else if (vState === 1) {
+        const startIdx = stack.indexOf(v);
+        const cycle = [...stack.slice(startIdx), v];
+        const canonicalSig = [...cycle.slice(0, -1)].sort(compareCodeUnits).join('->');
+        if (!seenCycleSigs.has(canonicalSig)) {
+          seenCycleSigs.add(canonicalSig);
+          cycles.push(cycle);
+        }
+        cycleEdgeSet.add(edge.id);
+      }
+    }
+
+    stack.pop();
+    state.set(u, 2);
+  }
+
+  const sortedNodeIds = nodes.map((n) => n.id).sort(compareCodeUnits);
+  for (const id of sortedNodeIds) {
+    if ((state.get(id) ?? 0) === 0) {
+      dfs(id);
+    }
+  }
+
+  return {
+    cycles,
+    cycleEdges: Array.from(cycleEdgeSet).sort(compareCodeUnits),
+  };
+}
+
 export function assignTopologicalLayers(
   nodes: readonly BlueprintNode[],
-  edges: readonly BlueprintEdge[]
-): { readonly nodes: readonly BlueprintNode[]; readonly acyclic: boolean; readonly maxLayer: number } {
+  edges: readonly BlueprintEdge[],
+): {
+  readonly nodes: readonly BlueprintNode[];
+  readonly acyclic: boolean;
+  readonly maxLayer: number;
+  readonly cycles: readonly (readonly string[])[];
+  readonly cycleEdges: readonly string[];
+} {
   const inDegree = new Map<string, number>();
   const adjacency = new Map<string, string[]>();
 
@@ -290,9 +342,10 @@ export function assignTopologicalLayers(
   }
 
   for (const edge of edges) {
-    if (inDegree.has(edge.to) && adjacency.has(edge.from)) {
+    const adjList = adjacency.get(edge.from);
+    if (inDegree.has(edge.to) && adjList) {
       inDegree.set(edge.to, (inDegree.get(edge.to) || 0) + 1);
-      adjacency.get(edge.from)!.push(edge.to);
+      adjList.push(edge.to);
     }
   }
 
@@ -308,7 +361,9 @@ export function assignTopologicalLayers(
   let maxLayer = 0;
 
   while (queue.length > 0) {
-    const { id, layer } = queue.shift()!;
+    const current = queue.shift();
+    if (!current) break;
+    const { id, layer } = current;
     visitedCount++;
     const currentMax = assignedLayers.get(id) || 0;
     const finalLayer = Math.max(currentMax, layer);
@@ -328,13 +383,20 @@ export function assignTopologicalLayers(
   }
 
   const acyclic = visitedCount === nodes.length;
+  const cycleDiag = acyclic ? { cycles: [], cycleEdges: [] } : detectDirectedCycles(nodes, edges);
 
   const updatedNodes = nodes.map((node) => ({
     ...node,
     layer: assignedLayers.get(node.id) ?? (node.kind === 'axiom' || node.kind === 'definition' ? 0 : 1),
   }));
 
-  return { nodes: updatedNodes, acyclic, maxLayer };
+  return {
+    nodes: updatedNodes,
+    acyclic,
+    maxLayer,
+    cycles: cycleDiag.cycles,
+    cycleEdges: cycleDiag.cycleEdges,
+  };
 }
 
 export function extractBlueprintDAG(files: readonly SourceFilePayload[]): ExtractionResult {
@@ -349,10 +411,10 @@ export function extractBlueprintDAG(files: readonly SourceFilePayload[]): Extrac
   }
 
   const edges = deriveBlueprintEdges(allNodes);
-  const { nodes: layeredNodes, acyclic, maxLayer } = assignTopologicalLayers(allNodes, edges);
+  const { nodes: layeredNodes, acyclic, maxLayer, cycles, cycleEdges } = assignTopologicalLayers(allNodes, edges);
 
   const verifiedCount = layeredNodes.filter(
-    (n) => n.status === 'kernel_verified' || n.status === 'empirically_validated'
+    (n) => n.status === 'kernel_verified' || n.status === 'empirically_validated',
   ).length;
   const totalCount = layeredNodes.length || 1;
   const ratio = verifiedCount / totalCount;
@@ -363,6 +425,8 @@ export function extractBlueprintDAG(files: readonly SourceFilePayload[]): Extrac
     edges,
     layersCount: maxLayer + 1,
     acyclic,
+    cycles,
+    cycleEdges,
     hybridComplexityScore,
   };
 }

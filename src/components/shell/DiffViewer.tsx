@@ -153,7 +153,7 @@ export function DiffViewer({
           original={original}
           modified={modified}
           onMount={(editor) => {
-            diffEditorRef.current = editor as unknown as { layout?: () => void };
+            diffEditorRef.current = editor;
           }}
           theme="vs-dark"
           options={{

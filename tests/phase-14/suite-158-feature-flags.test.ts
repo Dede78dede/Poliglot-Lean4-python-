@@ -208,7 +208,7 @@ export async function runSuite158(): Promise<void> {
   featureFlagRegistry.set('ENABLE_YJS_COLLABORATION', false);
   let err13: BridgeError | null = null;
   try {
-    hocuspocusServer.authenticate('polyglot-collab-token-default');
+    await hocuspocusServer.authenticateTicket('pgtk.ZGVmYXVsdA.invalid', 'http://localhost:3000');
   } catch (err) {
     if (err instanceof BridgeError) err13 = err;
   }
@@ -219,9 +219,10 @@ export async function runSuite158(): Promise<void> {
 
   // 158.14: yjs collaboration on
   featureFlagRegistry.set('ENABLE_YJS_COLLABORATION', true);
-  const res14 = hocuspocusServer.authenticate('polyglot-collab-token-default', 'http://localhost:3000');
+  const issued14 = await hocuspocusServer.issueTicket({ userId: 'suite-158-peer' });
+  const res14 = await hocuspocusServer.authenticateTicket(issued14.ticket, 'http://localhost:3000');
   assert.equal(res14.success, true);
-  console.log('  ✓ 158.14 [yjs:on] authenticates permitted tokens cleanly');
+  console.log('  ✓ 158.14 [yjs:on] authenticates single-use tickets cleanly');
 
   // 158.15: paperproof off
   featureFlagRegistry.set('ENABLE_PAPERPROOF', false);

@@ -13,7 +13,7 @@
 
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { AI_PROVIDERS } from '../../../src/services/ai/ai-provider-registry';
+import { AI_PROVIDERS } from '../../../shared/ai/ai-provider-registry';
 import { validateRequest, getValidated } from '../middleware/validate-request';
 import { sendProblemCode } from '../middleware/error-handler';
 import {
@@ -30,7 +30,7 @@ import {
   type GeminiClientFactory,
 } from '../services/ai/gemini-proxy';
 
-import { extractRequestTenantId } from '../middleware/auth';
+import { extractRequestTenantId, type AuthenticatedRequest } from '../middleware/auth';
 import type { PersistenceStore } from '../persistence/persistence-types';
 
 export interface CreateChatRouterOptions {
@@ -102,6 +102,204 @@ function buildLocalDeterministicReply(prompt: string, providerLabel: string): st
   ];
 }
 
+interface ResolvedChatTarget {
+  readonly env: NodeJS.ProcessEnv;
+  readonly knownSecrets: string[];
+  readonly geminiConfigured: boolean;
+  readonly resolvedProvider: string;
+  readonly resolvedModel: string;
+  readonly inputMessages: NonNullable<ChatCompletionsBody['messages']>;
+  readonly lastMessage: NonNullable<ChatCompletionsBody['messages']>[number] | null;
+  readonly prompt: string;
+}
+
+function resolveChatTarget(
+  body: ChatCompletionsBody,
+  options: CreateChatRouterOptions,
+): ResolvedChatTarget {
+  const env = options.env ?? process.env;
+  const knownSecrets = [env['GEMINI_API_KEY'] ?? ''];
+  const explicitProvider = body.providerId?.trim();
+  const geminiConfigured = isGeminiConfigured(env);
+  const isVitestOfflineDefault =
+    env['VITEST'] === 'true' && !options.env && !options.geminiClientFactory;
+  const resolvedProvider =
+    explicitProvider || (geminiConfigured && !isVitestOfflineDefault ? 'gemini' : 'no-ai');
+  const resolvedModel =
+    resolvedProvider === 'gemini'
+      ? resolveGeminiModel(body.modelId, env)
+      : body.modelId?.trim() || (resolvedProvider === 'no-ai' ? 'local-heuristic-prover' : DEFAULT_GEMINI_MODEL);
+
+  const inputMessages = Array.isArray(body.messages) ? body.messages : [];
+  const lastMessage = inputMessages.length > 0 ? (inputMessages[inputMessages.length - 1] ?? null) : null;
+  const prompt = lastMessage?.content || 'Hello';
+
+  return {
+    env,
+    knownSecrets,
+    geminiConfigured,
+    resolvedProvider,
+    resolvedModel,
+    inputMessages,
+    lastMessage,
+    prompt,
+  };
+}
+
+function createSseDisconnectController(req: Request, res: Response): {
+  readonly signal: AbortSignal;
+  readonly cleanup: () => void;
+} {
+  const streamAbort = new AbortController();
+  const handleDisconnect = () => {
+    if (!res.writableEnded && !res.writableFinished) {
+      streamAbort.abort();
+    }
+  };
+  const handleReqClose = () => {
+    if (req.destroyed || (!res.writableEnded && !res.writableFinished)) {
+      streamAbort.abort();
+    }
+  };
+  req.on('aborted', handleDisconnect);
+  req.on('close', handleReqClose);
+  res.on('close', handleDisconnect);
+
+  return {
+    signal: streamAbort.signal,
+    cleanup: () => {
+      req.off('aborted', handleDisconnect);
+      req.off('close', handleReqClose);
+      res.off('close', handleDisconnect);
+    },
+  };
+}
+
+function streamLocalFallbackChunks(
+  res: Response,
+  prompt: string,
+  providerLabel: string,
+  signal: AbortSignal,
+  fallbackMeta?: { readonly fallbackUsed: true; readonly fallbackReason: string },
+): string {
+  let text = '';
+  const chunks = buildLocalDeterministicReply(prompt, providerLabel);
+  for (const chunk of chunks) {
+    if (signal.aborted || res.writableEnded) break;
+    text += chunk;
+    res.write(
+      `data: ${JSON.stringify({
+        text: chunk,
+        provider: 'no-ai',
+        ...(fallbackMeta ?? {}),
+      })}\n\n`,
+    );
+  }
+  return text;
+}
+
+interface StreamExecutionOutcome {
+  readonly replyText: string;
+  readonly replyStatus: string;
+  readonly replyError?: string;
+  readonly usedFallback: boolean;
+}
+
+async function executeChatCompletionStream(
+  res: Response,
+  body: ChatCompletionsBody,
+  target: ResolvedChatTarget,
+  options: CreateChatRouterOptions,
+  signal: AbortSignal,
+): Promise<StreamExecutionOutcome> {
+  if (target.resolvedProvider !== 'gemini' || !target.geminiConfigured) {
+    const usedFallback = target.resolvedProvider !== 'no-ai';
+    const label = target.resolvedProvider === 'no-ai' ? 'no-ai' : `${target.resolvedProvider} fallback`;
+    const replyText = streamLocalFallbackChunks(
+      res,
+      target.prompt,
+      label,
+      signal,
+      usedFallback ? { fallbackUsed: true, fallbackReason: 'GEMINI_API_KEY_MISSING' } : undefined,
+    );
+    return {
+      replyText,
+      replyStatus: signal.aborted ? 'aborted' : 'complete',
+      usedFallback,
+    };
+  }
+
+  let replyText = '';
+  try {
+    const geminiMessages =
+      target.inputMessages.length > 0
+        ? target.inputMessages
+        : [{ role: 'user', content: target.prompt }];
+    for await (const chunk of streamGeminiChat(
+      {
+        messages: geminiMessages,
+        modelId: target.resolvedModel,
+        activeFile: body.activeFile,
+        systemPrompt: body.systemPrompt,
+      },
+      target.env,
+      options.geminiClientFactory,
+      signal,
+    )) {
+      if (signal.aborted || res.writableEnded) break;
+      replyText += chunk;
+      res.write(
+        `data: ${JSON.stringify({ text: chunk, provider: 'gemini', model: target.resolvedModel })}\n\n`,
+      );
+    }
+    return {
+      replyText,
+      replyStatus: signal.aborted ? 'aborted' : 'complete',
+      usedFallback: false,
+    };
+  } catch (err: unknown) {
+    if (signal.aborted) {
+      return { replyText, replyStatus: 'aborted', usedFallback: false };
+    }
+    const normalized = normalizeGeminiError(err, target.knownSecrets);
+    if (body.fallbackToLocal === true) {
+      const fallbackText = streamLocalFallbackChunks(
+        res,
+        target.prompt,
+        `${target.resolvedProvider} -> fallback`,
+        signal,
+        { fallbackUsed: true, fallbackReason: normalized.code },
+      );
+      return {
+        replyText: replyText + fallbackText,
+        replyStatus: signal.aborted ? 'aborted' : 'complete',
+        usedFallback: true,
+      };
+    }
+    if (!res.writableEnded) {
+      res.write(
+        `data: ${JSON.stringify({
+          error: { code: normalized.code, message: normalized.message, status: normalized.httpStatus },
+        })}\n\n`,
+      );
+    }
+    return {
+      replyText,
+      replyStatus: 'error',
+      replyError: normalized.message,
+      usedFallback: false,
+    };
+  }
+}
+
+function finalizeSseResponse(res: Response, aborted: boolean): void {
+  if (res.writableEnded) return;
+  if (!aborted) {
+    res.write('data: [DONE]\n\n');
+  }
+  res.end();
+}
+
 export function createChatRouter(options: CreateChatRouterOptions = {}): Router {
   const router = Router();
   const sessionStore = new ChatSessionDiskStore({
@@ -127,44 +325,23 @@ export function createChatRouter(options: CreateChatRouterOptions = {}): Router 
     validateRequest({ body: ChatCompletionsBodySchema }),
     async (req: Request, res: Response): Promise<void> => {
       const { body } = getValidated<Record<string, string>, Record<string, unknown>, ChatCompletionsBody>(res);
-      const {
-        sessionId,
-        title,
-        providerId,
-        modelId,
-        systemPrompt,
-        fallbackToLocal,
-        activeFile,
-        messages,
-      } = body;
+      const authReq = req as AuthenticatedRequest;
+      const tenantId = extractRequestTenantId(req);
+      const principalId = authReq.principal?.userId?.trim() || authReq.userId?.trim() || 'anonymous';
+      const sid = body.sessionId || 'default';
 
-      const sid = sessionId || 'default';
-      if (!checkRateLimit(rateLimitMap, sid)) {
+      if (!checkRateLimit(rateLimitMap, `${tenantId}:${principalId}:${sid}`)) {
         sendProblemCode(req, res, 'RATE_LIMIT_EXCEEDED', {
           detail: 'Rate limit exceeded: maximum 30 messages per minute per session.',
         });
         return;
       }
 
-      const env = options.env ?? process.env;
-      const explicitProvider = providerId?.trim();
-      const geminiConfigured = isGeminiConfigured(env);
-      const isVitestOfflineDefault =
-        env['VITEST'] === 'true' && !options.env && !options.geminiClientFactory;
-      const resolvedProvider =
-        explicitProvider || (geminiConfigured && !isVitestOfflineDefault ? 'gemini' : 'no-ai');
-      const resolvedModel =
-        resolvedProvider === 'gemini'
-          ? resolveGeminiModel(modelId, env)
-          : modelId?.trim() || (resolvedProvider === 'no-ai' ? 'local-heuristic-prover' : DEFAULT_GEMINI_MODEL);
-
-      const inputMessages = Array.isArray(messages) ? messages : [];
-      const lastMessage = inputMessages.length > 0 ? inputMessages[inputMessages.length - 1] : null;
-      const prompt = lastMessage?.content || 'Hello';
+      const target = resolveChatTarget(body, options);
 
       // Explicit non-local AI requests when Gemini key is absent: surface clear error unless fallbackToLocal=true
-      if (resolvedProvider === 'gemini' && !geminiConfigured && !fallbackToLocal) {
-        const normalized = normalizeGeminiError(new Error('GEMINI_API_KEY_MISSING'));
+      if (target.resolvedProvider === 'gemini' && !target.geminiConfigured && !body.fallbackToLocal) {
+        const normalized = normalizeGeminiError(new Error('GEMINI_API_KEY_MISSING'), target.knownSecrets);
         sendProblemCode(req, res, 'SERVICE_UNAVAILABLE', {
           error: normalized.code,
           detail: normalized.message,
@@ -172,129 +349,73 @@ export function createChatRouter(options: CreateChatRouterOptions = {}): Router 
         return;
       }
 
-      // Initialize SSE stream
       res.setHeader('Content-Type', 'text/event-stream');
       res.setHeader('Cache-Control', 'no-cache');
       res.setHeader('Connection', 'keep-alive');
 
-      const tenantId = extractRequestTenantId(req);
       const now = Date.now();
-      const existingSession = sessionStore.get(sid, tenantId);
+      const existingSession = await sessionStore.getAsync(sid, tenantId);
       const baseSession: ChatSessionDto = existingSession ?? {
         id: sid,
-        title: title || `Chat ${sid.slice(0, 12)}`,
-        providerId: resolvedProvider,
-        modelId: resolvedModel,
+        title: body.title || `Chat ${sid.slice(0, 12)}`,
+        providerId: target.resolvedProvider,
+        modelId: target.resolvedModel,
         messages: [],
         createdAt: now,
         updatedAt: now,
       };
 
       const persistedUserMsg = {
-        id: lastMessage?.id || `msg-u-${now.toString(36)}`,
-        role: lastMessage?.role || 'user',
-        content: prompt,
-        timestamp: lastMessage?.timestamp ?? now,
+        id: target.lastMessage?.id || `msg-u-${now.toString(36)}`,
+        role: target.lastMessage?.role || 'user',
+        content: target.prompt,
+        timestamp: target.lastMessage?.timestamp ?? now,
         status: 'complete',
       };
 
-      let replyText = '';
-      let replyStatus = 'complete';
-      let replyError: string | undefined;
-      let usedFallback = false;
-
-      if (resolvedProvider === 'gemini' && geminiConfigured) {
-        try {
-          for await (const chunk of streamGeminiChat(
-            {
-              messages: inputMessages.length > 0 ? inputMessages : [{ role: 'user', content: prompt }],
-              modelId: resolvedModel,
-              activeFile,
-              systemPrompt,
-            },
-            env,
-            options.geminiClientFactory,
-          )) {
-            replyText += chunk;
-            res.write(
-              `data: ${JSON.stringify({ text: chunk, provider: 'gemini', model: resolvedModel })}\n\n`,
-            );
-          }
-        } catch (err: unknown) {
-          const normalized = normalizeGeminiError(err);
-          if (fallbackToLocal) {
-            usedFallback = true;
-            const chunks = buildLocalDeterministicReply(prompt, `${resolvedProvider} -> fallback`);
-            for (const chunk of chunks) {
-              replyText += chunk;
-              res.write(
-                `data: ${JSON.stringify({
-                  text: chunk,
-                  provider: 'no-ai',
-                  fallbackUsed: true,
-                  fallbackReason: normalized.code,
-                })}\n\n`,
-              );
-            }
-          } else {
-            replyStatus = 'error';
-            replyError = normalized.message;
-            res.write(
-              `data: ${JSON.stringify({
-                error: { code: normalized.code, message: normalized.message, status: normalized.httpStatus },
-              })}\n\n`,
-            );
-          }
-        }
-      } else {
-        usedFallback = resolvedProvider !== 'no-ai';
-        const chunks = buildLocalDeterministicReply(
-          prompt,
-          resolvedProvider === 'no-ai' ? 'no-ai' : `${resolvedProvider} fallback`,
+      const disconnect = createSseDisconnectController(req, res);
+      try {
+        const outcome = await executeChatCompletionStream(
+          res,
+          body,
+          target,
+          options,
+          disconnect.signal,
         );
-        for (const chunk of chunks) {
-          replyText += chunk;
-          res.write(
-            `data: ${JSON.stringify({
-              text: chunk,
-              provider: 'no-ai',
-              ...(usedFallback ? { fallbackUsed: true, fallbackReason: 'GEMINI_API_KEY_MISSING' } : {}),
-            })}\n\n`,
-          );
-        }
+
+        const persistedAssistantMsg = {
+          id: `msg-a-${Date.now().toString(36)}`,
+          role: 'assistant',
+          content: outcome.replyText,
+          timestamp: Date.now(),
+          status: outcome.replyStatus,
+          ...(outcome.replyError ? { error: outcome.replyError } : {}),
+          ...(outcome.usedFallback ? { fallbackUsed: true } : {}),
+        };
+
+        await sessionStore.upsertAsync(
+          {
+            ...baseSession,
+            providerId: target.resolvedProvider,
+            modelId: target.resolvedModel,
+            updatedAt: Date.now(),
+            messages: [...baseSession.messages, persistedUserMsg, persistedAssistantMsg],
+          },
+          tenantId,
+        );
+
+        finalizeSseResponse(res, disconnect.signal.aborted);
+      } finally {
+        disconnect.cleanup();
       }
-
-      const persistedAssistantMsg = {
-        id: `msg-a-${Date.now().toString(36)}`,
-        role: 'assistant',
-        content: replyText,
-        timestamp: Date.now(),
-        status: replyStatus,
-        ...(replyError ? { error: replyError } : {}),
-        ...(usedFallback ? { fallbackUsed: true } : {}),
-      };
-
-      sessionStore.upsert(
-        {
-          ...baseSession,
-          providerId: resolvedProvider,
-          modelId: resolvedModel,
-          updatedAt: Date.now(),
-          messages: [...baseSession.messages, persistedUserMsg, persistedAssistantMsg],
-        },
-        tenantId,
-      );
-
-      res.write('data: [DONE]\n\n');
-      res.end();
     }
   );
 
   // GET /api/v1/chat/sessions
-  router.get('/sessions', (req: Request, res: Response) => {
+  router.get('/sessions', async (req: Request, res: Response) => {
     const tenantId = extractRequestTenantId(req);
     res.status(200).json({
-      sessions: sessionStore.list(tenantId),
+      sessions: await sessionStore.listAsync(tenantId),
     });
   });
 
@@ -302,10 +423,10 @@ export function createChatRouter(options: CreateChatRouterOptions = {}): Router 
   router.get(
     '/sessions/:id',
     validateRequest({ params: ChatSessionParamSchema }),
-    (req: Request, res: Response): void => {
+    async (req: Request, res: Response): Promise<void> => {
       const tenantId = extractRequestTenantId(req);
       const { params } = getValidated<ChatSessionParam, Record<string, unknown>, unknown>(res);
-      const session = sessionStore.get(params.id, tenantId);
+      const session = await sessionStore.getAsync(params.id, tenantId);
       if (!session) {
         sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', { detail: 'Session not found' });
         return;
@@ -318,10 +439,10 @@ export function createChatRouter(options: CreateChatRouterOptions = {}): Router 
   router.delete(
     '/sessions/:id',
     validateRequest({ params: ChatSessionParamSchema }),
-    (req: Request, res: Response): void => {
+    async (req: Request, res: Response): Promise<void> => {
       const tenantId = extractRequestTenantId(req);
       const { params } = getValidated<ChatSessionParam, Record<string, unknown>, unknown>(res);
-      const exists = sessionStore.delete(params.id, tenantId);
+      const exists = await sessionStore.deleteAsync(params.id, tenantId);
       if (!exists) {
         sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', { detail: 'Session not found' });
         return;
@@ -334,10 +455,10 @@ export function createChatRouter(options: CreateChatRouterOptions = {}): Router 
   router.post(
     '/sessions/:id/export',
     validateRequest({ params: ChatSessionParamSchema }),
-    (req: Request, res: Response): void => {
+    async (req: Request, res: Response): Promise<void> => {
       const tenantId = extractRequestTenantId(req);
       const { params } = getValidated<ChatSessionParam, Record<string, unknown>, unknown>(res);
-      const session = sessionStore.get(params.id, tenantId);
+      const session = await sessionStore.getAsync(params.id, tenantId);
       if (!session) {
         sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', { detail: 'Session not found' });
         return;

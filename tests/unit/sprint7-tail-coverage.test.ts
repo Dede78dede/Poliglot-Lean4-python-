@@ -15,7 +15,7 @@ import {
 } from '../../server/src/middleware/error-handler';
 import { BridgeError } from '../../shared/errors/bridge-error';
 import { ERROR_REGISTRY, createProblemDetails } from '../../shared/errors/error-registry';
-import { bridgeAdapters, MIGRATED_BRIDGES } from '../../src/services/contracts/bridge-envelope-registry';
+import { bridgeAdapters, MIGRATED_BRIDGES } from '../../server/src/services/contracts/bridge-envelope-registry';
 import { searchRouter } from '../../server/src/routes/search';
 import { DefaultProofReuseService } from '../../src/services/proof/reuse/proof-reuse-service';
 import { DiscoveryEngine } from '../../src/services/discovery/DiscoveryEngine';

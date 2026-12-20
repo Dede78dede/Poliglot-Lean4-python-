@@ -63,7 +63,7 @@ import { startLiveYjsSession } from '../../src/services/collaboration/yjs-runtim
 import { authMiddleware, requireRole } from '../../server/src/middleware/auth';
 import { tokenVault } from '../../server/src/services/auth/token-vault';
 import { APP_ROLES } from '../../shared/auth/roles';
-import { FULL_MCP_SERVER_TOOLS, registerFullMcpServerTools } from '../../src/services/mcp/mcp-server';
+import { FULL_MCP_SERVER_TOOLS, registerFullMcpServerTools } from '../../server/src/services/mcp/mcp-server';
 import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { defaultLeanBeamClient } from '../../src/services/mcp/lean-beam-client';
 import {
@@ -433,7 +433,7 @@ describe('Wave 10C — Provenance, Adjudicator, Relay, Notebooks & Workers', () 
     const sess = await startLiveYjsSession({
       wsBaseUrl: `ws://127.0.0.1:${yPort}/yjs`,
       roomId: 'room-1',
-      token: 'tok-1',
+      ticket: 'pgtk.ZGVmYXVsdA.mock',
       userName: 'Bob',
       initialText: 'def x := 1',
       onStatusChange: (s) => statuses.push(s),
@@ -591,20 +591,28 @@ describe('Wave 10C — Provenance, Adjudicator, Relay, Notebooks & Workers', () 
       return r;
     };
 
+    const prevCiBypass = process.env['ALLOW_CI_BYPASS'];
+    const prevCiSecret = process.env['POLYGLOT_CI_TEST_SECRET'];
     process.env['ALLOW_CI_BYPASS'] = 'true';
+    process.env['POLYGLOT_CI_TEST_SECRET'] = 'ephemeral-w10c-ci-secret';
     const nextOk = vi.fn();
-    authMiddleware({ headers: { 'x-polyglot-test-secret': 'polyglot-ci-test-2026' }, query: {}, ip: '127.0.0.1', path: '/p' } as never, mkRes() as never, nextOk);
+    authMiddleware({ headers: { 'x-polyglot-test-secret': 'ephemeral-w10c-ci-secret' }, query: {}, ip: '127.0.0.1', path: '/p' } as never, mkRes() as never, nextOk);
     expect(nextOk).toHaveBeenCalled();
 
     process.env['ALLOW_CI_BYPASS'] = 'false';
     const bypassDenyRes = mkRes();
-    authMiddleware({ headers: { 'x-polyglot-test-secret': 'polyglot-ci-test-2026' }, query: {}, ip: '127.0.0.1', path: '/p' } as never, bypassDenyRes as never, vi.fn());
+    authMiddleware({ headers: { 'x-polyglot-test-secret': 'ephemeral-w10c-ci-secret' }, query: {}, ip: '127.0.0.1', path: '/p' } as never, bypassDenyRes as never, vi.fn());
     expect(bypassDenyRes.statusCode).toBe(401);
+
+    if (prevCiBypass !== undefined) process.env['ALLOW_CI_BYPASS'] = prevCiBypass;
+    else delete process.env['ALLOW_CI_BYPASS'];
+    if (prevCiSecret !== undefined) process.env['POLYGLOT_CI_TEST_SECRET'] = prevCiSecret;
+    else delete process.env['POLYGLOT_CI_TEST_SECRET'];
 
     process.env['NODE_ENV'] = 'development';
     vi.spyOn(tokenVault, 'validateToken').mockReturnValueOnce({ valid: false, expired: true, tokenId: 't1' } as never);
     const expRes = mkRes();
-    authMiddleware({ headers: {}, query: { token: 'expired-tok' }, ip: '127.0.0.1', path: '/sse' } as never, expRes as never, vi.fn());
+    authMiddleware({ headers: { authorization: 'Bearer expired-tok' }, query: {}, ip: '127.0.0.1', path: '/sse' } as never, expRes as never, vi.fn());
     expect(expRes.statusCode).toBe(401);
 
     const noRoleRes = mkRes();

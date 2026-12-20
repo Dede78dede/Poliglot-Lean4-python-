@@ -54,6 +54,109 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function getCanonicalZodType(def: ZodDefLike | undefined): string | undefined {
+  if (!def) return undefined;
+  return typeof def.type === 'string' ? def.type : def.typeName;
+}
+
+function getUnionOptions(def: ZodDefLike): readonly unknown[] {
+  return def.options ?? (def.optionsMap ? Array.from(def.optionsMap.values()) : []);
+}
+
+function isWrapperType(type: string | undefined): boolean {
+  return type === 'optional' || type === 'ZodOptional' || type === 'default' || type === 'ZodDefault';
+}
+
+function isUnionType(type: string | undefined): boolean {
+  return (
+    type === 'union' ||
+    type === 'ZodUnion' ||
+    type === 'discriminatedUnion' ||
+    type === 'ZodDiscriminatedUnion'
+  );
+}
+
+function isDiscriminatedUnionDef(type: string | undefined, def: ZodDefLike): boolean {
+  return type === 'discriminatedUnion' || type === 'ZodDiscriminatedUnion' || (type === 'union' && Boolean(def.discriminator));
+}
+
+function postProcessNullableNode(
+  def: ZodDefLike,
+  out: Record<string, unknown>,
+  options: ExportOptions,
+  isRoot: boolean
+): unknown {
+  const innerType = getCanonicalZodType(getZodDef(def.innerType));
+  if (isUnionType(innerType) && Array.isArray(out.type) && out.type.includes('null')) {
+    const nonNullTypes = out.type.filter((t): t is string => t !== 'null');
+    return {
+      anyOf: [
+        { anyOf: nonNullTypes.map((t) => ({ type: t })) },
+        { type: 'null' },
+      ],
+    };
+  }
+  return postProcessZodJsonSchema(def.innerType, out, options, isRoot);
+}
+
+function postProcessObjectNode(
+  def: ZodDefLike,
+  out: Record<string, unknown>,
+  options: ExportOptions
+): Record<string, unknown> {
+  const shape = typeof def.shape === 'function' ? def.shape() : def.shape;
+  if (!isRecord(out.properties) || !shape) return out;
+  const nextProps: Record<string, unknown> = { ...out.properties };
+  for (const [key, propSchema] of Object.entries(shape)) {
+    if (key in nextProps) {
+      nextProps[key] = postProcessZodJsonSchema(propSchema, nextProps[key], options, false);
+    }
+  }
+  out.properties = nextProps;
+  return out;
+}
+
+function postProcessDiscriminatedUnionNode(
+  def: ZodDefLike,
+  out: Record<string, unknown>,
+  options: ExportOptions
+): Record<string, unknown> {
+  const optList = getUnionOptions(def);
+  const branches = Array.isArray(out.oneOf) ? out.oneOf : Array.isArray(out.anyOf) ? out.anyOf : null;
+  if (branches) {
+    out.oneOf = branches.map((branch, idx) =>
+      postProcessZodJsonSchema(optList[idx], branch, options, false)
+    );
+    delete out.anyOf;
+  }
+  if (def.discriminator) {
+    if (options.emitDiscriminators !== false) {
+      out.discriminator = { propertyName: def.discriminator };
+    } else {
+      delete out.discriminator;
+    }
+  }
+  return out;
+}
+
+function postProcessUnionNode(
+  def: ZodDefLike,
+  out: Record<string, unknown>,
+  options: ExportOptions
+): Record<string, unknown> {
+  const optList = getUnionOptions(def);
+  if (!Array.isArray(out.anyOf) && Array.isArray(out.type)) {
+    out.anyOf = out.type.map((t) => ({ type: t }));
+    delete out.type;
+  }
+  if (Array.isArray(out.anyOf)) {
+    out.anyOf = out.anyOf.map((branch, idx) =>
+      postProcessZodJsonSchema(optList[idx], branch, options, false)
+    );
+  }
+  return out;
+}
+
 /**
  * Post-processes JSON Schema output from `z.toJSONSchema()` so that:
  * 1. `z.discriminatedUnion('kind', ...)` emits `discriminator: { propertyName: 'kind' }`
@@ -68,9 +171,7 @@ function postProcessZodJsonSchema(
   options: ExportOptions,
   isRoot = true
 ): unknown {
-  if (!isRecord(jsonNode)) {
-    return jsonNode;
-  }
+  if (!isRecord(jsonNode)) return jsonNode;
 
   const out: Record<string, unknown> = { ...jsonNode };
   if (isRoot && options.target === 'openapi-3.1' && '$schema' in out) {
@@ -78,48 +179,18 @@ function postProcessZodJsonSchema(
   }
 
   const def = getZodDef(zodNode);
-  if (!def) {
-    return out;
-  }
+  const type = getCanonicalZodType(def);
+  if (!def || !type) return out;
 
-  const type = typeof def.type === 'string' ? def.type : def.typeName;
-
-  // Unwrap wrapper AST nodes to find underlying discriminatedUnion/union/object/array
-  if (type === 'optional' || type === 'ZodOptional' || type === 'default' || type === 'ZodDefault') {
+  if (isWrapperType(type)) {
     return postProcessZodJsonSchema(def.innerType, out, options, isRoot);
   }
-
   if (type === 'nullable' || type === 'ZodNullable') {
-    const innerDef = getZodDef(def.innerType);
-    const innerType = typeof innerDef?.type === 'string' ? innerDef.type : innerDef?.typeName;
-    if (innerType === 'union' || innerType === 'ZodUnion' || innerType === 'discriminatedUnion' || innerType === 'ZodDiscriminatedUnion') {
-      if (Array.isArray(out.type) && out.type.includes('null')) {
-        const nonNullTypes = out.type.filter((t): t is string => t !== 'null');
-        return {
-          anyOf: [
-            { anyOf: nonNullTypes.map((t) => ({ type: t })) },
-            { type: 'null' },
-          ],
-        };
-      }
-    }
-    return postProcessZodJsonSchema(def.innerType, out, options, isRoot);
+    return postProcessNullableNode(def, out, options, isRoot);
   }
-
   if (type === 'object' || type === 'ZodObject') {
-    const shape = typeof def.shape === 'function' ? def.shape() : def.shape;
-    if (isRecord(out.properties) && shape) {
-      const nextProps: Record<string, unknown> = { ...out.properties };
-      for (const [key, propSchema] of Object.entries(shape)) {
-        if (key in nextProps) {
-          nextProps[key] = postProcessZodJsonSchema(propSchema, nextProps[key], options, false);
-        }
-      }
-      out.properties = nextProps;
-    }
-    return out;
+    return postProcessObjectNode(def, out, options);
   }
-
   if (type === 'array' || type === 'ZodArray') {
     const element = def.element ?? def.type;
     if (element && 'items' in out) {
@@ -127,45 +198,113 @@ function postProcessZodJsonSchema(
     }
     return out;
   }
-
-  if (type === 'discriminatedUnion' || type === 'ZodDiscriminatedUnion' || (type === 'union' && def.discriminator)) {
-    const optList = def.options ?? (def.optionsMap ? Array.from(def.optionsMap.values()) : []);
-    if (Array.isArray(out.oneOf)) {
-      out.oneOf = out.oneOf.map((branch, idx) =>
-        postProcessZodJsonSchema(optList[idx], branch, options, false)
-      );
-    } else if (Array.isArray(out.anyOf)) {
-      out.oneOf = out.anyOf.map((branch, idx) =>
-        postProcessZodJsonSchema(optList[idx], branch, options, false)
-      );
-      delete out.anyOf;
-    }
-    if (def.discriminator) {
-      if (options.emitDiscriminators !== false) {
-        out.discriminator = { propertyName: def.discriminator };
-      } else {
-        delete out.discriminator;
-      }
-    }
-    return out;
+  if (isDiscriminatedUnionDef(type, def)) {
+    return postProcessDiscriminatedUnionNode(def, out, options);
   }
-
   if (type === 'union' || type === 'ZodUnion') {
-    const optList = def.options ?? (def.optionsMap ? Array.from(def.optionsMap.values()) : []);
-    if (!Array.isArray(out.anyOf) && Array.isArray(out.type)) {
-      out.anyOf = out.type.map((t) => ({ type: t }));
-      delete out.type;
-    }
-    if (Array.isArray(out.anyOf)) {
-      out.anyOf = out.anyOf.map((branch, idx) =>
-        postProcessZodJsonSchema(optList[idx], branch, options, false)
-      );
-    }
-    return out;
+    return postProcessUnionNode(def, out, options);
   }
-
   return out;
 }
+
+function convertLegacyString(def: ZodDefLike): Record<string, unknown> {
+  const res: Record<string, unknown> = { type: 'string' };
+  for (const check of def.checks ?? []) {
+    if (check.kind === 'min' || check.kind === 'minLength') res.minLength = check.value;
+    if (check.kind === 'max' || check.kind === 'maxLength') res.maxLength = check.value;
+  }
+  return res;
+}
+
+function convertLegacyNumber(def: ZodDefLike): Record<string, unknown> {
+  const res: Record<string, unknown> = { type: 'number' };
+  for (const check of def.checks ?? []) {
+    if (check.kind === 'int') res.type = 'integer';
+    else if (check.kind === 'min') res.minimum = check.value;
+    else if (check.kind === 'max') res.maximum = check.value;
+    else if (check.kind === 'nonnegative') res.minimum = 0;
+  }
+  return res;
+}
+
+function convertLegacyObject(def: ZodDefLike, options: ExportOptions): Record<string, unknown> {
+  const shape = typeof def.shape === 'function' ? def.shape() : def.shape;
+  const properties: Record<string, unknown> = {};
+  const required: string[] = [];
+
+  for (const [key, propSchema] of Object.entries(shape ?? {})) {
+    properties[key] = convertZodToJsonSchema(propSchema, options);
+    const pType = getCanonicalZodType(getZodDef(propSchema));
+    if (!isWrapperType(pType)) required.push(key);
+  }
+
+  return {
+    type: 'object',
+    properties,
+    additionalProperties: false,
+    ...(required.length > 0 ? { required } : {}),
+  };
+}
+
+function convertLegacyUnion(def: ZodDefLike, options: ExportOptions): Record<string, unknown> {
+  const optionsRes = getUnionOptions(def).map((opt) => convertZodToJsonSchema(opt, options));
+  if (!def.discriminator) return { anyOf: optionsRes };
+  return {
+    oneOf: optionsRes,
+    ...(options.emitDiscriminators !== false ? { discriminator: { propertyName: def.discriminator } } : {}),
+  };
+}
+
+type LegacyDefConverter = (
+  def: ZodDefLike,
+  schemaObj: ZodSchemaLike,
+  options: ExportOptions
+) => Record<string, unknown>;
+
+const LEGACY_DEF_CONVERTERS: Readonly<Record<string, LegacyDefConverter>> = {
+  string: (def) => convertLegacyString(def),
+  ZodString: (def) => convertLegacyString(def),
+  number: (def) => convertLegacyNumber(def),
+  ZodNumber: (def) => convertLegacyNumber(def),
+  boolean: () => ({ type: 'boolean' }),
+  ZodBoolean: () => ({ type: 'boolean' }),
+  literal: (def, schemaObj) => ({ const: def.values ? def.values[0] : (def.value ?? schemaObj.value) }),
+  ZodLiteral: (def, schemaObj) => ({ const: def.values ? def.values[0] : (def.value ?? schemaObj.value) }),
+  enum: (def) => ({ type: 'string', enum: def.entries ? Object.values(def.entries) : (def.values ?? []) }),
+  ZodEnum: (def) => ({ type: 'string', enum: def.entries ? Object.values(def.entries) : (def.values ?? []) }),
+  array: (def, _s, options) => ({ type: 'array', items: convertZodToJsonSchema(def.element ?? def.type, options) }),
+  ZodArray: (def, _s, options) => ({ type: 'array', items: convertZodToJsonSchema(def.element ?? def.type, options) }),
+  optional: (def, _s, options) => convertZodToJsonSchema(def.innerType, options),
+  ZodOptional: (def, _s, options) => convertZodToJsonSchema(def.innerType, options),
+  nullable: (def, _s, options) => {
+    const inner = convertZodToJsonSchema(def.innerType, options);
+    return typeof inner.type === 'string'
+      ? { ...inner, type: [inner.type, 'null'] }
+      : { anyOf: [inner, { type: 'null' }] };
+  },
+  ZodNullable: (def, _s, options) => {
+    const inner = convertZodToJsonSchema(def.innerType, options);
+    return typeof inner.type === 'string'
+      ? { ...inner, type: [inner.type, 'null'] }
+      : { anyOf: [inner, { type: 'null' }] };
+  },
+  default: (def, _s, options) => {
+    const inner = convertZodToJsonSchema(def.innerType, options);
+    const defVal = typeof def.defaultValue === 'function' ? (def.defaultValue as () => unknown)() : def.defaultValue;
+    return { ...inner, default: defVal };
+  },
+  ZodDefault: (def, _s, options) => {
+    const inner = convertZodToJsonSchema(def.innerType, options);
+    const defVal = typeof def.defaultValue === 'function' ? (def.defaultValue as () => unknown)() : def.defaultValue;
+    return { ...inner, default: defVal };
+  },
+  object: (def, _s, options) => convertLegacyObject(def, options),
+  ZodObject: (def, _s, options) => convertLegacyObject(def, options),
+  discriminatedUnion: (def, _s, options) => convertLegacyUnion(def, options),
+  ZodDiscriminatedUnion: (def, _s, options) => convertLegacyUnion(def, options),
+  union: (def, _s, options) => convertLegacyUnion(def, options),
+  ZodUnion: (def, _s, options) => convertLegacyUnion(def, options),
+};
 
 /**
  * Fallback converter strictly for synthetic/mock Zod-like objects passed in unit tests.
@@ -177,121 +316,10 @@ function convertLegacyDefLikeToJsonSchema(
   const schemaObj = asZodSchemaLike(schema);
   if (!schemaObj) return {};
   const def = schemaObj.def ?? schemaObj._def;
-  if (!def) return {};
-
-  const type = typeof def.type === 'string' ? def.type : def.typeName;
-
-  switch (type) {
-    case 'string':
-    case 'ZodString': {
-      const res: Record<string, unknown> = { type: 'string' };
-      if (Array.isArray(def.checks)) {
-        for (const check of def.checks) {
-          if (check.kind === 'min' || check.kind === 'minLength') res.minLength = check.value;
-          if (check.kind === 'max' || check.kind === 'maxLength') res.maxLength = check.value;
-        }
-      }
-      return res;
-    }
-    case 'number':
-    case 'ZodNumber': {
-      const res: Record<string, unknown> = { type: 'number' };
-      if (Array.isArray(def.checks)) {
-        for (const check of def.checks) {
-          if (check.kind === 'int') res.type = 'integer';
-          if (check.kind === 'min') res.minimum = check.value;
-          if (check.kind === 'max') res.maximum = check.value;
-          if (check.kind === 'nonnegative') res.minimum = 0;
-        }
-      }
-      return res;
-    }
-    case 'boolean':
-    case 'ZodBoolean':
-      return { type: 'boolean' };
-    case 'literal':
-    case 'ZodLiteral': {
-      const val = def.values ? def.values[0] : (def.value ?? schemaObj.value);
-      return { const: val };
-    }
-    case 'enum':
-    case 'ZodEnum': {
-      const values = def.entries ? Object.values(def.entries) : (def.values ?? []);
-      return { type: 'string', enum: values };
-    }
-    case 'array':
-    case 'ZodArray': {
-      const inner = def.element ?? def.type;
-      return { type: 'array', items: convertZodToJsonSchema(inner, options) };
-    }
-    case 'optional':
-    case 'ZodOptional':
-      return convertZodToJsonSchema(def.innerType, options);
-    case 'nullable':
-    case 'ZodNullable': {
-      const inner = convertZodToJsonSchema(def.innerType, options);
-      if (typeof inner.type === 'string') {
-        return { ...inner, type: [inner.type, 'null'] };
-      }
-      return { anyOf: [inner, { type: 'null' }] };
-    }
-    case 'default':
-    case 'ZodDefault': {
-      const inner = convertZodToJsonSchema(def.innerType, options);
-      const defVal = typeof def.defaultValue === 'function' ? (def.defaultValue as () => unknown)() : def.defaultValue;
-      return { ...inner, default: defVal };
-    }
-    case 'object':
-    case 'ZodObject': {
-      const shape = typeof def.shape === 'function' ? def.shape() : def.shape;
-      const properties: Record<string, unknown> = {};
-      const required: string[] = [];
-
-      for (const [key, propSchema] of Object.entries(shape ?? {})) {
-        properties[key] = convertZodToJsonSchema(propSchema, options);
-        const propLike = asZodSchemaLike(propSchema);
-        const pDef = propLike?.def ?? propLike?._def;
-        const pType = typeof pDef?.type === 'string' ? pDef.type : pDef?.typeName;
-        if (pType !== 'optional' && pType !== 'ZodOptional' && pType !== 'default' && pType !== 'ZodDefault') {
-          required.push(key);
-        }
-      }
-
-      const res: Record<string, unknown> = {
-        type: 'object',
-        properties,
-        additionalProperties: false,
-      };
-      if (required.length > 0) {
-        res.required = required;
-      }
-      return res;
-    }
-    case 'discriminatedUnion':
-    case 'ZodDiscriminatedUnion':
-    case 'union':
-    case 'ZodUnion': {
-      const optList = def.options ?? (def.optionsMap ? Array.from(def.optionsMap.values()) : []);
-      const optionsRes = optList.map((opt) => convertZodToJsonSchema(opt, options));
-      if (def.discriminator) {
-        const res: Record<string, unknown> = { oneOf: optionsRes };
-        if (options.emitDiscriminators !== false) {
-          res.discriminator = { propertyName: def.discriminator };
-        }
-        return res;
-      }
-      return { anyOf: optionsRes };
-    }
-    case 'record':
-    case 'any':
-    case 'unknown':
-    case 'ZodRecord':
-    case 'ZodAny':
-    case 'ZodUnknown':
-      return { type: 'object' };
-    default:
-      return { type: 'object' };
-  }
+  const type = getCanonicalZodType(def);
+  if (!def || !type) return {};
+  const converter = LEGACY_DEF_CONVERTERS[type];
+  return converter ? converter(def, schemaObj, options) : { type: 'object' };
 }
 
 export function convertZodToJsonSchema(

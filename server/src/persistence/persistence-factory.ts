@@ -121,10 +121,12 @@ export async function createPersistenceStore(
 ): Promise<PersistenceStore> {
   const config = resolvePersistenceConfig(env, overrides);
   if (config.dialect !== 'postgres') {
-    return createPersistenceStoreSync(overrides, env);
+    const store = createPersistenceStoreSync(overrides, env);
+    await store.migrate();
+    return store;
   }
   const pool = overrides.pgPool ?? (await createPostgresPoolFromUrl(config.databaseUrl ?? ''));
   const store = new PostgresPersistenceStore(pool);
-  await store.applyMigrations();
+  await store.migrate();
   return store;
 }

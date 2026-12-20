@@ -205,7 +205,7 @@ export class ContextEngineService {
     const lines = code.split('\n');
 
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i]!;
+      const line = lines[i] ?? '';
       // Suggest above sorry or by declarations
       if (line.includes('sorry') || /:=\s*by\s*$/.test(line.trim())) {
         const lineNum = i + 1;
@@ -270,7 +270,7 @@ export class ContextEngineService {
     if (language === 'python') {
       // Find function calls with literal arguments like np.array([...]) or range(10)
       for (let i = 0; i < lines.length; i++) {
-        const line = lines[i]!;
+        const line = lines[i] ?? '';
         const rangeMatch = /range\((\d+)\)/.exec(line);
         if (rangeMatch) {
           hints.push({
@@ -284,7 +284,7 @@ export class ContextEngineService {
     } else if (language === 'lean4') {
       // Lean 4 type annotations above definitions without explicit types
       for (let i = 0; i < lines.length; i++) {
-        const line = lines[i]!;
+        const line = lines[i] ?? '';
         const defMatch = /def\s+([a-zA-Z0-9_]+)\s*:=/.exec(line);
         if (defMatch) {
           hints.push({

@@ -1,0 +1,128 @@
+{
+  "sprint": 3,
+  "specId": "PCS-ENG-SPEC-5S-2026-12-14-001",
+  "candidateVersion": "2.3.0-rc",
+  "gitSha": "UNAVAILABLE_NO_GIT",
+  "nodeVersion": "v22.24.0",
+  "lockfileSha256": "2d6140173b7e7354d957e4c9a62a9dce482edc4cd59e1e515549065b8941bcbf",
+  "generatedAt": "2026-12-17T11:32:33.844Z",
+  "gates": {
+    "G0": "BLOCKED_EXTERNAL_INFRA",
+    "G1_DOCKER_BUILD": "BLOCKED_EXTERNAL_INFRA",
+    "G2_SQLITE_AND_PG_CONTRACT": "PASS",
+    "G2_LIVE_POSTGRES": "BLOCKED_EXTERNAL_INFRA",
+    "G3_UNIT_AST_CRYPTO": "PASS",
+    "G3_LIVE_CONTAINER": "BLOCKED_EXTERNAL_INFRA",
+    "G4_COVERAGE_90": "PASS",
+    "G5_PENDING_SPRINTS_4_5": "PENDING_SPRINT_4"
+  },
+  "coverage": {
+    "lines": {
+      "total": 19744,
+      "covered": 19159,
+      "skipped": 0,
+      "pct": 97.03
+    },
+    "statements": {
+      "total": 20983,
+      "covered": 20149,
+      "skipped": 0,
+      "pct": 96.02
+    },
+    "functions": {
+      "total": 3936,
+      "covered": 3706,
+      "skipped": 0,
+      "pct": 94.15
+    },
+    "branches": {
+      "total": 15943,
+      "covered": 14352,
+      "skipped": 0,
+      "pct": 90.02
+    },
+    "branchesTrue": {
+      "total": 0,
+      "covered": 0,
+      "skipped": 0,
+      "pct": "Unknown"
+    }
+  },
+  "testsExecuted": [
+    {
+      "suite": "verify-all (Suites 134-172)",
+      "passed": 39,
+      "failed": 0,
+      "checks": 232
+    },
+    {
+      "suite": "verify-extended (Suites 173-200)",
+      "passed": 28,
+      "failed": 0,
+      "checks": 137
+    },
+    {
+      "suite": "verify-phase15 (Suites 201-202)",
+      "passed": 2,
+      "failed": 0,
+      "checks": 12
+    },
+    {
+      "suite": "suite-156-mcp-compliance",
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "suite": "sprint3-vitest-suites (db-contract, security-tenancy, protocol-security)",
+      "passed": 24,
+      "failed": 0
+    },
+    {
+      "suite": "vitest-coverage-sharded (26 shards)",
+      "passed": 26,
+      "failed": 0
+    }
+  ],
+  "artifactsProduced": [
+    "server/src/persistence/persistence-types.ts",
+    "server/src/persistence/persistence-factory.ts",
+    "server/src/persistence/sqlite-persistence.ts",
+    "server/src/persistence/postgres-persistence.ts",
+    "server/src/persistence/migrations/001_multi_tenant_rls.sql",
+    "server/src/persistence/migrations/002_sprint3_multi_tenant_rls.sql",
+    "server/src/middleware/auth.ts",
+    "server/src/services/auth/token-vault.ts",
+    "server/src/services/auth/user-store.ts",
+    "server/src/services/collaboration/workspace-store.ts",
+    "server/src/routes/auth.ts",
+    "server/src/routes/workspaces.ts",
+    "server/src/routes/settings.ts",
+    "server/src/routes/collaboration.ts",
+    "server/src/routes/route-manifest.ts",
+    "scripts/generate-sprint3-evidence.ts",
+    "tests/unit/sprint3-db-contract.test.ts",
+    "tests/integration/sprint3-security-tenancy.test.ts",
+    "tests/e2e/sprint3-protocol-security.test.ts",
+    "reports/sprint-3/SPRINT_3_REPORT.md",
+    "reports/sprint-3/sprint-3-evidence-report.json"
+  ],
+  "blockingIssues": [
+    {
+      "code": "EXTERNAL_POSTGRES_AND_DOCKER_UNAVAILABLE",
+      "gates": [
+        "G1_DOCKER_BUILD",
+        "G2_LIVE_POSTGRES",
+        "G3_LIVE_CONTAINER"
+      ],
+      "status": "BLOCKED_EXTERNAL_INFRA"
+    },
+    {
+      "code": "NO_GIT_WORKTREE_IN_SANDBOX",
+      "gates": [
+        "G0"
+      ],
+      "status": "BLOCKED_EXTERNAL_INFRA"
+    }
+  ],
+  "nextSprintReady": true
+}

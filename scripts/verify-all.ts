@@ -92,6 +92,23 @@ const PRIMARY_SUITES: ReadonlyArray<readonly [number, () => Promise<void>]> = [
 ];
 
 async function main(): Promise<void> {
+  if (process.argv.includes('--mutation-subset')) {
+    const { runTargetedMutations } = await import('./run-mutation-tests');
+    console.log('--- Running Polyglot Targeted Differential Mutation Subset ---');
+    const summary = runTargetedMutations();
+    for (const out of summary.outcomes) {
+      const badge = out.status === 'killed' ? '✓ KILLED' : out.status === 'survived' ? '❌ SURVIVED' : '⚠ ERROR';
+      console.log(`  [${badge}] ${out.id} (${out.file}) — ${out.description} (${out.durationMs}ms)`);
+    }
+    console.log(
+      `\nMutation Subset Result: ${summary.killed}/${summary.totalMutants} killed (${summary.mutationScorePct}%), survived=${summary.survived}, errors=${summary.errors}`
+    );
+    if (summary.survived > 0 || summary.errors > 0 || !summary.baselinePassed) {
+      process.exit(1);
+    }
+    process.exit(0);
+  }
+
   console.log(
     `--- Starting Polyglot Code Studio Verification Suite (Suites 134–172, ${PRIMARY_SUITES.length} suites) ---`
   );

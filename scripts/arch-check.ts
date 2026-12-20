@@ -220,11 +220,17 @@ export function runArchitectureCheck(rootDir = process.cwd()): {
       }
 
       // Rule: client-no-server-runtime
+      // Sprint 4 (S4.1) eliminated all legacy src/ -> server/src/ runtime imports.
+      // Zero src/ -> server/src/ runtime imports are permitted.
+      const SPRINT4_LEGACY_CLIENT_TO_SERVER_ALLOWLIST = new Set<string>([]);
+
       if (
         /^src\//.test(fromRel) &&
+        !isTypeOnly &&
         (
           /^(express|ws|node:(fs|path|http|https|child_process|os|net|tls|stream|zlib|readline|buffer|url)|fs|path|child_process)(\/|$)/.test(resolvedRel) ||
-          /^server\/src\/(middleware|routes|app|services\/auth|services\/workspace|services\/collaboration\/hocuspocus-server|services\/lean-tooling\/lspec-ci-template-generator|services\/lean-project-runner|services\/session-manager|services\/kimina-client-proxy)/.test(resolvedRel)
+          (/^server\/src\//.test(resolvedRel) &&
+            !SPRINT4_LEGACY_CLIENT_TO_SERVER_ALLOWLIST.has(`${fromRel}->${resolvedRel}`))
         )
       ) {
         violations.push({

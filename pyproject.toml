@@ -35,15 +35,41 @@ exclude = ["scripts/archive/**"]
 
 [tool.ruff.lint]
 select = [
-    "E",   # pycodestyle errors
-    "W",   # pycodestyle warnings
-    "F",   # Pyflakes
-    "I",   # isort
-    "B",   # flake8-bugbear
-    "UP",  # pyupgrade
-    "SIM", # flake8-simplify
+    "E",     # pycodestyle errors
+    "W",     # pycodestyle warnings
+    "F",     # Pyflakes
+    "I",     # isort
+    "B",     # flake8-bugbear
+    "UP",    # pyupgrade
+    "SIM",   # flake8-simplify
+    "N",     # pep8-naming
+    "D",     # pydocstyle (PEP 257)
+    "ANN",   # flake8-annotations (PEP 484)
+    "C4",    # flake8-comprehensions
+    "PERF",  # Perflint
+    "RET",   # flake8-return
+    "ARG",   # flake8-unused-arguments
+    "PTH",   # flake8-use-pathlib
+    "DTZ",   # flake8-datetimez
+    "RUF",   # Ruff-specific rules
+    "S",     # flake8-bandit (security)
+    "PT",    # flake8-pytest-style
+    "TC",    # flake8-type-checking
+    "ASYNC", # flake8-async
 ]
-ignore = []
+ignore = [
+    "D104",  # Missing docstring in public package (__init__.py)
+    "D203",  # Incompatible with D211 (no-blank-line-before-class)
+    "D213",  # Incompatible with D212 (multi-line-summary-first-line)
+    "S101",  # Allow assert in pytest test suites
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "ANN", "D100", "D101", "D102", "D103"]
+"schemas/generated_contracts.py" = ["D", "E501"]
 
 [tool.mypy]
 python_version = "3.11"

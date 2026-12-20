@@ -20,6 +20,7 @@ import {
 } from '../../types/epistemic-status';
 import { BridgeError } from '../../../shared/errors/bridge-error';
 import { createLogger, StructuredLogger } from '../../../shared/logging/logger';
+import { randomId } from '../../../shared/utils/csprng';
 import { femevEngine } from './femev-engine';
 import { femevOrchestrator } from './femev-orchestrator';
 
@@ -179,7 +180,7 @@ export class EvidenceTimelineService {
   ): Promise<TimelineEntry> {
     const correlationId = entry.correlationId ?? StructuredLogger.generateCorrelationId();
     const timestamp = entry.timestamp ?? new Date().toISOString();
-    const id = entry.id ?? `timeline-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const id = entry.id ?? randomId('timeline', 5);
 
     this.logger.info(`Validating and appending evidence for declaration ${declarationId}`, correlationId, {
       actor: entry.actor,

@@ -49,6 +49,23 @@ const THRESHOLDS = {
   statements: 90,
 } as const;
 
+const CRITICAL_SECURITY_MODULES = [
+  'shared/utils/safe-regexp.ts',
+  'shared/security/mcp-origin.ts',
+  'server/src/middleware/auth.ts',
+  'server/src/middleware/error-classifiers.ts',
+  'server/src/middleware/error-handler.ts',
+  'server/src/middleware/ownership.ts',
+  'server/src/middleware/rate-limit.ts',
+  'server/src/middleware/security-headers.ts',
+  'server/src/middleware/validate-request.ts',
+  'server/src/services/verification/hybrid-adjudicator.ts',
+  'server/src/services/verification/adjudicator-comparability.ts',
+  'server/src/services/verification/server-provenance.ts',
+] as const;
+
+const SECURITY_METRICS = ['lines', 'branches', 'functions', 'statements'] as const;
+
 function collectTestFiles(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];
   const results: string[] = [];
@@ -73,6 +90,8 @@ function discoverVitestFiles(rootDir: string): string[] {
     ...collectTestFiles(path.join(rootDir, 'tests/property')).map(rel),
     'tests/when-operators.test.ts',
     'tests/phase-14/suite-177-testing-discipline.test.ts',
+    'tests/phase-10.5/femev-soundness.test.ts',
+    ...collectTestFiles(path.join(rootDir, 'tests/phase-15')).map(rel),
   ].filter((f) => fs.existsSync(path.join(rootDir, f)));
 
   return Array.from(new Set(candidates)).sort();
@@ -121,8 +140,14 @@ function buildShards(allFiles: string[]): Array<{ name: string; files: string[];
         (f) =>
           f.startsWith('tests/property/') ||
           f === 'tests/when-operators.test.ts' ||
-          f.includes('suite-177-'),
+          f.includes('suite-177-') ||
+          f === 'tests/phase-10.5/femev-soundness.test.ts',
       ),
+      maxOldSpaceMb: 1280,
+    },
+    {
+      name: 'shard-06b-phase15',
+      files: take((f) => f.startsWith('tests/phase-15/')),
       maxOldSpaceMb: 1280,
     },
   ];
@@ -348,19 +373,61 @@ function main(): void {
     }
 
     const failures: string[] = [];
-    for (const metric of ['lines', 'branches', 'functions', 'statements'] as const) {
+    for (const metric of SECURITY_METRICS) {
       if (total[metric].pct < THRESHOLDS[metric]) {
-        failures.push(`${metric} ${total[metric].pct}% < ${THRESHOLDS[metric]}%`);
+        failures.push(`global ${metric} ${total[metric].pct}% < ${THRESHOLDS[metric]}%`);
       }
     }
 
-    if (failures.length > 0) {
-      console.error(`\n❌ Global coverage thresholds failed: ${failures.join(', ')}`);
+    const summaryByRel = new Map<string, CoverageSummaryData>();
+    for (const [absFile, fileSummary] of Object.entries(summaryOutput)) {
+      if (absFile === 'total') continue;
+      const relFile = path.relative(rootDir, absFile).split(path.sep).join('/');
+      summaryByRel.set(relFile, fileSummary);
+    }
+
+    const securityFailures: string[] = [];
+    console.log(`\nCritical Security Modules Gate (>= 90% per file across ${CRITICAL_SECURITY_MODULES.length} modules):`);
+    for (const modulePath of CRITICAL_SECURITY_MODULES) {
+      const modSummary = summaryByRel.get(modulePath);
+      if (!modSummary) {
+        securityFailures.push(`${modulePath}: missing from merged coverage report`);
+        console.log(`  - FAIL ${modulePath}: MISSING`);
+        continue;
+      }
+      const modGaps: string[] = [];
+      for (const metric of SECURITY_METRICS) {
+        if (modSummary[metric].pct < THRESHOLDS[metric]) {
+          modGaps.push(`${metric}=${modSummary[metric].pct}% < ${THRESHOLDS[metric]}%`);
+        }
+      }
+      if (modGaps.length > 0) {
+        securityFailures.push(`${modulePath}: ${modGaps.join(', ')}`);
+        console.log(
+          `  - FAIL ${modulePath}: lines=${modSummary.lines.pct}% stmts=${modSummary.statements.pct}% fn=${modSummary.functions.pct}% br=${modSummary.branches.pct}%`,
+        );
+      } else {
+        console.log(
+          `  - PASS ${modulePath}: lines=${modSummary.lines.pct}% stmts=${modSummary.statements.pct}% fn=${modSummary.functions.pct}% br=${modSummary.branches.pct}%`,
+        );
+      }
+    }
+
+    if (failures.length > 0 || securityFailures.length > 0) {
+      if (failures.length > 0) {
+        console.error(`\n❌ Global coverage thresholds failed: ${failures.join(', ')}`);
+      }
+      if (securityFailures.length > 0) {
+        console.error(`\n❌ Critical security module thresholds failed (${securityFailures.length}):`);
+        for (const err of securityFailures) {
+          console.error(`   • ${err}`);
+        }
+      }
       process.exitCode = 1;
       return;
     }
 
-    console.log('\n✓ All global V8 coverage thresholds (>= 90%) PASSED.');
+    console.log('\n✓ All global and critical security module V8 coverage thresholds (>= 90%) PASSED.');
   } finally {
     if (!opts.keepShards) {
       fs.rmSync(shardBaseDir, { recursive: true, force: true });

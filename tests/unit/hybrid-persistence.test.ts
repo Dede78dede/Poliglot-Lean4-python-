@@ -310,13 +310,13 @@ describe('Hybrid Multi-Tenant Persistence (SQLite WAL + Postgres RLS)', () => {
 
     await sqlite.upsertUser(userAlpha);
     await sqlite.upsertUser(userBeta);
-    expect(() =>
-      sqlite.upsertUserSync({
+    await expect(
+      sqlite.upsertUser({
         ...userAlpha,
         id: 'u-alpha-dup',
         username: 'SHARED_ADMIN',
       }),
-    ).toThrow('USERNAME_ALREADY_EXISTS');
+    ).rejects.toThrow('USERNAME_ALREADY_EXISTS');
 
     await sqlite.upsertChatSession({
       tenantId: 'tenant-alpha',
@@ -430,11 +430,19 @@ describe('Hybrid Multi-Tenant Persistence (SQLite WAL + Postgres RLS)', () => {
     });
 
     // Reject invalid X-Tenant-Id
+    const prevBadTenantCiSecret = process.env['POLYGLOT_CI_TEST_SECRET'];
+    const prevBadTenantAllow = process.env['ALLOW_CI_BYPASS'];
+    process.env['ALLOW_CI_BYPASS'] = 'true';
+    process.env['POLYGLOT_CI_TEST_SECRET'] = 'ephemeral-hybrid-ci-secret';
     const badTenantRes = await request(app)
       .get('/api/v1/settings')
       .set('X-Tenant-Id', 'bad/tenant')
-      .set('X-Polyglot-Test-Secret', 'polyglot-ci-test-2026');
+      .set('X-Polyglot-Test-Secret', 'ephemeral-hybrid-ci-secret');
     expect(badTenantRes.status).toBe(400);
+    if (prevBadTenantCiSecret !== undefined) process.env['POLYGLOT_CI_TEST_SECRET'] = prevBadTenantCiSecret;
+    else delete process.env['POLYGLOT_CI_TEST_SECRET'];
+    if (prevBadTenantAllow !== undefined) process.env['ALLOW_CI_BYPASS'] = prevBadTenantAllow;
+    else delete process.env['ALLOW_CI_BYPASS'];
 
     // Bootstrap same admin username separately in two tenants
     const bootA = await request(app)
@@ -516,22 +524,23 @@ describe('Hybrid Multi-Tenant Persistence (SQLite WAL + Postgres RLS)', () => {
     expect(checkB.status).toBe(200);
     expect(checkB.body.settings.editor.fontSize).not.toBe(19);
 
-    // Direct UserStore + ChatSessionDiskStore invariants with SQLite
+    // Direct UserStore + ChatSessionDiskStore async invariants with SQLite
     const directUsers = new UserStore({ persistence: sqlite, tenantId: 'org-alpha' });
-    const ver = directUsers.createUser({
+    const ver = await directUsers.createUserAsync({
       username: 'verifier_1',
       password: 'Password123!',
       role: APP_ROLES.VERIFIER,
+      tenantId: 'org-alpha',
     });
-    expect(directUsers.authenticate('verifier_1', 'Password123!')?.id).toBe(ver.id);
-    expect(directUsers.authenticate('verifier_1', 'wrong-pass')).toBeNull();
-    expect(directUsers.updateUserRole(ver.id, APP_ROLES.COLLABORATOR).role).toBe(APP_ROLES.COLLABORATOR);
-    expect(directUsers.deleteUser(ver.id)).toBe(true);
+    expect((await directUsers.authenticateAsync('verifier_1', 'Password123!', 'org-alpha'))?.id).toBe(ver.id);
+    expect(await directUsers.authenticateAsync('verifier_1', 'wrong-pass', 'org-alpha')).toBeNull();
+    expect((await directUsers.updateUserRoleAsync(ver.id, APP_ROLES.COLLABORATOR, 'org-alpha')).role).toBe(APP_ROLES.COLLABORATOR);
+    expect(await directUsers.deleteUserAsync(ver.id, 'org-alpha')).toBe(true);
 
     const directChats = new ChatSessionDiskStore({ persistence: sqlite, tenantId: 'org-alpha' });
-    expect(directChats.list()).toHaveLength(1);
-    expect(directChats.get('sess-alpha-1')?.id).toBe('sess-alpha-1');
-    expect(directChats.delete('sess-alpha-1')).toBe(true);
+    expect(await directChats.listAsync('org-alpha')).toHaveLength(1);
+    expect((await directChats.getAsync('sess-alpha-1', 'org-alpha'))?.id).toBe('sess-alpha-1');
+    expect(await directChats.deleteAsync('sess-alpha-1', 'org-alpha')).toBe(true);
 
     await sqlite.close();
   });
@@ -644,9 +653,9 @@ describe('Hybrid Multi-Tenant Persistence (SQLite WAL + Postgres RLS)', () => {
     expect(reloadedChats.delete('c-disk-1')).toBe(true);
     expect(reloadedChats.delete('missing')).toBe(false);
 
-    // ChatSessionDiskStore with persistence get() miss
+    // ChatSessionDiskStore with persistence getAsync() miss
     const memChatStore = new ChatSessionDiskStore({ persistence: mem, tenantId: 't-same' });
-    expect(memChatStore.get('nonexistent')).toBeUndefined();
+    expect(await memChatStore.getAsync('nonexistent', 't-same')).toBeUndefined();
   });
 
   it('covers server Settings encryption/export/import, GeminiProxy errors/tactics, and Auth/MCP middleware branches', async () => {
@@ -759,13 +768,17 @@ describe('Hybrid Multi-Tenant Persistence (SQLite WAL + Postgres RLS)', () => {
       expect(deniedBypassLogout.status).toBe(401);
 
       const prevCiBypass = process.env['ALLOW_CI_BYPASS'];
+      const prevCiSecret = process.env['POLYGLOT_CI_TEST_SECRET'];
       process.env['ALLOW_CI_BYPASS'] = 'true';
+      process.env['POLYGLOT_CI_TEST_SECRET'] = 'ephemeral-logout-ci-secret';
       const ciLogout = await request(authApp)
         .post('/api/v1/auth/logout')
-        .set('X-Polyglot-Test-Secret', 'polyglot-ci-test-2026');
+        .set('X-Polyglot-Test-Secret', 'ephemeral-logout-ci-secret');
       expect(ciLogout.status).toBe(200);
       if (prevCiBypass !== undefined) process.env['ALLOW_CI_BYPASS'] = prevCiBypass;
       else delete process.env['ALLOW_CI_BYPASS'];
+      if (prevCiSecret !== undefined) process.env['POLYGLOT_CI_TEST_SECRET'] = prevCiSecret;
+      else delete process.env['POLYGLOT_CI_TEST_SECRET'];
       await sqliteAuth.close();
 
       // Gemini proxy normalizations, stream, suggestGeminiTactics, repairGeminiProof

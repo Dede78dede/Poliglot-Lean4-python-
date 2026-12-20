@@ -58,6 +58,7 @@ export const NotebookPanel: React.FC = () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          name: notebook.name,
           notebookId: notebook.id,
           action,
           cellId,
@@ -65,7 +66,7 @@ export const NotebookPanel: React.FC = () => {
         }),
       });
     } catch {
-      // Local notebook worker continues seamlessly when offline/unauthenticated
+      // Non-fatal fallback: local notebook worker continues offline/unauthenticated
     }
   };
 

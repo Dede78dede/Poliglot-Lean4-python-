@@ -127,6 +127,18 @@ export class WorkspaceLeaseService {
     if (existingNode.status === 'kernel_verified') {
       return { result: { success: false, code: 'CONFLICT_ALREADY_CLAIMED', message: 'Cannot release verified node' } };
     }
+    if (existingNode.claim && existingNode.claim.userId !== userId) {
+      const expiresAt = existingNode.claim.expiresAt ?? existingNode.claim.claimedAt + this.claimTtlMs;
+      if (Date.now() < expiresAt) {
+        return {
+          result: {
+            success: false,
+            code: 'CONFLICT_ALREADY_CLAIMED',
+            message: `Cannot release node claimed by ${existingNode.claim.userName}`,
+          },
+        };
+      }
+    }
 
     const now = Date.now();
     const updatedNode: BlueprintNode = {

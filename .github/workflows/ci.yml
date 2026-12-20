@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -24,6 +25,9 @@ jobs:
 
       - name: Install Dependencies
         run: npm ci --ignore-scripts
+
+      - name: Candidate Version Consistency Check
+        run: npm run check:version
 
       - name: Typecheck & ESLint (Root, App, Server, Shared)
         run: npm run lint
@@ -58,6 +62,9 @@ jobs:
       - name: Bundle Budget Gate (ADR-017)
         run: npm run bundle:measure
 
+      - name: Multilayer Audit Scorecard & Ratchet Gate
+        run: npm run audit:full
+
       - name: Sharded V8 Coverage Gate (>= 90% Lines/Branches/Functions/Statements)
         run: npm run test:coverage
 
@@ -67,6 +74,9 @@ jobs:
       - name: Run Extended Polyglot Verification Suite (Suites 173-200)
         run: npm run test:extended
 
+      - name: Run Phase 15 Hardening Suites (Suites 201+)
+        run: npm run test:phase15
+
       - name: Run MCP 2026-07-28 Compliance Suite
         run: npm run test:mcp
 
@@ -74,6 +84,33 @@ jobs:
         run: |
           chmod +x scripts/seal-integrity-sweep.sh
           ./scripts/seal-integrity-sweep.sh
+
+  lean-external-replay:
+    name: Optional Lean 4 External Kernel Replay (leanchecker / SafeVerify / Comparator)
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' || vars.ENABLE_LEAN_CI == 'true'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Probe Lean External Kernel Replay Tools
+        run: |
+          set -euo pipefail
+          if ! command -v lake >/dev/null 2>&1; then
+            echo "SKIPPED-ENV: Lean toolchain (lake) not installed on this runner; configure elan or self-hosted Lean runner to run external kernel replay."
+            exit 0
+          fi
+          if [ -f lakefile.lean ] || [ -f lakefile.toml ]; then
+            lake env leanchecker || echo "SKIPPED-ENV: leanchecker not installed in Lake project."
+          else
+            echo "SKIPPED-ENV: No root lakefile present; external kernel replay runs per verified Lean project artifact."
+          fi
+          for tool in SafeVerify Comparator; do
+            if command -v "$tool" >/dev/null 2>&1; then
+              echo "FOUND: $tool available on PATH."
+            else
+              echo "SKIPPED-ENV: $tool not installed on runner."
+            fi
+          done
 
   python-qa:
     name: Python Contracts, Ruff Lint, Mypy Strict & Pytest Coverage

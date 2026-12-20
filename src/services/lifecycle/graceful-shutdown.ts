@@ -5,6 +5,11 @@
  * Lungo, and LeanCert runs before process termination.
  */
 
+import { createLogger } from '../../../shared/logging/logger';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
+
+const logger = createLogger('graceful-shutdown');
+
 export interface ShutdownTask {
   readonly id: string;
   readonly name: string;
@@ -76,8 +81,11 @@ export class GracefulShutdownManager {
           setTimeout(() => reject(new Error('SHUTDOWN_TIMEOUT')), task.timeoutMs)
         );
         await Promise.race([task.handler(), timeoutPromise]);
-      } catch {
-        // Log non-blocking error and proceed with shutdown
+      } catch (err: unknown) {
+        logger.warn('Non-blocking shutdown task failed; proceeding with shutdown', undefined, {
+          taskId: task.id,
+          error: getErrorMessage(err),
+        });
       }
     }
   }

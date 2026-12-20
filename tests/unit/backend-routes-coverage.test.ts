@@ -69,7 +69,15 @@ describe('Backend Routes Full Coverage Suite (Supertest)', () => {
       return r.body.rawToken as string;
     };
 
-    verifierToken = await mkTok(APP_ROLES.VERIFIER);
+    // Ensure verifierToken belongs to a distinct authenticated user for cross-user claim conflict tests
+    await request(app)
+      .post('/api/v1/auth/users')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ username: 'covverifier', password: 'CovVerifierPassword123!', role: APP_ROLES.VERIFIER });
+    const verLogin = await request(app)
+      .post('/api/v1/auth/login')
+      .send({ username: 'covverifier', password: 'CovVerifierPassword123!' });
+    verifierToken = verLogin.body.token as string;
     collaboratorToken = await mkTok(APP_ROLES.COLLABORATOR);
     viewerToken = await mkTok(APP_ROLES.VIEWER);
   });
@@ -239,7 +247,7 @@ describe('Backend Routes Full Coverage Suite (Supertest)', () => {
     expect(claimOk.status).toBe(200);
     const claimConflict = await request(app)
       .post(`/api/v1/workspaces/${wsId}/blueprint/claim`)
-      .set(authCollab)
+      .set(authVerif)
       .send({ nodeId: 'thmA', userId: 'u2', userName: 'Bob' });
     expect(claimConflict.status).toBe(409);
 
@@ -249,11 +257,11 @@ describe('Backend Routes Full Coverage Suite (Supertest)', () => {
       .send({ nodeId: 'thmA', proofCode: 'theorem thmA : True := by sorry', userId: 'u1', userName: 'Ada' });
     expect([400, 422]).toContain(verifySorry.status);
 
-    const verifyOk = await request(app)
+    const verifyUnconfirmed = await request(app)
       .post(`/api/v1/workspaces/${wsId}/blueprint/verify`)
       .set(authVerif)
       .send({ nodeId: 'thmA', proofCode: 'theorem thmA : True := by exact True.intro', userId: 'u1', userName: 'Ada' });
-    expect(verifyOk.status).toBe(200);
+    expect([422, 503]).toContain(verifyUnconfirmed.status);
 
     const relBad = await request(app).post(`/api/v1/workspaces/${wsId}/blueprint/release`).set(authCollab).send({});
     expect(relBad.status).toBe(400);

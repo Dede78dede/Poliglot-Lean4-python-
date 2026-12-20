@@ -42,8 +42,8 @@ export class StatusBarRegistry extends ExternalStoreBase<readonly StatusBarItemD
 
     // Check if any property actually changed
     let hasChange = false;
-    for (const [key, val] of Object.entries(partial)) {
-      if ((existing as unknown as Record<string, unknown>)[key] !== val) {
+    for (const key of Object.keys(partial) as (keyof StatusBarItemDescriptor)[]) {
+      if (existing[key] !== partial[key]) {
         hasChange = true;
         break;
       }

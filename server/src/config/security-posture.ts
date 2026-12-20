@@ -20,10 +20,15 @@ export function assertProductionSecurityPosture(
   // 1. Validate canonical JCS HMAC provenance secret and single-instance lock
   resolveServerProvenanceKeyRing(env);
 
-  // 2. Forbid CI auth bypass in production
+  // 2. Forbid CI auth bypass and static test secrets in production
   if (env['ALLOW_CI_BYPASS'] === 'true') {
     throw new Error(
       'CRITICAL SECURITY VIOLATION: ALLOW_CI_BYPASS=true is strictly forbidden in production.',
+    );
+  }
+  if (env['POLYGLOT_CI_TEST_SECRET']?.trim()) {
+    throw new Error(
+      'CRITICAL SECURITY VIOLATION: POLYGLOT_CI_TEST_SECRET must not be configured in production.',
     );
   }
 
@@ -46,6 +51,21 @@ export function assertProductionSecurityPosture(
   if (!env['POLYGLOT_SETTINGS_ENCRYPTION_KEY']?.trim()) {
     throw new Error(
       'CRITICAL SECURITY VIOLATION: Production requires non-empty POLYGLOT_SETTINGS_ENCRYPTION_KEY.',
+    );
+  }
+
+  // 5. Reject weak bootstrap token or admin passcode when configured in production
+  const bootstrapToken = env['POLYGLOT_BOOTSTRAP_TOKEN']?.trim();
+  if (bootstrapToken && bootstrapToken.length < 16) {
+    throw new Error(
+      'CRITICAL SECURITY VIOLATION: POLYGLOT_BOOTSTRAP_TOKEN must be at least 16 characters in production.',
+    );
+  }
+
+  const adminPasscode = env['POLYGLOT_ADMIN_PASSCODE']?.trim();
+  if (adminPasscode && adminPasscode.length < 12) {
+    throw new Error(
+      'CRITICAL SECURITY VIOLATION: POLYGLOT_ADMIN_PASSCODE must be at least 12 characters in production.',
     );
   }
 }

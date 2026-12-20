@@ -14,6 +14,8 @@ projects_store/
 data/users.json
 data/tokens.json
 data/settings.json
+data/.settings.key
+data/chat-sessions.json
 *.log
 .env*
 !.env.example

@@ -19,7 +19,15 @@ export async function runSuite168(): Promise<void> {
   console.log('Running Suite 168: Modular IDE Workspace & A11y (6 sub-tests)...');
 
   const rootDir = process.cwd();
-  const appContent = fs.readFileSync(path.join(rootDir, 'src/App.tsx'), 'utf-8');
+  const appContent = [
+    'src/App.tsx',
+    'src/components/shell/StudioHeaderBar.tsx',
+    'src/components/shell/EditorTabsStrip.tsx',
+    'src/components/shell/ExecutionStatusPane.tsx',
+    'src/components/shell/MobileTouchNav.tsx',
+  ]
+    .map((rel) => fs.readFileSync(path.join(rootDir, rel), 'utf-8'))
+    .join('\n');
 
   // 168.1: Tabs role="tab" and close button
   assert.ok(appContent.includes('role="tab"'), 'App.tsx must feature role="tab" for editor tabs');

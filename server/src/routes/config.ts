@@ -4,9 +4,15 @@
 
 import { Router } from 'express';
 import { z } from 'zod';
-import { configManager, type SystemSignals } from '../../../src/services/config/config-manager';
+import { configManager, type SystemSignals } from '../../../shared/config/config-manager';
 import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
 import { createErrorEnvelope, createSuccessEnvelope } from '../../../shared/contracts/result-envelope';
+import {
+  SETUP_SECRETS_CATALOG,
+  type SecretReadinessEntry,
+} from '../../../shared/config/setup-secrets-catalog';
+import { INTERNAL_SERVER_SECRETS_CATALOG } from '../config/internal-secrets-catalog';
+import { isGeminiConfigured } from '../services/ai/gemini-proxy';
 
 const ConfigSignalsQuerySchema = z.object({
   memoryGb: z.coerce.number().finite().nonnegative().optional().default(32),
@@ -107,4 +113,25 @@ configRouter.post('/proposals/:id/dismiss', (req, res) => {
 // GET /api/v1/config/audit-log - Retrieve audit log of applied configurations
 configRouter.get('/audit-log', (_req, res) => {
   return res.json(createSuccessEnvelope(configManager.getAuditLog()));
+});
+
+// GET /api/v1/config/secrets-status - Read-only boolean readiness flags (never exposes values or lengths)
+configRouter.get('/secrets-status', (_req, res) => {
+  const combinedCatalog = [...SETUP_SECRETS_CATALOG, ...INTERNAL_SERVER_SECRETS_CATALOG];
+  const entries: SecretReadinessEntry[] = combinedCatalog.map((item) => {
+    const raw = process.env[item.envVar]?.trim();
+    const configured =
+      item.envVar === 'GEMINI_API_KEY'
+        ? isGeminiConfigured(process.env)
+        : Boolean(raw && (!item.minLength || raw.length >= item.minLength));
+    return {
+      envVar: item.envVar,
+      configured,
+      category: item.category,
+      requirement: item.requirement,
+      descriptor: item,
+    };
+  });
+
+  return res.json(createSuccessEnvelope({ entries }));
 });

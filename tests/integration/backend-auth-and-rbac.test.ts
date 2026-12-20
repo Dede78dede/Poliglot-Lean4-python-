@@ -606,11 +606,19 @@ describe('Backend Auth, RBAC & Full Router Integration (Supertest)', () => {
         .set('Authorization', `Bearer ${tempTok}`);
       expect(postLogout.status).toBe(401);
 
-      // Check SSE ?token= fallback works cleanly
-      const sseFallback = await request(app)
+      // Query-parameter ?token= authentication is strictly banned with 401 (Sprint 3 NEG-015)
+      const bannedQueryAuth = await request(app)
         .get(`/api/v1/auth/me?token=${encodeURIComponent(viewerToken)}`);
-      expect(sseFallback.status).toBe(200);
-      expect(sseFallback.body.activeRole).toBe('viewer');
+      expect(bannedQueryAuth.status).toBe(401);
+
+      // Single-use stream-ticket minting succeeds with Bearer auth
+      const streamTicketRes = await request(app)
+        .post('/api/v1/auth/stream-ticket')
+        .set('Authorization', `Bearer ${viewerToken}`)
+        .send({ channel: 'collab', resourceId: 'Main.lean', ttlMs: 10000 });
+      expect(streamTicketRes.status).toBe(201);
+      expect(streamTicketRes.body.ticket).toMatch(/^pgtk\./);
+      expect(streamTicketRes.body.channel).toBe('collab');
 
       // Validate proof replay digest check rejects mismatch cleanly
       const mismatchRes = await request(app)

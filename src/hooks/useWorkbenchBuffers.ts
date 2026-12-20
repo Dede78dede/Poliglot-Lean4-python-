@@ -46,12 +46,12 @@ export function useWorkbenchBuffers({ navigateToView }: UseWorkbenchBuffersOptio
       files: [
         {
           path: DEFAULT_FILE_NAMES.LEAN_MAIN,
-          content: DEFAULT_WORKBENCH_FILES[DEFAULT_FILE_NAMES.LEAN_MAIN],
+          content: DEFAULT_WORKBENCH_FILES[DEFAULT_FILE_NAMES.LEAN_MAIN] ?? '',
           language: 'lean4',
         },
         {
           path: DEFAULT_FILE_NAMES.PYTHON_SCRATCH,
-          content: DEFAULT_WORKBENCH_FILES[DEFAULT_FILE_NAMES.PYTHON_SCRATCH],
+          content: DEFAULT_WORKBENCH_FILES[DEFAULT_FILE_NAMES.PYTHON_SCRATCH] ?? '',
           language: 'python',
         },
       ],
@@ -111,7 +111,10 @@ export function useWorkbenchBuffers({ navigateToView }: UseWorkbenchBuffersOptio
       const updated = openTabs.filter((t) => t !== tabName);
       setOpenTabs(updated);
       if (activeTab === tabName) {
-        setActiveTab(updated[updated.length - 1]);
+        const nextActive = updated[updated.length - 1];
+        if (nextActive !== undefined) {
+          setActiveTab(nextActive);
+        }
       }
     },
     [activeTab, openTabs],

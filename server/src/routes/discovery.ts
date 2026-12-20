@@ -1,13 +1,13 @@
 import { Router, type Request, type Response } from 'express';
 import * as fflate from 'fflate';
 import { z } from 'zod';
-import { discoveryEngine } from '../../../src/services/discovery/DiscoveryEngine';
+import { discoveryEngine } from '../../../shared/discovery/DiscoveryEngine';
 import { CURATED_PACKAGES } from '../data/curated-packages';
-import { evaluateLeanCompatibility } from '../../../src/services/discovery/LeanDependencyResolver';
+import { evaluateLeanCompatibility } from '../../../shared/discovery/LeanDependencyResolver';
 import {
   evaluatePythonCompatibility,
   extractRequiresPython,
-} from '../../../src/services/discovery/PythonDependencyResolver';
+} from '../../../shared/discovery/PythonDependencyResolver';
 import {
   validateZipEntries,
   GITHUB_IMPORT_LIMITS,
@@ -123,6 +123,283 @@ export function derivePythonMetadata(
   };
 }
 
+const SAFE_IDENT_REGEX = /^[a-zA-Z0-9._-]{1,100}$/;
+const SAFE_REF_REGEX = /^[a-zA-Z0-9._/-]{1,128}$/;
+const ALLOWED_GITHUB_HOSTS = new Set(['github.com', 'www.github.com']);
+
+interface GitHubSearchItem {
+  id: number;
+  name: string;
+  description: string | null;
+  stargazers_count: number;
+  html_url: string;
+  owner?: { login: string };
+  license?: { spdx_id?: string };
+}
+
+function classifyProjectFileLanguage(filePath: string): ProjectFile['language'] {
+  const lower = filePath.toLowerCase();
+  if (lower.endsWith('.py')) return 'python';
+  if (lower.endsWith('.lean')) return 'lean4';
+  return 'text';
+}
+
+function isLeanProject(files: readonly ProjectFile[]): boolean {
+  return files.some(
+    (f) =>
+      f.path === 'lean-toolchain' ||
+      f.path.endsWith('/lean-toolchain') ||
+      f.path === 'lakefile.lean' ||
+      f.path.endsWith('/lakefile.lean') ||
+      f.path.endsWith('.lean'),
+  );
+}
+
+function extractZipEntriesWithCommonPrefix(
+  decompressed: Record<string, Uint8Array>,
+): {
+  readonly validationEntries: ZipValidationEntry[];
+  readonly processedFiles: { path: string; data: Uint8Array }[];
+} {
+  const rawPaths = Object.keys(decompressed);
+  if (rawPaths.length === 0) {
+    throw new Error('Empty ZIP archive: no entries found.');
+  }
+
+  const firstSlashIdx = rawPaths[0]?.indexOf('/') ?? -1;
+  const commonPrefix =
+    firstSlashIdx > 0 ? (rawPaths[0]?.substring(0, firstSlashIdx + 1) ?? null) : null;
+  const hasUniformPrefix =
+    commonPrefix !== null &&
+    rawPaths.every((p) => p.startsWith(commonPrefix) || p === commonPrefix.slice(0, -1));
+
+  const validationEntries: ZipValidationEntry[] = [];
+  const processedFiles: { path: string; data: Uint8Array }[] = [];
+
+  for (const rawPath of rawPaths) {
+    const stripped = hasUniformPrefix && commonPrefix ? rawPath.slice(commonPrefix.length) : rawPath;
+    if (!stripped || stripped.endsWith('/')) continue;
+    const data = decompressed[rawPath];
+    if (!data) continue;
+    validationEntries.push({ path: stripped, uncompressedSize: data.byteLength });
+    processedFiles.push({ path: stripped, data });
+  }
+
+  return { validationEntries, processedFiles };
+}
+
+function isGitHubRateLimited(response: globalThis.Response): boolean {
+  const remaining = response.headers.get('x-ratelimit-remaining');
+  return response.status === 429 || (response.status === 403 && remaining === '0');
+}
+
+function sendGitHubRateLimitResponse(res: Response, headers: Headers): void {
+  const resetHeader = headers.get('x-ratelimit-reset');
+  const resetAt = resetHeader
+    ? new Date(Number(resetHeader) * 1000).toISOString()
+    : new Date(Date.now() + 60_000).toISOString();
+  const retrySeconds = resetHeader
+    ? Math.max(1, Math.ceil(Number(resetHeader) - Date.now() / 1000))
+    : 60;
+
+  res.setHeader('Retry-After', String(retrySeconds));
+  res.status(429).json({
+    results: [],
+    warning: 'RATE_LIMITED',
+    resetAt,
+  });
+}
+
+function mapGitHubItemToPackage(item: GitHubSearchItem, lang: 'lean' | 'python'): PackageMetadata {
+  const pkgEcosystem = lang === 'lean' ? 'lean4' : 'python';
+  return {
+    id: `gh-${pkgEcosystem}-${item.id}`,
+    name: item.name,
+    description: item.description ?? `Repository ${item.name} da GitHub`,
+    author: item.owner?.login ?? 'github',
+    repositoryUrl: item.html_url,
+    stars: item.stargazers_count,
+    license: item.license?.spdx_id ?? 'Unknown',
+    ecosystem: pkgEcosystem,
+    version: '1.0.0',
+    tags: [pkgEcosystem, 'github-repo'],
+    category: pkgEcosystem === 'lean4' ? 'logic' : 'scientific',
+    toolchain:
+      pkgEcosystem === 'lean4'
+        ? { leanVersion: TOOLCHAIN_VERSIONS.kiminaDefault }
+        : {
+            pythonVersion: '>=3.11',
+            purePython: true,
+            pyodideCompatible: true,
+          },
+    files: [
+      {
+        path: pkgEcosystem === 'lean4' ? `${item.name}.lean` : 'main.py',
+        content: `# Repository: ${item.html_url}\nprint("Import ready for ${item.name}")\n`,
+        language: pkgEcosystem === 'lean4' ? 'lean4' : 'python',
+      },
+    ],
+  };
+}
+
+function matchCuratedPackages(q: string, ecosystem: DiscoverySearchQuery['ecosystem']): PackageMetadata[] {
+  const lower = q.toLowerCase();
+  return CURATED_PACKAGES.filter((pkg: PackageMetadata) => {
+    if (ecosystem !== 'all' && pkg.ecosystem !== ecosystem) return false;
+    if (!lower) return true;
+    return (
+      pkg.name.toLowerCase().includes(lower) ||
+      pkg.description.toLowerCase().includes(lower) ||
+      pkg.tags.some((t: string) => t.toLowerCase().includes(lower)) ||
+      pkg.author.toLowerCase().includes(lower)
+    );
+  });
+}
+
+async function fetchGitHubSearchResults(
+  q: string,
+  lang: 'lean' | 'python',
+  ghTokenHeader: unknown,
+): Promise<
+  | { readonly kind: 'rate_limited'; readonly headers: Headers }
+  | { readonly kind: 'items'; readonly items: GitHubSearchItem[] }
+  | { readonly kind: 'error' }
+> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3500);
+  try {
+    const ghHeaders: Record<string, string> = {
+      Accept: 'application/vnd.github.v3+json',
+      'User-Agent': 'Polyglot-Code-Studio/1.1',
+    };
+    if (typeof ghTokenHeader === 'string' && ghTokenHeader.trim()) {
+      ghHeaders['Authorization'] = `Bearer ${ghTokenHeader.trim()}`;
+    }
+
+    const ghRes = await fetch(
+      `https://api.github.com/search/repositories?q=${encodeURIComponent(
+        q,
+      )}+language:${lang}+stars:>0&sort=stars&order=desc&per_page=5`,
+      { headers: ghHeaders, signal: controller.signal },
+    );
+
+    if (isGitHubRateLimited(ghRes)) {
+      return { kind: 'rate_limited', headers: ghRes.headers };
+    }
+    if (!ghRes.ok) {
+      return { kind: 'error' };
+    }
+    const data = (await ghRes.json()) as { items?: GitHubSearchItem[] };
+    return { kind: 'items', items: data.items ?? [] };
+  } catch {
+    return { kind: 'error' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+type ImportTargetResult =
+  | {
+      readonly ok: true;
+      readonly owner: string;
+      readonly repo: string;
+      readonly ref: string;
+      readonly token: string;
+    }
+  | {
+      readonly ok: false;
+      readonly error: 'INVALID_REPOSITORY_URL' | 'INVALID_PARAMETERS';
+      readonly detail: string;
+    };
+
+function resolveImportTarget(
+  body: DiscoveryImportBody,
+  tokenHeader: unknown,
+): ImportTargetResult {
+  let owner = typeof body.owner === 'string' ? body.owner.trim() : undefined;
+  let repo = typeof body.repo === 'string' ? body.repo.trim() : undefined;
+  const ref = typeof body.ref === 'string' && body.ref.trim() ? body.ref.trim() : 'HEAD';
+  const token =
+    (typeof body.token === 'string' ? body.token.trim() : '') ||
+    (typeof tokenHeader === 'string' ? tokenHeader.trim() : '');
+
+  if ((!owner || !repo) && typeof body.repositoryUrl === 'string' && body.repositoryUrl.trim()) {
+    try {
+      const parsed = new URL(body.repositoryUrl.trim());
+      if (parsed.protocol !== 'https:' || !ALLOWED_GITHUB_HOSTS.has(parsed.hostname.toLowerCase())) {
+        return {
+          ok: false,
+          error: 'INVALID_REPOSITORY_URL',
+          detail: 'Only HTTPS URLs on github.com are allowed.',
+        };
+      }
+      const segments = parsed.pathname.split('/').filter(Boolean);
+      if (segments.length >= 2) {
+        owner = segments[0];
+        repo = segments[1]?.replace(/\.git$/, '');
+      }
+    } catch {
+      return {
+        ok: false,
+        error: 'INVALID_REPOSITORY_URL',
+        detail: 'Invalid repositoryUrl format.',
+      };
+    }
+  }
+
+  const invalidIdent =
+    !owner ||
+    !repo ||
+    !SAFE_IDENT_REGEX.test(owner) ||
+    !SAFE_IDENT_REGEX.test(repo) ||
+    owner.includes('..') ||
+    repo.includes('..') ||
+    !SAFE_REF_REGEX.test(ref) ||
+    ref.includes('..');
+
+  if (invalidIdent || !owner || !repo) {
+    return {
+      ok: false,
+      error: 'INVALID_PARAMETERS',
+      detail: 'Must provide valid owner, repo, and ref (or valid https://github.com/owner/repo URL).',
+    };
+  }
+
+  return { ok: true, owner, repo, ref, token };
+}
+
+async function readResponseBytesWithLimit(
+  body: ReadableStream<Uint8Array>,
+  maxBytes: number,
+): Promise<
+  | { readonly ok: true; readonly buffer: Uint8Array }
+  | { readonly ok: false; readonly sizeBytes: number }
+> {
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  const reader = body.getReader();
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    totalBytes += value.byteLength;
+    if (totalBytes > maxBytes) {
+      await reader.cancel();
+      return { ok: false, sizeBytes: totalBytes };
+    }
+    chunks.push(value);
+  }
+
+  const fullBuffer = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    fullBuffer.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, buffer: fullBuffer };
+}
+
 /**
  * Core ingestion logic for uncompressed or streamed zipball archives.
  */
@@ -138,39 +415,9 @@ export function processRepositoryZipBytes(
   package: PackageMetadata;
   report: ToolchainCompatibilityReport;
 } {
-  // 1. Decompress entries using fflate
+  // 1. Decompress entries using fflate and strip GitHub root wrapper
   const decompressed = fflate.unzipSync(zipBytes);
-  const rawPaths = Object.keys(decompressed);
-
-  if (rawPaths.length === 0) {
-    throw new Error('Empty ZIP archive: no entries found.');
-  }
-
-  // Detect and strip GitHub's root wrapper directory (e.g. "owner-repo-commit/...")
-  const firstSlashIdx = rawPaths[0]?.indexOf('/') ?? -1;
-  const commonPrefix =
-    firstSlashIdx > 0 ? (rawPaths[0]?.substring(0, firstSlashIdx + 1) ?? null) : null;
-
-  const hasUniformPrefix =
-    commonPrefix !== null &&
-    rawPaths.every((p) => p.startsWith(commonPrefix) || p === commonPrefix.slice(0, -1));
-
-  const validationEntries: ZipValidationEntry[] = [];
-  const processedFiles: { path: string; data: Uint8Array }[] = [];
-
-  for (const rawPath of rawPaths) {
-    const stripped = hasUniformPrefix && commonPrefix ? rawPath.slice(commonPrefix.length) : rawPath;
-    if (!stripped || stripped.endsWith('/')) {
-      continue;
-    }
-
-    const data = decompressed[rawPath]!;
-    validationEntries.push({
-      path: stripped,
-      uncompressedSize: data.byteLength,
-    });
-    processedFiles.push({ path: stripped, data });
-  }
+  const { validationEntries, processedFiles } = extractZipEntriesWithCommonPrefix(decompressed);
 
   // 2. Validate entries through ZipValidator with the differentiated 200 MB limit
   const validation = validateZipEntries(validationEntries, zipBytes.byteLength, {
@@ -178,40 +425,23 @@ export function processRepositoryZipBytes(
   });
 
   if (!validation.valid) {
-    const err = new Error(`Zip validation failed: ${validation.errors.join('; ')}`);
-    (err as unknown as { validationErrors: readonly string[] }).validationErrors = validation.errors;
+    const err: Error & { validationErrors?: readonly string[] } = Object.assign(
+      new Error(`Zip validation failed: ${validation.errors.join('; ')}`),
+      { validationErrors: validation.errors },
+    );
     throw err;
   }
 
   // 3. Convert valid entries to project files
-  const projectFiles: ProjectFile[] = processedFiles.map(({ path: filePath, data }) => {
-    let language: ProjectFile['language'] = 'text';
-    const lower = filePath.toLowerCase();
-    if (lower.endsWith('.py')) language = 'python';
-    else if (lower.endsWith('.lean')) language = 'lean4';
+  const projectFiles: ProjectFile[] = processedFiles.map(({ path: filePath, data }) => ({
+    path: filePath,
+    content: fflate.strFromU8(data),
+    language: classifyProjectFileLanguage(filePath),
+    isDirty: false,
+  }));
 
-    const content = fflate.strFromU8(data);
-    return {
-      path: filePath,
-      content,
-      language,
-      isDirty: false,
-    };
-  });
-
-  // 4. Determine ecosystem
-  const isLean = projectFiles.some(
-    (f) =>
-      f.path === 'lean-toolchain' ||
-      f.path.endsWith('/lean-toolchain') ||
-      f.path === 'lakefile.lean' ||
-      f.path.endsWith('/lakefile.lean') ||
-      f.path.endsWith('.lean'),
-  );
-
-  const ecosystem: 'lean4' | 'python' = isLean ? 'lean4' : 'python';
-
-  // 5. Evaluate compatibility & derive metadata
+  // 4. Determine ecosystem and evaluate compatibility
+  const ecosystem: 'lean4' | 'python' = isLeanProject(projectFiles) ? 'lean4' : 'python';
   let report: ToolchainCompatibilityReport;
   let toolchain: PackageMetadata['toolchain'];
   let tags: readonly string[];
@@ -234,9 +464,10 @@ export function processRepositoryZipBytes(
   }
 
   const now = new Date().toISOString();
-  const projectId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID()
-    : `proj-${Date.now()}`;
+  const projectId =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `proj-${Date.now()}`;
 
   const project: Project = {
     id: projectId,
@@ -301,123 +532,25 @@ export function createDiscoveryRouter(): Router {
         return;
       }
 
-      // Curated local packages matching criteria
-      const curatedMatches = CURATED_PACKAGES.filter((pkg: PackageMetadata) => {
-        if (ecosystem !== 'all' && pkg.ecosystem !== ecosystem) return false;
-        if (!q) return true;
-        const lower = q.toLowerCase();
-        return (
-          pkg.name.toLowerCase().includes(lower) ||
-          pkg.description.toLowerCase().includes(lower) ||
-          pkg.tags.some((t: string) => t.toLowerCase().includes(lower)) ||
-          pkg.author.toLowerCase().includes(lower)
-        );
-      });
+      const results: PackageMetadata[] = matchCuratedPackages(q, ecosystem);
 
-      const results: PackageMetadata[] = [...curatedMatches];
-
-      // Live search attempts if query provided (with timeout)
       if (q) {
         const searchLanguages: ('lean' | 'python')[] = [];
         if (ecosystem === 'lean4' || ecosystem === 'all') searchLanguages.push('lean');
         if (ecosystem === 'python' || ecosystem === 'all') searchLanguages.push('python');
 
         for (const lang of searchLanguages) {
-          try {
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 3500);
-
-            const ghHeaders: Record<string, string> = {
-              Accept: 'application/vnd.github.v3+json',
-              'User-Agent': 'Polyglot-Code-Studio/1.1',
-            };
-            const ghToken = req.headers['x-github-token'];
-            if (typeof ghToken === 'string' && ghToken.trim()) {
-              ghHeaders['Authorization'] = `Bearer ${ghToken.trim()}`;
-            }
-
-            const ghRes = await fetch(
-              `https://api.github.com/search/repositories?q=${encodeURIComponent(
-                q,
-              )}+language:${lang}+stars:>0&sort=stars&order=desc&per_page=5`,
-              {
-                headers: ghHeaders,
-                signal: controller.signal,
-              },
-            );
-            clearTimeout(timer);
-
-            const remaining = ghRes.headers.get('x-ratelimit-remaining');
-            const resetHeader = ghRes.headers.get('x-ratelimit-reset');
-
-            if (ghRes.status === 429 || (ghRes.status === 403 && remaining === '0')) {
-              const resetAt = resetHeader
-                ? new Date(Number(resetHeader) * 1000).toISOString()
-                : new Date(Date.now() + 60_000).toISOString();
-              const retrySeconds = resetHeader
-                ? Math.max(1, Math.ceil(Number(resetHeader) - Date.now() / 1000))
-                : 60;
-
-              res.setHeader('Retry-After', String(retrySeconds));
-              res.status(429).json({
-                results: [],
-                warning: 'RATE_LIMITED',
-                resetAt,
-              });
-              return;
-            }
-
-            if (ghRes.ok) {
-              const data = (await ghRes.json()) as {
-                items?: Array<{
-                  id: number;
-                  name: string;
-                  description: string | null;
-                  stargazers_count: number;
-                  html_url: string;
-                  owner?: { login: string };
-                  license?: { spdx_id?: string };
-                }>;
-              };
-
-              if (data.items) {
-                for (const item of data.items) {
-                  if (!results.some((r) => r.repositoryUrl === item.html_url)) {
-                    const pkgEcosystem = lang === 'lean' ? 'lean4' : 'python';
-                    results.push({
-                      id: `gh-${pkgEcosystem}-${item.id}`,
-                      name: item.name,
-                      description: item.description ?? `Repository ${item.name} da GitHub`,
-                      author: item.owner?.login ?? 'github',
-                      repositoryUrl: item.html_url,
-                      stars: item.stargazers_count,
-                      license: item.license?.spdx_id ?? 'Unknown',
-                      ecosystem: pkgEcosystem,
-                      version: '1.0.0',
-                      tags: [pkgEcosystem, 'github-repo'],
-                      category: pkgEcosystem === 'lean4' ? 'logic' : 'scientific',
-                      toolchain:
-                        pkgEcosystem === 'lean4'
-                          ? { leanVersion: TOOLCHAIN_VERSIONS.kiminaDefault }
-                          : {
-                              pythonVersion: '>=3.11',
-                              purePython: true,
-                              pyodideCompatible: true,
-                            },
-                      files: [
-                        {
-                          path: pkgEcosystem === 'lean4' ? `${item.name}.lean` : 'main.py',
-                          content: `# Repository: ${item.html_url}\nprint("Import ready for ${item.name}")\n`,
-                          language: pkgEcosystem === 'lean4' ? 'lean4' : 'python',
-                        },
-                      ],
-                    });
-                  }
-                }
+          const outcome = await fetchGitHubSearchResults(q, lang, req.headers['x-github-token']);
+          if (outcome.kind === 'rate_limited') {
+            sendGitHubRateLimitResponse(res, outcome.headers);
+            return;
+          }
+          if (outcome.kind === 'items') {
+            for (const item of outcome.items) {
+              if (!results.some((r) => r.repositoryUrl === item.html_url)) {
+                results.push(mapGitHubItemToPackage(item, lang));
               }
             }
-          } catch {
-            // Graceful fallback to cached/curated items on connection failure
           }
         }
       }
@@ -443,92 +576,26 @@ export function createDiscoveryRouter(): Router {
     '/import',
     validateRequest({ body: DiscoveryImportBodySchema }),
     async (req: Request, res: Response): Promise<void> => {
-      const SAFE_IDENT_REGEX = /^[a-zA-Z0-9._-]{1,100}$/;
-      const SAFE_REF_REGEX = /^[a-zA-Z0-9._/-]{1,128}$/;
-      const ALLOWED_GITHUB_HOSTS = new Set(['github.com', 'www.github.com']);
-
       const { body } = getValidated<Record<string, string>, Record<string, unknown>, DiscoveryImportBody>(res);
-
-      let owner = typeof body.owner === 'string' ? body.owner.trim() : undefined;
-      let repo = typeof body.repo === 'string' ? body.repo.trim() : undefined;
-      const ref = typeof body.ref === 'string' && body.ref.trim() ? body.ref.trim() : 'HEAD';
-      const tokenHeader = req.headers['x-github-token'];
-      const token =
-        (typeof body.token === 'string' ? body.token.trim() : '') ||
-        (typeof tokenHeader === 'string' ? tokenHeader.trim() : '');
-
-      if ((!owner || !repo) && typeof body.repositoryUrl === 'string' && body.repositoryUrl.trim()) {
-        try {
-          const parsed = new URL(body.repositoryUrl.trim());
-          if (parsed.protocol !== 'https:' || !ALLOWED_GITHUB_HOSTS.has(parsed.hostname.toLowerCase())) {
-            sendProblemCode(req, res, 'INVALID_JSON_INPUT', {
-              error: 'INVALID_REPOSITORY_URL',
-              detail: 'Only HTTPS URLs on github.com are allowed.',
-            });
-            return;
-          }
-          const segments = parsed.pathname.split('/').filter(Boolean);
-          if (segments.length >= 2) {
-            owner = segments[0];
-            repo = segments[1]?.replace(/\.git$/, '');
-          }
-        } catch {
-          sendProblemCode(req, res, 'INVALID_JSON_INPUT', {
-            error: 'INVALID_REPOSITORY_URL',
-            detail: 'Invalid repositoryUrl format.',
-          });
-          return;
-        }
-      }
-
-      if (
-        !owner ||
-        !repo ||
-        !SAFE_IDENT_REGEX.test(owner) ||
-        !SAFE_IDENT_REGEX.test(repo) ||
-        owner.includes('..') ||
-        repo.includes('..') ||
-        !SAFE_REF_REGEX.test(ref) ||
-        ref.includes('..')
-      ) {
+      const target = resolveImportTarget(body, req.headers['x-github-token']);
+      if (!target.ok) {
         sendProblemCode(req, res, 'INVALID_JSON_INPUT', {
-          error: 'INVALID_PARAMETERS',
-          detail: 'Must provide valid owner, repo, and ref (or valid https://github.com/owner/repo URL).',
+          error: target.error,
+          detail: target.detail,
         });
         return;
       }
 
-      const zipballUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/zipball/${encodeURIComponent(ref)}`;
+      const zipballUrl = `https://api.github.com/repos/${encodeURIComponent(target.owner)}/${encodeURIComponent(target.repo)}/zipball/${encodeURIComponent(target.ref)}`;
       const headers: Record<string, string> = {
         'User-Agent': 'Polyglot-Code-Studio/1.1',
         Accept: 'application/vnd.github.v3+json',
+        ...(target.token ? { Authorization: `Bearer ${target.token}` } : {}),
       };
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
 
-      const response = await fetch(zipballUrl, {
-        headers,
-        redirect: 'follow',
-      });
-
-      const remaining = response.headers.get('x-ratelimit-remaining');
-      const resetHeader = response.headers.get('x-ratelimit-reset');
-
-      if (response.status === 429 || (response.status === 403 && remaining === '0')) {
-        const resetAt = resetHeader
-          ? new Date(Number(resetHeader) * 1000).toISOString()
-          : new Date(Date.now() + 60_000).toISOString();
-        const retrySeconds = resetHeader
-          ? Math.max(1, Math.ceil(Number(resetHeader) - Date.now() / 1000))
-          : 60;
-
-        res.setHeader('Retry-After', String(retrySeconds));
-        res.status(429).json({
-          results: [],
-          warning: 'RATE_LIMITED',
-          resetAt,
-        });
+      const response = await fetch(zipballUrl, { headers, redirect: 'follow' });
+      if (isGitHubRateLimited(response)) {
+        sendGitHubRateLimitResponse(res, response.headers);
         return;
       }
 
@@ -551,9 +618,6 @@ export function createDiscoveryRouter(): Router {
         return;
       }
 
-      const chunks: Uint8Array[] = [];
-      let totalBytes = 0;
-
       if (!response.body) {
         sendProblemCode(req, res, 'BAD_GATEWAY', {
           error: 'EMPTY_RESPONSE',
@@ -562,33 +626,17 @@ export function createDiscoveryRouter(): Router {
         return;
       }
 
-      const reader = response.body.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) {
-          totalBytes += value.byteLength;
-          if (totalBytes > MAX_STREAM_BYTES) {
-            await reader.cancel();
-            sendProblemCode(req, res, 'REPO_TOO_LARGE', {
-              error: 'REPO_TOO_LARGE',
-              sizeBytes: totalBytes,
-              limitBytes: MAX_STREAM_BYTES,
-            });
-            return;
-          }
-          chunks.push(value);
-        }
+      const streamed = await readResponseBytesWithLimit(response.body, MAX_STREAM_BYTES);
+      if (!streamed.ok) {
+        sendProblemCode(req, res, 'REPO_TOO_LARGE', {
+          error: 'REPO_TOO_LARGE',
+          sizeBytes: streamed.sizeBytes,
+          limitBytes: MAX_STREAM_BYTES,
+        });
+        return;
       }
 
-      const fullBuffer = new Uint8Array(totalBytes);
-      let offset = 0;
-      for (const chunk of chunks) {
-        fullBuffer.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
-
-      const result = processRepositoryZipBytes(fullBuffer, repo, owner);
+      const result = processRepositoryZipBytes(streamed.buffer, target.repo, target.owner);
       res.status(200).json(result);
     }
   );

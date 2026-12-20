@@ -18,8 +18,16 @@
 | **[ADR-0017](adr/ADR-017-bundle-budget-revision.md)** | Bundle Budget Revision for Phase 15 | Accepted | O1–O3 bundle budget limits |
 | **[ADR-0018](adr/ADR-018-removal-of-client-seal-path.md)** | Removal of Client Seal Path | Accepted | Total excision of certifyWithKernel |
 | **[ADR-0019](adr/ADR-019-feature-flag-ttl-policy.md)** | Feature Flag TTL & Retirement Policy | Accepted | 180-day maximum TTL and mandatory metadata |
+| **[ADR-020](adr/ADR-020-sha256-canonicalization-and-digest-migration.md)** | Synchronous SHA-256 Canonicalization & Migration | Accepted | FIPS 180-4 SHA-256 + `legacy_unverified` quarantine |
+| **[ADR-021](adr/ADR-021-single-certifying-authority-and-epistemic-states.md)** | Single Certifying Authority & Epistemic States | Accepted | Sole certifier `hybrid-adjudicator.ts` + preflight |
+| **[ADR-022](adr/ADR-022-tenant-bound-identity-and-token-model.md)** | Tenant-Bound Identity & Stream Tickets | Accepted | Single-tenant binding + `pgtk.*` stream tickets |
+| **[ADR-023](adr/ADR-023-async-persistence-ports-and-postgres-rls.md)** | Async Persistence Ports & PostgreSQL RLS | Accepted | Memory / SQLite WAL / Postgres RLS parity |
+| **[ADR-024](adr/ADR-024-workspace-and-ledger-durable-persistence.md)** | Durable Workspace & Hash-Chained Ledger | Accepted | Optimistic concurrency + lease TTL recovery |
+| **[ADR-025](adr/ADR-025-mcp-client-server-boundary-and-confirmations.md)** | MCP 2026-07-28 Server-Only Boundary | Accepted | Origin validation + single-use confirmations |
+| **[ADR-026](adr/ADR-026-route-manifest-reachability-and-module-load-gates.md)** | Route Manifest, UI Reachability & Module Smoke | Accepted | Suites 201, 203, and 204 enforcement |
 | **[ADR-0027](adr/ADR-0027-leancert-authority-model.md)** | LeanCert Certified Numerical Authority | Accepted | Numerical interval verification |
 | **[ADR-0031](adr/ADR-0031-cross-layer-automation.md)** | Cross-Layer Pre-Check Automation | Accepted | FEMEV pre-check before proof |
+| **[ADR-032](adr/ADR-032-release-gate-semantics-and-evidence-provenance.md)** | Release Gate Semantics & Evidence Provenance | Accepted | G0–G5 gates, `NEG-024`, honest RC hold rules |
 
 ---
 

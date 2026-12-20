@@ -31,7 +31,11 @@ export function NewProjectModal({
 }: NewProjectModalProps): React.JSX.Element | null {
   const projectContext = useProjectContext();
   const [selectedCategory, setSelectedCategory] = useState<'all' | 'python' | 'lean4' | 'mixed' | 'educational'>('all');
-  const [selectedTemplate, setSelectedTemplate] = useState<ProjectTemplate>(SCAFFOLD_TEMPLATES[0]);
+  const firstTemplate = SCAFFOLD_TEMPLATES[0];
+  if (!firstTemplate) {
+    throw new Error('SCAFFOLD_TEMPLATES must contain at least one template.');
+  }
+  const [selectedTemplate, setSelectedTemplate] = useState<ProjectTemplate>(firstTemplate);
   const [projectName, setProjectName] = useState('my-polyglot-project');
   const [isCreating, setIsCreating] = useState(false);
 

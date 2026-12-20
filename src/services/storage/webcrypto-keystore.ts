@@ -1,5 +1,18 @@
 import type { EncryptedVaultPayload } from '../../types/storage';
-import { PROVIDER_CAPABILITIES_MAP, type ProviderAuthScheme } from '../ai/providers/provider-capabilities';
+import {
+  PROVIDER_CAPABILITIES_MAP,
+  type ProviderAuthScheme,
+  type ProviderCapabilities,
+} from '../ai/providers/provider-capabilities';
+import { safeParseJson } from '../../../shared/utils/json';
+
+const CAPABILITIES_BY_ID: Readonly<Partial<Record<string, ProviderCapabilities>>> = PROVIDER_CAPABILITIES_MAP;
+
+function toBufferSource(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
 
 export const VAULT_STORAGE_KEY = 'polyglot_token_vault_v1';
 export const MULTI_SECRET_STORAGE_KEY = 'polyglot_multi_secrets_vault_v1';
@@ -41,7 +54,7 @@ function bufToHex(buffer: ArrayBuffer | Uint8Array): string {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer);
   let hex = '';
   for (let i = 0; i < bytes.length; i++) {
-    hex += bytes[i]!.toString(16).padStart(2, '0');
+    hex += (bytes[i] ?? 0).toString(16).padStart(2, '0');
   }
   return hex;
 }
@@ -67,7 +80,7 @@ async function deriveAesKey(
 
   const baseKey = await subtle.importKey(
     'raw',
-    rawKey as unknown as BufferSource,
+    toBufferSource(rawKey),
     { name: 'PBKDF2' },
     false,
     ['deriveKey'],
@@ -76,7 +89,7 @@ async function deriveAesKey(
   return subtle.deriveKey(
     {
       name: 'PBKDF2',
-      salt: salt as unknown as BufferSource,
+      salt: toBufferSource(salt),
       iterations: PBKDF2_ITERATIONS,
       hash: 'SHA-256',
     },
@@ -124,9 +137,13 @@ export class TokenVault {
       try {
         const raw = localStorage.getItem(MULTI_SECRET_STORAGE_KEY);
         if (raw) {
-          const list: StoredEncryptedSecret[] = JSON.parse(raw);
-          for (const item of list) {
-            this.secretStore.set(item.metadata.id, item);
+          const parsed = safeParseJson(raw);
+          if (parsed.ok && Array.isArray(parsed.value)) {
+            for (const item of parsed.value as StoredEncryptedSecret[]) {
+              if (item?.metadata?.id) {
+                this.secretStore.set(item.metadata.id, item);
+              }
+            }
           }
         }
       } catch {
@@ -183,9 +200,9 @@ export class TokenVault {
     const encodedSecret = encoder.encode(secret);
 
     const ciphertextBuf = await subtle.encrypt(
-      { name: 'AES-GCM', iv: iv as unknown as BufferSource },
+      { name: 'AES-GCM', iv: toBufferSource(iv) },
       key,
-      encodedSecret as unknown as BufferSource,
+      toBufferSource(encodedSecret),
     );
 
     const payload: EncryptedVaultPayload = {
@@ -212,9 +229,9 @@ export class TokenVault {
 
     try {
       const decryptedBuf = await subtle.decrypt(
-        { name: 'AES-GCM', iv: iv as unknown as BufferSource },
+        { name: 'AES-GCM', iv: toBufferSource(iv) },
         key,
-        ciphertext as unknown as BufferSource,
+        toBufferSource(ciphertext),
       );
       const decoder = new TextDecoder();
       const plainText = decoder.decode(decryptedBuf);
@@ -242,7 +259,7 @@ export class TokenVault {
     const payload = await this.encrypt(secret, passphrase);
 
     const opts = typeof optionsOrLabel === 'string' ? { label: optionsOrLabel } : (optionsOrLabel ?? {});
-    const defaultCaps = PROVIDER_CAPABILITIES_MAP[providerId];
+    const defaultCaps = CAPABILITIES_BY_ID[providerId];
 
     const metadata: SecretMetadata = {
       id,
@@ -270,12 +287,13 @@ export class TokenVault {
 
   calculateCostUsd(providerId: string, tokensIn: number, tokensOut: number): number {
     const meta = this.listSecrets().find((s) => s.providerId === providerId);
+    const defaultCaps = CAPABILITIES_BY_ID[providerId];
     const pricing =
       meta?.pricing ??
-      (PROVIDER_CAPABILITIES_MAP[providerId]
+      (defaultCaps
         ? {
-            inputUsdPerMillion: PROVIDER_CAPABILITIES_MAP[providerId]!.pricingUsdPerMillionInput,
-            outputUsdPerMillion: PROVIDER_CAPABILITIES_MAP[providerId]!.pricingUsdPerMillionOutput,
+            inputUsdPerMillion: defaultCaps.pricingUsdPerMillionInput,
+            outputUsdPerMillion: defaultCaps.pricingUsdPerMillionOutput,
           }
         : { inputUsdPerMillion: 0, outputUsdPerMillion: 0 });
 

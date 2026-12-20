@@ -1,33 +1,16 @@
 import { evaluateFormalVerification } from '../verification-formula';
 
-export interface VeriphyOracleResult {
-  readonly ok: boolean;
-  readonly goal: string;
-  readonly synthesizedTacticBlock: string;
-  readonly kernelVerified: boolean;
-  readonly oracle: 'sagemath-10' | 'simulated-skeptical-oracle';
-  readonly standardAxiomsOnly: boolean;
-  readonly error?: string;
-}
+import type {
+  VeriphyOracleResult,
+  VeriphyFactorResult,
+  VeriphyCoeffResult,
+} from '../../../../shared/types/bridge-dtos';
 
-export interface VeriphyFactorResult {
-  readonly ok: boolean;
-  readonly polynomial: string;
-  readonly factorization: string;
-  readonly kernelVerified: boolean;
-  readonly synthesizedProof: string;
-  readonly error?: string;
-}
-
-export interface VeriphyCoeffResult {
-  readonly ok: boolean;
-  readonly polynomial: string;
-  readonly degree: number;
-  readonly coefficients: Record<number, number>;
-  readonly kernelVerified: boolean;
-  readonly synthesizedProof: string;
-  readonly error?: string;
-}
+export type {
+  VeriphyOracleResult,
+  VeriphyFactorResult,
+  VeriphyCoeffResult,
+};
 
 export class VeriphyClient {
   private readonly sageBinaryPath?: string;
@@ -91,7 +74,7 @@ export class VeriphyClient {
       pureLeanProof: pureProof,
       requiresSageInCi: false as const,
     });
-    return res as unknown as string & { pureLeanProof: string; requiresSageInCi: false };
+    return res as string & { pureLeanProof: string; requiresSageInCi: false };
   }
 
   /**
@@ -125,9 +108,10 @@ export class VeriphyClient {
   async certifyAlgebraicGoal(goal: string, forceUnavailable = false): Promise<VeriphyOracleResult> {
     const isProd = typeof process !== 'undefined' && process.env?.['NODE_ENV'] === 'production';
     if (forceUnavailable || (!this.isAvailable() && isProd)) {
-      const err = new Error('SageMath 10.x runtime binary not found on system PATH.');
-      (err as unknown as { statusCode: number; code: string }).statusCode = 503;
-      (err as unknown as { statusCode: number; code: string }).code = 'SAGE_UNAVAILABLE';
+      const err: Error & { statusCode?: number; code?: string } = Object.assign(
+        new Error('SageMath 10.x runtime binary not found on system PATH.'),
+        { statusCode: 503, code: 'SAGE_UNAVAILABLE' },
+      );
       throw err;
     }
 

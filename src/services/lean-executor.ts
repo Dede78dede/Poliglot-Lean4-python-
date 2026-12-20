@@ -3,8 +3,7 @@ import { ExecutionError } from '../types/execution';
 import type { LeanExecuteResponse } from '../types/contracts';
 import { browserOtelTracer } from './telemetry/otel-browser';
 import { authorizedFetch } from './auth/api-client';
-
-const API_BASE = '/api/v1';
+import { API_ENDPOINTS } from '../../shared/config/api-endpoints';
 
 export async function executeLean(request: ExecutionRequest): Promise<ExecutionResult> {
   const timeoutMs = request.timeoutMs;
@@ -17,7 +16,7 @@ export async function executeLean(request: ExecutionRequest): Promise<ExecutionR
   });
 
   try {
-    const response = await authorizedFetch(`${API_BASE}/lean/execute`, {
+    const response = await authorizedFetch(API_ENDPOINTS.lean.execute, {
       method: 'POST',
       headers,
       body: JSON.stringify({
@@ -45,7 +44,7 @@ export async function executeLean(request: ExecutionRequest): Promise<ExecutionR
         const errorJson = JSON.parse(errorBody);
         detailMessage = errorJson.detail || errorJson.title || errorBody;
       } catch {
-        // use raw text
+        // Fallback to raw response text when error body is malformed or non-JSON
       }
 
       throw new ExecutionError(
@@ -77,7 +76,9 @@ export async function executeLean(request: ExecutionRequest): Promise<ExecutionR
       exitCode: rec.exitCode,
       durationMs: rec.durationMs,
       simulated: typeof rec.simulated === 'boolean' ? rec.simulated : false,
-      verified: typeof rec.verified === 'boolean' ? rec.verified : false,
+      verified: false,
+      executionLevel: 'single_engine_non_certifying',
+      certification: null,
     };
     const isSimulated = Boolean(data.simulated || isSimulatedHeader);
 
@@ -88,7 +89,10 @@ export async function executeLean(request: ExecutionRequest): Promise<ExecutionR
       exitCode: data.exitCode,
       durationMs: data.durationMs,
       simulated: isSimulated,
-      verified: Boolean(data.verified && !isSimulated),
+      verified: false,
+      executionLevel: 'single_engine_non_certifying',
+      certification: null,
+      success: data.exitCode === 0 && !isSimulated,
     };
   } catch (err: unknown) {
     clearTimeout(timeoutTimer);
@@ -106,7 +110,7 @@ export async function executeLean(request: ExecutionRequest): Promise<ExecutionR
 
     throw new ExecutionError(
       'LEAN_BACKEND_UNREACHABLE',
-      `Cannot connect to Lean execution backend at ${API_BASE}/lean/execute: ${err instanceof Error ? err.message : String(err)}`,
+      `Cannot connect to Lean execution backend at ${API_ENDPOINTS.lean.execute}: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
 }

@@ -7,21 +7,9 @@
  * Educational alpha mode only. Gated behind ENABLE_PROVEPY (default: false).
  */
 
-import type { ProofOutcome } from '../../../../shared/types/proof-outcome';
+import type { ProvepyRequest, ProvepyResult } from '../../../../shared/types/bridge-dtos';
 
-export interface ProvepyRequest {
-  readonly pythonSource: string;
-  readonly functionName: string;
-}
-
-export interface ProvepyResult {
-  readonly outcome: ProofOutcome;
-  readonly formalLeanCode: string;
-  readonly functionName: string;
-  readonly enabled: boolean;
-  readonly isEducationalDemo: boolean;
-  readonly error?: string;
-}
+export type { ProvepyRequest, ProvepyResult };
 
 export class ProvepyBridge {
   private enabled: boolean = false;

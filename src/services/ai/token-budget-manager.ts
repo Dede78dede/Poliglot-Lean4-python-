@@ -47,7 +47,7 @@ export class TokenBudgetManager extends ExternalStoreBase<readonly TokenBudget[]
   }
 
   private getDateKey(d: Date): string {
-    return d.toISOString().split('T')[0]; // YYYY-MM-DD
+    return d.toISOString().slice(0, 10); // YYYY-MM-DD
   }
 
   private getMonthKey(d: Date): string {

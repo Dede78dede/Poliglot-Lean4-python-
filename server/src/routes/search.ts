@@ -8,7 +8,7 @@ import {
   crossArtifactSearch,
   type SearchCorpus,
   type SearchDocument,
-} from '../../../src/services/search/cross-artifact-search';
+} from '../../../shared/search/cross-artifact-search';
 import { createSuccessEnvelope, createErrorEnvelope } from '../../../shared/contracts/result-envelope';
 
 const SearchDocumentSchema = z.object({

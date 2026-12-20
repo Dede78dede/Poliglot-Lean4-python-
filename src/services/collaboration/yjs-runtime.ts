@@ -1,8 +1,10 @@
 /**
- * Dynamic Yjs Browser/Client Collaboration Runtime (Phase 15 Wave 4)
+ * Dynamic Yjs Browser/Client Collaboration Runtime (Phase 15 Wave 4 + Sprint 3 S3.2)
  *
  * Strictly code-split and dynamically imported ONLY when ENABLE_YJS_COLLABORATION is true
  * so initial bundle O2 stays unaffected (~0 KB impact when disabled).
+ * Exchanges Bearer access tokens for single-use short-lived `?ticket=` credentials
+ * via POST /api/v1/auth/stream-ticket (never passes static Bearer tokens in WS URLs).
  */
 
 import * as Y from 'yjs';
@@ -11,6 +13,7 @@ import * as awarenessProtocol from 'y-protocols/awareness';
 import * as encoding from 'lib0/encoding';
 import * as decoding from 'lib0/decoding';
 import { WS_CLOSE_CODES } from '../../../shared/types/verification-ui';
+import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
 
 const MESSAGE_SYNC = 0;
 const MESSAGE_AWARENESS = 1;
@@ -32,7 +35,10 @@ export interface LiveCollabPeer {
 export interface LiveCollabSessionOptions {
   readonly wsBaseUrl: string;
   readonly roomId: string;
-  readonly token: string;
+  readonly ticket?: string;
+  readonly token?: string;
+  readonly streamTicketUrl?: string;
+  readonly tenantId?: string;
   readonly userName: string;
   readonly userColor?: string;
   readonly initialText?: string;
@@ -51,8 +57,52 @@ export interface LiveCollabSession {
   readonly destroy: () => void;
 }
 
+async function resolveStreamTicket(options: LiveCollabSessionOptions): Promise<string> {
+  if (options.ticket && options.ticket.trim().length > 0) {
+    return options.ticket.trim();
+  }
+  const token = options.token?.trim();
+  if (!token) {
+    throw new Error('Missing collaboration stream ticket or Bearer access token.');
+  }
+
+  let ticketEndpoint = options.streamTicketUrl ?? API_ENDPOINTS.auth.streamTicket;
+  if (!options.streamTicketUrl) {
+    try {
+      const wsUrl = new URL(options.wsBaseUrl);
+      const httpProtocol = wsUrl.protocol === 'wss:' ? 'https:' : 'http:';
+      ticketEndpoint = `${httpProtocol}//${wsUrl.host}${API_ENDPOINTS.auth.streamTicket}`;
+    } catch {
+      ticketEndpoint = API_ENDPOINTS.auth.streamTicket;
+    }
+  }
+
+  const res = await fetch(ticketEndpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      ...(options.tenantId ? { 'X-Tenant-Id': options.tenantId } : {}),
+    },
+    body: JSON.stringify({
+      channel: 'collab',
+      resourceId: options.roomId,
+    }),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Failed to mint collaboration ticket (${res.status}).`);
+  }
+
+  const payload = (await res.json()) as { ticket?: string };
+  if (!payload.ticket) {
+    throw new Error('Stream ticket endpoint omitted ticket.');
+  }
+  return payload.ticket;
+}
+
 export async function startLiveYjsSession(
-  options: LiveCollabSessionOptions
+  options: LiveCollabSessionOptions,
 ): Promise<LiveCollabSession> {
   const ydoc = new Y.Doc();
   const ytext = ydoc.getText('monaco');
@@ -63,9 +113,10 @@ export async function startLiveYjsSession(
     color: options.userColor ?? '#3b82f6',
   });
 
-  if (options.initialText && ytext.length === 0) {
+  const initialText = options.initialText;
+  if (initialText && ytext.length === 0) {
     ydoc.transact(() => {
-      ytext.insert(0, options.initialText!);
+      ytext.insert(0, initialText);
     }, 'local-init');
   }
 
@@ -74,6 +125,7 @@ export async function startLiveYjsSession(
   let destroyed = false;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let monacoBinding: { destroy(): void } | null = null;
+  let initialTicketConsumed = false;
 
   // Bind genuine y-monaco MonacoBinding when an actual Monaco editor instance is passed
   if (options.monacoEditor && typeof options.monacoEditor.getModel === 'function') {
@@ -83,11 +135,12 @@ export async function startLiveYjsSession(
       type BindingModelArg = ConstructorParameters<typeof MonacoBinding>[1];
       type BindingEditorsArg = NonNullable<ConstructorParameters<typeof MonacoBinding>[2]>;
       type BindingEditorItem = BindingEditorsArg extends Set<infer E> ? E : never;
+      const rawEditor: unknown = options.monacoEditor;
       monacoBinding = new MonacoBinding(
         ytext,
         model as BindingModelArg,
-        new Set([options.monacoEditor as unknown as BindingEditorItem]),
-        awareness
+        new Set([rawEditor as BindingEditorItem]),
+        awareness,
       );
     }
   }
@@ -128,7 +181,7 @@ export async function startLiveYjsSession(
     } else if (!destroyed) {
       updateStatus(
         'offline_queue',
-        'Local edits buffered in open-tab Y.Doc memory only (not persisted across reloads).'
+        'Local edits buffered in open-tab Y.Doc memory only (not persisted across reloads).',
       );
     }
   });
@@ -143,19 +196,40 @@ export async function startLiveYjsSession(
         encoding.writeVarUint(enc, MESSAGE_AWARENESS);
         encoding.writeVarUint8Array(
           enc,
-          awarenessProtocol.encodeAwarenessUpdate(awareness, changed)
+          awarenessProtocol.encodeAwarenessUpdate(awareness, changed),
         );
         ws.send(encoding.toUint8Array(enc));
       }
-    }
+    },
   );
 
-  const connectSocket = () => {
+  const connectSocket = async () => {
     if (destroyed) return;
     updateStatus('connecting');
+
+    let ticket: string;
+    try {
+      if (!initialTicketConsumed && options.ticket) {
+        ticket = options.ticket.trim();
+        initialTicketConsumed = true;
+      } else {
+        ticket = await resolveStreamTicket({ ...options, ticket: undefined });
+      }
+    } catch (err) {
+      if (!destroyed) {
+        updateStatus(
+          'auth_error',
+          err instanceof Error ? err.message : 'Unable to obtain single-use collaboration ticket.',
+        );
+      }
+      return;
+    }
+
+    if (destroyed) return;
+
     const wsUrl = `${options.wsBaseUrl.replace(/\/$/, '')}?room=${encodeURIComponent(
-      options.roomId
-    )}&token=${encodeURIComponent(options.token)}`;
+      options.roomId,
+    )}&ticket=${encodeURIComponent(ticket)}`;
 
     const socket = new WebSocket(wsUrl);
     socket.binaryType = 'arraybuffer';
@@ -168,7 +242,6 @@ export async function startLiveYjsSession(
       }
       updateStatus('connected');
 
-      // Send SyncStep1 & our awareness state
       const syncEnc = encoding.createEncoder();
       encoding.writeVarUint(syncEnc, MESSAGE_SYNC);
       syncProtocol.writeSyncStep1(syncEnc, ydoc);
@@ -178,7 +251,7 @@ export async function startLiveYjsSession(
       encoding.writeVarUint(awareEnc, MESSAGE_AWARENESS);
       encoding.writeVarUint8Array(
         awareEnc,
-        awarenessProtocol.encodeAwarenessUpdate(awareness, [ydoc.clientID])
+        awarenessProtocol.encodeAwarenessUpdate(awareness, [ydoc.clientID]),
       );
       socket.send(encoding.toUint8Array(awareEnc));
       emitPeers();
@@ -200,7 +273,7 @@ export async function startLiveYjsSession(
         awarenessProtocol.applyAwarenessUpdate(
           awareness,
           decoding.readVarUint8Array(dec),
-          'remote-ws'
+          'remote-ws',
         );
       }
     };
@@ -221,21 +294,21 @@ export async function startLiveYjsSession(
       if (ev.code === WS_CLOSE_CODES.UNSUPPORTED_DATA || ev.code === WS_CLOSE_CODES.MESSAGE_TOO_BIG) {
         updateStatus(
           'protocol_error',
-          ev.reason || 'Unsupported or oversized Yjs WebSocket frame closed connection.'
+          ev.reason || 'Unsupported or oversized Yjs WebSocket frame closed connection.',
         );
         return;
       }
       updateStatus(
         'offline_queue',
-        'Connection closed; open-tab edits buffered in memory only (not persisted across reloads).'
+        'Connection closed; open-tab edits buffered in memory only (not persisted across reloads).',
       );
       reconnectTimer = setTimeout(() => {
-        if (!destroyed) connectSocket();
+        if (!destroyed) void connectSocket();
       }, 1500);
     };
   };
 
-  connectSocket();
+  await connectSocket();
 
   return {
     ydoc,
@@ -254,7 +327,7 @@ export async function startLiveYjsSession(
       ws = null;
       updateStatus(
         'offline_queue',
-        'Paused by user; open-tab edits remain in Y.Doc memory until reload.'
+        'Paused by user; open-tab edits remain in Y.Doc memory until reload.',
       );
     },
     destroy: () => {

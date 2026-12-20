@@ -27,7 +27,7 @@ else
   echo "✓ Invariant 1: Full src/ & server/src/ sweep free of unauthorized 'verified: true'"
 fi
 
-# 2. Minting SEAL_KERNEL_VERIFIED_TIER5 must NEVER appear outside hybrid-adjudicator.ts (except gated pass-through in mcp-server.ts)
+# 2. Minting SEAL_KERNEL_VERIFIED_TIER5 must NEVER appear outside hybrid-adjudicator.ts
 UNAUTHORIZED_SEAL=$(grep -rnE "(seal|badge|tier|kernelSeal|proofCarried):[[:space:]]*['\"]SEAL_KERNEL_VERIFIED_TIER5['\"]" src/ server/src/ shared/ \
   --include='*.ts' --include='*.tsx' \
   --exclude='*.test.ts' --exclude='*.spec.ts' \

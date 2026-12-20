@@ -29,6 +29,7 @@
     "src/utils",
     "src/services/verification",
     "server/src/services/verification",
+    "server/src/persistence",
     "shared"
   ]
 }

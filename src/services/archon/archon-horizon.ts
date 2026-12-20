@@ -1,4 +1,5 @@
 import { validateProofSearchQuery } from '../proof/proof-search-validator';
+import { scanLeanSnippetPreflight } from '../../../shared/verification/lean-lexical-preflight';
 
 export type ArchonAgentRole = 'architect' | 'formalizer' | 'auditor';
 
@@ -24,7 +25,7 @@ export interface ArchonHorizonConfig {
   readonly version: '0.1.5';
   readonly dashboardPort: number; // 8080 - 8099
   readonly enabledSearchTools: readonly ('LeanSearch' | 'Loogle')[];
-  readonly kernelSealRequired: 'SEAL_KERNEL_VERIFIED_TIER5';
+  readonly requireConsensusVerification: boolean;
 }
 
 export interface ArchonFormalizationGoal {
@@ -57,7 +58,7 @@ export class ArchonHorizonService {
     version: '0.1.5',
     dashboardPort: 8085,
     enabledSearchTools: ['LeanSearch', 'Loogle'],
-    kernelSealRequired: 'SEAL_KERNEL_VERIFIED_TIER5',
+    requireConsensusVerification: true,
   };
 
   public static readonly AGENTS: Record<ArchonAgentRole, ArchonAgentPersona> = {
@@ -153,42 +154,42 @@ export class ArchonHorizonService {
 
     const proof = candidateProof ?? `by\n  intro n\n  omega`;
 
-    // Phase 3: Auditor Kernel Verification
+    // Phase 3: Deterministic Lexical Preflight (kernel certification requires server consensus)
     this.state = 'verifying';
     trace.push({
-      step: 'Kimina Tier 5 Kernel Audit',
+      step: 'Lean 4 Lexical Preflight',
       agentRole: 'auditor',
       timestamp: Date.now(),
-      details: `Auditor verifying with Lean 4 kernel (Zero-sorry constraint)`,
+      details: 'Running deterministic Lean 4 lexical preflight (zero-sorry gate; server consensus required for seal)',
     });
 
-    // Check for sorry/admit
-    if (proof.includes('sorry') || proof.includes('admit')) {
+    const preflight = scanLeanSnippetPreflight(proof);
+    if (!preflight.ok) {
       this.state = 'failed';
       return {
         success: false,
         theoremName: goal.theoremName,
         synthesizedProof: proof,
         kernelVerified: false,
-        error: 'KERNEL_VERIFICATION_FAILED: Proof contains unverified sorry or admit',
+        error: `KERNEL_VERIFICATION_FAILED: Preflight detected ${preflight.issues.map((v) => v.token).join(', ')}`,
         auditTrace: trace,
       };
     }
 
-    this.state = 'verified';
+    // Candidate synthesis complete; client must never self-certify or mint SEAL_KERNEL_VERIFIED_TIER5.
+    this.state = 'idle';
     trace.push({
-      step: 'Seal Issuance',
+      step: 'Candidate Ready for Server Consensus',
       agentRole: 'auditor',
       timestamp: Date.now(),
-      details: `Kernel verified proof without sorry. Issued ${this.config.kernelSealRequired}`,
+      details: 'Preflight clean. Submit to /api/v1/lean/consensus for dual-engine certification.',
     });
 
     return {
       success: true,
       theoremName: goal.theoremName,
       synthesizedProof: proof,
-      kernelVerified: true,
-      kernelSeal: this.config.kernelSealRequired,
+      kernelVerified: false,
       auditTrace: trace,
     };
   }

@@ -78,19 +78,24 @@ export default defineConfig(({ command }) => {
                 priority: 10,
               },
               {
+                name: 'archive-vendor',
+                test: /[\\/]node_modules[\\/]fflate[\\/]/,
+                priority: 9,
+              },
+              {
                 name: 'icons-vendor',
                 test: /[\\/]node_modules[\\/]lucide-react[\\/]/,
                 priority: 8,
               },
               {
                 name: 'shared-core',
-                test: /[\\/]node_modules[\\/](fflate|clsx)[\\/]|[\\/]shared[\\/]|[\\/]src[\\/](shared|context|hooks|constants|registries|examples|types)[\\/]|[\\/]src[\\/]services[\\/](auth|config|errors|flags|logging|settings|shell|storage|telemetry|verification|vfs|stores|ai|execution|navigation|project-repository)|[\\/]src[\\/]components[\\/](shell|editor)[\\/]|[\\/]src[\\/]components[\\/]navigation[\\/]StatusBar\.tsx$/,
-                priority: 7,
+                test: /[\\/]node_modules[\\/]clsx[\\/]|[\\/]shared[\\/](config|constants|errors|flags|logging|types|utils|when|crypto|metrics|stores)[\\/]|[\\/]src[\\/](shared|context|hooks|constants|registries|examples|types)[\\/]|[\\/]src[\\/]services[\\/](auth|config|errors|flags|logging|settings|shell|storage|telemetry|verification|vfs|stores|ai|execution|navigation|project-repository)|[\\/]src[\\/]components[\\/](shell|editor)[\\/]|[\\/]src[\\/]components[\\/]navigation[\\/]StatusBar\.tsx$/,
+                priority: 12,
               },
               {
-                name: 'femev-workspace',
-                test: /[\\/]src[\\/]components[\\/]femev[\\/]/,
-                priority: 5,
+                name: 'shared-domain',
+                test: /[\\/]shared[\\/](mcp|translation|formalization|automation|document|search|notebook|blueprint|archive|collaboration|observability|proof)[\\/]/,
+                priority: 8,
               },
               {
                 name: 'proof-tooling',
@@ -99,7 +104,12 @@ export default defineConfig(({ command }) => {
               },
               {
                 name: 'discovery-panel',
-                test: /[\\/]src[\\/](components[\\/]discovery|services[\\/]discovery)[\\/]/,
+                test: /[\\/]shared[\\/]discovery[\\/]|[\\/]src[\\/](components[\\/]discovery|services[\\/]discovery)[\\/]/,
+                priority: 6,
+              },
+              {
+                name: 'femev-workspace',
+                test: /[\\/]src[\\/]components[\\/]femev[\\/]/,
                 priority: 5,
               },
               {

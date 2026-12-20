@@ -12,6 +12,10 @@
 import { ExternalStoreBase } from '../../../shared/stores/external-store-base';
 import { tokenVault } from '../storage/webcrypto-keystore';
 import { featureFlagRegistry } from '../../../shared/flags/feature-flag-registry';
+import { createLogger } from '../../../shared/logging/logger';
+import { randomHex } from '../../../shared/utils/csprng';
+import { deepCloneValue, safeParseJson } from '../../../shared/utils/json';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
 import {
   DEFAULT_SETTINGS,
   type PolyglotSettings,
@@ -29,131 +33,245 @@ const CHAT_KEYS = new Set(['defaultProvider', 'systemPrompt', 'maxToolCalls', 'm
 const PRIVACY_KEYS = new Set(['telemetryEnabled', 'localOnlyNoticeAcknowledged']);
 const ADVANCED_KEYS = new Set(['debugMode', 'logLevel', 'enableCorrelationHeaders']);
 
+function isUnsafeKey(k: string): boolean {
+  return k === '__proto__' || k === 'constructor' || k === 'prototype';
+}
+
 function hasOnlyKeys(obj: Record<string, unknown>, allowed: Set<string>): boolean {
-  const keys = Object.keys(obj);
-  for (const k of keys) {
-    if (!allowed.has(k) || k === '__proto__' || k === 'constructor' || k === 'prototype') return false;
-  }
-  return true;
+  return Object.keys(obj).every((k) => allowed.has(k) && !isUnsafeKey(k));
 }
 
 function isPlainObj(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
-function parsePolyglotSettingsStrict(raw: unknown): { success: true; data: PolyglotSettings } | { success: false; error: Error } {
-  if (!isPlainObj(raw) || !hasOnlyKeys(raw, ROOT_KEYS)) {
-    return { success: false, error: new Error('Invalid or unrecognized root settings key') };
-  }
-  const { editor, appearance, runtime, providers, flags, mcp, chat, privacy, advanced } = raw;
+function isInRange(v: unknown, min: number, max: number): v is number {
+  return typeof v === 'number' && v >= min && v <= max;
+}
+
+function isOneOf<T extends string>(v: unknown, allowed: readonly T[]): v is T {
+  return typeof v === 'string' && (allowed as readonly string[]).includes(v);
+}
+
+function parseEditorSection(v: unknown): PolyglotSettings['editor'] | null {
+  if (!isPlainObj(v) || !hasOnlyKeys(v, EDITOR_KEYS)) return null;
+  if (!isInRange(v.fontSize, 8, 36) || !isInRange(v.tabSize, 1, 8)) return null;
+  if (!isOneOf(v.wordWrap, ['on', 'off', 'wordWrapColumn'])) return null;
+  if (!isOneOf(v.lineNumbers, ['on', 'off', 'relative'])) return null;
+  if (!isOneOf(v.renderWhitespace, ['none', 'boundary', 'selection', 'all'])) return null;
   if (
-    !isPlainObj(editor) || !hasOnlyKeys(editor, EDITOR_KEYS) ||
-    typeof editor.fontSize !== 'number' || editor.fontSize < 8 || editor.fontSize > 36 ||
-    typeof editor.tabSize !== 'number' || editor.tabSize < 1 || editor.tabSize > 8 ||
-    (editor.wordWrap !== 'on' && editor.wordWrap !== 'off' && editor.wordWrap !== 'wordWrapColumn') ||
-    typeof editor.minimap !== 'boolean' ||
-    (editor.lineNumbers !== 'on' && editor.lineNumbers !== 'off' && editor.lineNumbers !== 'relative') ||
-    (editor.renderWhitespace !== 'none' && editor.renderWhitespace !== 'boundary' && editor.renderWhitespace !== 'selection' && editor.renderWhitespace !== 'all') ||
-    typeof editor.bracketPairColorization !== 'boolean' ||
-    typeof editor.stickyScroll !== 'boolean' ||
-    typeof editor.formatOnSave !== 'boolean' ||
-    typeof editor.autoSaveDelay !== 'number' || editor.autoSaveDelay < 0 || editor.autoSaveDelay > 60000
+    typeof v.minimap !== 'boolean' ||
+    typeof v.bracketPairColorization !== 'boolean' ||
+    typeof v.stickyScroll !== 'boolean' ||
+    typeof v.formatOnSave !== 'boolean' ||
+    !isInRange(v.autoSaveDelay, 0, 60000)
   ) {
-    return { success: false, error: new Error('Invalid editor settings') };
+    return null;
   }
+  return {
+    fontSize: v.fontSize,
+    tabSize: v.tabSize,
+    wordWrap: v.wordWrap,
+    minimap: v.minimap,
+    lineNumbers: v.lineNumbers,
+    renderWhitespace: v.renderWhitespace,
+    bracketPairColorization: v.bracketPairColorization,
+    stickyScroll: v.stickyScroll,
+    formatOnSave: v.formatOnSave,
+    autoSaveDelay: v.autoSaveDelay,
+  };
+}
+
+function parseAppearanceSection(v: unknown): PolyglotSettings['appearance'] | null {
+  if (!isPlainObj(v) || !hasOnlyKeys(v, APPEARANCE_KEYS)) return null;
+  if (!isOneOf(v.theme, ['dark', 'light', 'high-contrast', 'system'])) return null;
+  if (typeof v.accentColor !== 'string') return null;
+  if (!isOneOf(v.activityBarSize, ['default', 'compact'])) return null;
+  if (!isOneOf(v.sidePanelPosition, ['left', 'right'])) return null;
+  if (v.workspaceMode !== undefined && !isOneOf(v.workspaceMode, ['core', 'lab'])) return null;
+  return {
+    theme: v.theme,
+    accentColor: v.accentColor,
+    activityBarSize: v.activityBarSize,
+    sidePanelPosition: v.sidePanelPosition,
+    ...(v.workspaceMode !== undefined ? { workspaceMode: v.workspaceMode } : {}),
+  };
+}
+
+function parseRuntimeSection(v: unknown): PolyglotSettings['runtime'] | null {
+  if (!isPlainObj(v) || !hasOnlyKeys(v, RUNTIME_KEYS)) return null;
+  if (typeof v.pyodideVersion !== 'string' || typeof v.defaultLeanToolchain !== 'string') return null;
   if (
-    !isPlainObj(appearance) || !hasOnlyKeys(appearance, APPEARANCE_KEYS) ||
-    (appearance.theme !== 'dark' && appearance.theme !== 'light' && appearance.theme !== 'high-contrast' && appearance.theme !== 'system') ||
-    typeof appearance.accentColor !== 'string' ||
-    (appearance.activityBarSize !== 'default' && appearance.activityBarSize !== 'compact') ||
-    (appearance.sidePanelPosition !== 'left' && appearance.sidePanelPosition !== 'right') ||
-    (appearance.workspaceMode !== undefined && appearance.workspaceMode !== 'core' && appearance.workspaceMode !== 'lab')
+    typeof v.containerHealthCheckIntervalMs !== 'number' || v.containerHealthCheckIntervalMs < 1000 ||
+    typeof v.idleTimeoutMinutes !== 'number' || v.idleTimeoutMinutes < 1 ||
+    typeof v.memoryLimitMb !== 'number' || v.memoryLimitMb < 128
   ) {
-    return { success: false, error: new Error('Invalid appearance settings') };
+    return null;
   }
-  if (
-    !isPlainObj(runtime) || !hasOnlyKeys(runtime, RUNTIME_KEYS) ||
-    typeof runtime.pyodideVersion !== 'string' ||
-    typeof runtime.defaultLeanToolchain !== 'string' ||
-    typeof runtime.containerHealthCheckIntervalMs !== 'number' || runtime.containerHealthCheckIntervalMs < 1000 ||
-    typeof runtime.idleTimeoutMinutes !== 'number' || runtime.idleTimeoutMinutes < 1 ||
-    typeof runtime.memoryLimitMb !== 'number' || runtime.memoryLimitMb < 128
-  ) {
-    return { success: false, error: new Error('Invalid runtime settings') };
-  }
-  if (!isPlainObj(providers)) return { success: false, error: new Error('Invalid providers settings') };
-  for (const [k, p] of Object.entries(providers)) {
-    if (k === '__proto__' || k === 'constructor' || k === 'prototype') return { success: false, error: new Error('Unsafe provider key') };
+  return {
+    pyodideVersion: v.pyodideVersion,
+    defaultLeanToolchain: v.defaultLeanToolchain,
+    containerHealthCheckIntervalMs: v.containerHealthCheckIntervalMs,
+    idleTimeoutMinutes: v.idleTimeoutMinutes,
+    memoryLimitMb: v.memoryLimitMb,
+  };
+}
+
+function parseProvidersSection(v: unknown): { ok: true; data: PolyglotSettings['providers'] } | { ok: false; error: string } {
+  if (!isPlainObj(v)) return { ok: false, error: 'Invalid providers settings' };
+  const result: PolyglotSettings['providers'] = {};
+  for (const [k, p] of Object.entries(v)) {
+    if (isUnsafeKey(k)) return { ok: false, error: 'Unsafe provider key' };
     if (
       !isPlainObj(p) || !hasOnlyKeys(p, PROVIDER_KEYS) ||
       typeof p.id !== 'string' || typeof p.enabled !== 'boolean' ||
       (p.apiKey !== undefined && typeof p.apiKey !== 'string') ||
       typeof p.defaultModel !== 'string' || typeof p.priorityOrder !== 'number'
     ) {
-      return { success: false, error: new Error(`Invalid provider config: ${k}`) };
+      return { ok: false, error: `Invalid provider config: ${k}` };
     }
+    result[k] = {
+      id: p.id,
+      enabled: p.enabled,
+      ...(p.apiKey !== undefined ? { apiKey: p.apiKey } : {}),
+      defaultModel: p.defaultModel,
+      priorityOrder: p.priorityOrder,
+    };
   }
-  if (!isPlainObj(flags)) return { success: false, error: new Error('Invalid flags settings') };
-  for (const [k, v] of Object.entries(flags)) {
-    if (k === '__proto__' || k === 'constructor' || k === 'prototype' || typeof v !== 'boolean') {
-      return { success: false, error: new Error(`Invalid flag entry: ${k}`) };
+  return { ok: true, data: result };
+}
+
+function parseFlagsSection(v: unknown): { ok: true; data: PolyglotSettings['flags'] } | { ok: false; error: string } {
+  if (!isPlainObj(v)) return { ok: false, error: 'Invalid flags settings' };
+  const result: PolyglotSettings['flags'] = {};
+  for (const [k, val] of Object.entries(v)) {
+    if (isUnsafeKey(k) || typeof val !== 'boolean') {
+      return { ok: false, error: `Invalid flag entry: ${k}` };
     }
+    result[k] = val;
   }
+  return { ok: true, data: result };
+}
+
+function parseMcpSection(v: unknown): PolyglotSettings['mcp'] | null {
+  if (!isPlainObj(v) || !hasOnlyKeys(v, MCP_KEYS)) return null;
   if (
-    !isPlainObj(mcp) || !hasOnlyKeys(mcp, MCP_KEYS) ||
-    typeof mcp.serverEnabled !== 'boolean' ||
-    typeof mcp.httpTransportEnabled !== 'boolean' ||
-    typeof mcp.bearerToken !== 'string' ||
-    typeof mcp.toolSearchEnabled !== 'boolean' ||
-    (mcp.gateway !== 'none' && mcp.gateway !== 'litellm' && mcp.gateway !== 'agentgateway')
+    typeof v.serverEnabled !== 'boolean' ||
+    typeof v.httpTransportEnabled !== 'boolean' ||
+    typeof v.bearerToken !== 'string' ||
+    typeof v.toolSearchEnabled !== 'boolean' ||
+    !isOneOf(v.gateway, ['none', 'litellm', 'agentgateway'])
   ) {
-    return { success: false, error: new Error('Invalid mcp settings') };
+    return null;
   }
+  return {
+    serverEnabled: v.serverEnabled,
+    httpTransportEnabled: v.httpTransportEnabled,
+    bearerToken: v.bearerToken,
+    toolSearchEnabled: v.toolSearchEnabled,
+    gateway: v.gateway,
+  };
+}
+
+function parseChatSection(v: unknown): PolyglotSettings['chat'] | null {
+  if (!isPlainObj(v) || !hasOnlyKeys(v, CHAT_KEYS)) return null;
   if (
-    !isPlainObj(chat) || !hasOnlyKeys(chat, CHAT_KEYS) ||
-    typeof chat.defaultProvider !== 'string' ||
-    typeof chat.systemPrompt !== 'string' ||
-    typeof chat.maxToolCalls !== 'number' || chat.maxToolCalls < 1 || chat.maxToolCalls > 200 ||
-    typeof chat.maxFileEdits !== 'number' || chat.maxFileEdits < 1 || chat.maxFileEdits > 50 ||
-    typeof chat.streamingEnabled !== 'boolean' ||
-    typeof chat.sessionRetentionDays !== 'number' || chat.sessionRetentionDays < 1 ||
-    typeof chat.autoArchiveEnabled !== 'boolean' ||
-    typeof chat.autoArchiveIdleHours !== 'number' || chat.autoArchiveIdleHours < 1
+    typeof v.defaultProvider !== 'string' ||
+    typeof v.systemPrompt !== 'string' ||
+    !isInRange(v.maxToolCalls, 1, 200) ||
+    !isInRange(v.maxFileEdits, 1, 50) ||
+    typeof v.streamingEnabled !== 'boolean' ||
+    typeof v.sessionRetentionDays !== 'number' || v.sessionRetentionDays < 1 ||
+    typeof v.autoArchiveEnabled !== 'boolean' ||
+    typeof v.autoArchiveIdleHours !== 'number' || v.autoArchiveIdleHours < 1
   ) {
-    return { success: false, error: new Error('Invalid chat settings') };
+    return null;
   }
+  return {
+    defaultProvider: v.defaultProvider,
+    systemPrompt: v.systemPrompt,
+    maxToolCalls: v.maxToolCalls,
+    maxFileEdits: v.maxFileEdits,
+    streamingEnabled: v.streamingEnabled,
+    sessionRetentionDays: v.sessionRetentionDays,
+    autoArchiveEnabled: v.autoArchiveEnabled,
+    autoArchiveIdleHours: v.autoArchiveIdleHours,
+  };
+}
+
+function parsePrivacySection(v: unknown): PolyglotSettings['privacy'] | null {
+  if (!isPlainObj(v) || !hasOnlyKeys(v, PRIVACY_KEYS)) return null;
+  if (typeof v.telemetryEnabled !== 'boolean' || typeof v.localOnlyNoticeAcknowledged !== 'boolean') {
+    return null;
+  }
+  return {
+    telemetryEnabled: v.telemetryEnabled,
+    localOnlyNoticeAcknowledged: v.localOnlyNoticeAcknowledged,
+  };
+}
+
+function parseAdvancedSection(v: unknown): PolyglotSettings['advanced'] | null {
+  if (!isPlainObj(v) || !hasOnlyKeys(v, ADVANCED_KEYS)) return null;
   if (
-    !isPlainObj(privacy) || !hasOnlyKeys(privacy, PRIVACY_KEYS) ||
-    typeof privacy.telemetryEnabled !== 'boolean' ||
-    typeof privacy.localOnlyNoticeAcknowledged !== 'boolean'
+    typeof v.debugMode !== 'boolean' ||
+    !isOneOf(v.logLevel, ['debug', 'info', 'warn', 'error']) ||
+    typeof v.enableCorrelationHeaders !== 'boolean'
   ) {
-    return { success: false, error: new Error('Invalid privacy settings') };
+    return null;
   }
-  if (
-    !isPlainObj(advanced) || !hasOnlyKeys(advanced, ADVANCED_KEYS) ||
-    typeof advanced.debugMode !== 'boolean' ||
-    (advanced.logLevel !== 'debug' && advanced.logLevel !== 'info' && advanced.logLevel !== 'warn' && advanced.logLevel !== 'error') ||
-    typeof advanced.enableCorrelationHeaders !== 'boolean'
-  ) {
-    return { success: false, error: new Error('Invalid advanced settings') };
+  return {
+    debugMode: v.debugMode,
+    logLevel: v.logLevel,
+    enableCorrelationHeaders: v.enableCorrelationHeaders,
+  };
+}
+
+function parsePolyglotSettingsStrict(raw: unknown): { success: true; data: PolyglotSettings } | { success: false; error: Error } {
+  if (!isPlainObj(raw) || !hasOnlyKeys(raw, ROOT_KEYS)) {
+    return { success: false, error: new Error('Invalid or unrecognized root settings key') };
   }
-  return { success: true, data: raw as unknown as PolyglotSettings };
+  const editor = parseEditorSection(raw.editor);
+  if (!editor) return { success: false, error: new Error('Invalid editor settings') };
+  const appearance = parseAppearanceSection(raw.appearance);
+  if (!appearance) return { success: false, error: new Error('Invalid appearance settings') };
+  const runtime = parseRuntimeSection(raw.runtime);
+  if (!runtime) return { success: false, error: new Error('Invalid runtime settings') };
+  const providers = parseProvidersSection(raw.providers);
+  if (!providers.ok) return { success: false, error: new Error(providers.error) };
+  const flags = parseFlagsSection(raw.flags);
+  if (!flags.ok) return { success: false, error: new Error(flags.error) };
+  const mcp = parseMcpSection(raw.mcp);
+  if (!mcp) return { success: false, error: new Error('Invalid mcp settings') };
+  const chat = parseChatSection(raw.chat);
+  if (!chat) return { success: false, error: new Error('Invalid chat settings') };
+  const privacy = parsePrivacySection(raw.privacy);
+  if (!privacy) return { success: false, error: new Error('Invalid privacy settings') };
+  const advanced = parseAdvancedSection(raw.advanced);
+  if (!advanced) return { success: false, error: new Error('Invalid advanced settings') };
+  return {
+    success: true,
+    data: {
+      editor,
+      appearance,
+      runtime,
+      providers: providers.data,
+      flags: flags.data,
+      mcp,
+      chat,
+      privacy,
+      advanced,
+    },
+  };
 }
 
 export { DEFAULT_SETTINGS };
 
+const logger = createLogger('SettingsStore');
+
 let ephemeralVaultKey: string | null = null;
 function getEphemeralVaultPassphrase(): string {
   if (ephemeralVaultKey) return ephemeralVaultKey;
-  const bytes = new Uint8Array(24);
-  if (typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.getRandomValues === 'function') {
-    globalThis.crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i++) {
-      bytes[i] = Math.floor(Math.random() * 256);
-    }
-  }
-  ephemeralVaultKey = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  ephemeralVaultKey = randomHex(24);
   return ephemeralVaultKey;
 }
 
@@ -201,19 +319,23 @@ export class SettingsStore extends ExternalStoreBase<SettingsStoreSnapshot> {
   }
 
   private loadInitialSettings(): PolyglotSettings {
-    let loaded: PolyglotSettings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+    let loaded: PolyglotSettings = deepCloneValue(DEFAULT_SETTINGS);
     if (typeof localStorage !== 'undefined') {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
-          const parsed = JSON.parse(raw);
-          const validated = parsePolyglotSettingsStrict(parsed);
-          if (validated.success) {
-            loaded = validated.data;
+          const parsed = safeParseJson(raw);
+          if (parsed.ok) {
+            const validated = parsePolyglotSettingsStrict(parsed.value);
+            if (validated.success) {
+              loaded = validated.data;
+            }
+          } else {
+            logger.warn('Ignoring corrupted localStorage settings JSON', undefined, { error: parsed.error });
           }
         }
-      } catch {
-        // Fall back to defaults
+      } catch (err: unknown) {
+        logger.debug('Falling back to default settings', undefined, { error: getErrorMessage(err) });
       }
     }
     return loaded;
@@ -281,6 +403,9 @@ export class SettingsStore extends ExternalStoreBase<SettingsStoreSnapshot> {
   }
 
   public updateProviderCredential(providerId: string, apiKey: string, passphrase?: string): void {
+    if (apiKey === '••••••••') {
+      return;
+    }
     this.snapshotForUndo(`Updated credentials for ${providerId}`);
     if (apiKey) {
       const vaultKey = passphrase && passphrase.length >= 4 ? passphrase : getEphemeralVaultPassphrase();
@@ -300,7 +425,7 @@ export class SettingsStore extends ExternalStoreBase<SettingsStoreSnapshot> {
     if (this.undoTimer) {
       clearTimeout(this.undoTimer);
     }
-    this.previousSettings = JSON.parse(JSON.stringify(this.settings));
+    this.previousSettings = deepCloneValue(this.settings);
     this.undoMessage = message;
 
     // Toast expires in 5 seconds
@@ -326,25 +451,25 @@ export class SettingsStore extends ExternalStoreBase<SettingsStoreSnapshot> {
     this.snapshotForUndo(`Reset ${category} to defaults`);
     switch (category) {
       case 'editor':
-        this.settings.editor = JSON.parse(JSON.stringify(DEFAULT_SETTINGS.editor));
+        this.settings.editor = deepCloneValue(DEFAULT_SETTINGS.editor);
         break;
       case 'appearance':
-        this.settings.appearance = JSON.parse(JSON.stringify(DEFAULT_SETTINGS.appearance));
+        this.settings.appearance = deepCloneValue(DEFAULT_SETTINGS.appearance);
         break;
       case 'runtime':
-        this.settings.runtime = JSON.parse(JSON.stringify(DEFAULT_SETTINGS.runtime));
+        this.settings.runtime = deepCloneValue(DEFAULT_SETTINGS.runtime);
         break;
       case 'mcp':
-        this.settings.mcp = JSON.parse(JSON.stringify(DEFAULT_SETTINGS.mcp));
+        this.settings.mcp = deepCloneValue(DEFAULT_SETTINGS.mcp);
         break;
       case 'chat':
-        this.settings.chat = JSON.parse(JSON.stringify(DEFAULT_SETTINGS.chat));
+        this.settings.chat = deepCloneValue(DEFAULT_SETTINGS.chat);
         break;
       case 'privacy':
-        this.settings.privacy = JSON.parse(JSON.stringify(DEFAULT_SETTINGS.privacy));
+        this.settings.privacy = deepCloneValue(DEFAULT_SETTINGS.privacy);
         break;
       case 'advanced':
-        this.settings.advanced = JSON.parse(JSON.stringify(DEFAULT_SETTINGS.advanced));
+        this.settings.advanced = deepCloneValue(DEFAULT_SETTINGS.advanced);
         break;
       default:
         break;
@@ -359,7 +484,7 @@ export class SettingsStore extends ExternalStoreBase<SettingsStoreSnapshot> {
   public resetAllToDefaults(): void {
     this.snapshotForUndo('Reset all settings to defaults');
     const preservedProviders = { ...this.settings.providers };
-    this.settings = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+    this.settings = deepCloneValue(DEFAULT_SETTINGS);
     for (const [id, prov] of Object.entries(preservedProviders)) {
       if (this.settings.providers[id]) {
         this.settings.providers[id].apiKey = prov.apiKey;
@@ -401,8 +526,8 @@ export class SettingsStore extends ExternalStoreBase<SettingsStoreSnapshot> {
     if (typeof localStorage !== 'undefined') {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.settings));
-      } catch {
-        // Ignore
+      } catch (err: unknown) {
+        logger.debug('Failed to persist settings to localStorage', undefined, { error: getErrorMessage(err) });
       }
     }
 
@@ -420,8 +545,8 @@ export class SettingsStore extends ExternalStoreBase<SettingsStoreSnapshot> {
           const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
           tx.objectStore(IDB_STORE_NAME).put(this.settings, 'active');
         };
-      } catch {
-        // Ignore in test environments
+      } catch (err: unknown) {
+        logger.debug('IndexedDB settings persistence unavailable', undefined, { error: getErrorMessage(err) });
       }
     }
   }

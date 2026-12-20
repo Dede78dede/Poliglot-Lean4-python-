@@ -78,6 +78,7 @@ async function waitForCondition(fn: () => boolean, timeoutMs = 4000): Promise<vo
 describe('Sprint 6 / W4 Live WebSocket Yjs Collaboration E2E', () => {
   let tmpDir: string;
   let server: http.Server;
+  let collab: HocuspocusServer;
   let port: number;
   let prevFlag: boolean;
 
@@ -86,8 +87,7 @@ describe('Sprint 6 / W4 Live WebSocket Yjs Collaboration E2E', () => {
     featureFlagRegistry.set('ENABLE_YJS_COLLABORATION', true);
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'polyglot-w4-ga-'));
 
-    const collab = new HocuspocusServer({
-      validTokens: ['ga-collab-token'],
+    collab = new HocuspocusServer({
       allowedOrigins: ['http://127.0.0.1:3000'],
     });
 
@@ -112,23 +112,35 @@ describe('Sprint 6 / W4 Live WebSocket Yjs Collaboration E2E', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it('rejects untrusted origins or invalid tokens during upgrade', async () => {
+  it('rejects untrusted origins, ?token= query param, or invalid tickets during upgrade', async () => {
     await expect(
-      connectYjsClient(`ws://127.0.0.1:${port}/collab?token=bad&room=Main.lean`, 'http://127.0.0.1:3000'),
+      connectYjsClient(`ws://127.0.0.1:${port}/collab?token=ga-collab-token&room=Main.lean`, 'http://127.0.0.1:3000'),
     ).rejects.toThrow();
 
     await expect(
+      connectYjsClient(`ws://127.0.0.1:${port}/collab?ticket=bad&room=Main.lean`, 'http://127.0.0.1:3000'),
+    ).rejects.toThrow();
+
+    const { ticket } = await collab.issueTicket({ userId: 'ga-user', resourceId: 'Main.lean' });
+    await expect(
       connectYjsClient(
-        `ws://127.0.0.1:${port}/collab?token=ga-collab-token&room=Main.lean`,
+        `ws://127.0.0.1:${port}/collab?ticket=${encodeURIComponent(ticket)}&room=Main.lean`,
         'https://evil.example',
       ),
     ).rejects.toThrow();
   });
 
   it('converges bidirectional edits across two live WebSocket Yjs clients and persists snapshot', async () => {
-    const wsUrl = `ws://127.0.0.1:${port}/collab?token=ga-collab-token&room=ProofMain.lean`;
-    const clientA = await connectYjsClient(wsUrl, 'http://127.0.0.1:3000');
-    const clientB = await connectYjsClient(wsUrl, 'http://127.0.0.1:3000');
+    const ticketA = (await collab.issueTicket({ userId: 'peer-a', resourceId: 'ProofMain.lean' })).ticket;
+    const ticketB = (await collab.issueTicket({ userId: 'peer-b', resourceId: 'ProofMain.lean' })).ticket;
+    const clientA = await connectYjsClient(
+      `ws://127.0.0.1:${port}/collab?ticket=${encodeURIComponent(ticketA)}&room=ProofMain.lean`,
+      'http://127.0.0.1:3000',
+    );
+    const clientB = await connectYjsClient(
+      `ws://127.0.0.1:${port}/collab?ticket=${encodeURIComponent(ticketB)}&room=ProofMain.lean`,
+      'http://127.0.0.1:3000',
+    );
 
     try {
       clientA.ydoc.transact(() => {

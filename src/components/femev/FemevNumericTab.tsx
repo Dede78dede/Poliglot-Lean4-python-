@@ -1,7 +1,7 @@
 import React from 'react';
 import { ShieldCheck, Play } from 'lucide-react';
 import { TOOLCHAIN_VERSIONS } from '../../../shared/config/toolchain-policy';
-import type { LeanCertVerifyResult } from '../../../server/src/services/leancert/leancert-bridge';
+import type { LeanCertVerifyResult } from '../../../shared/types/bridge-dtos';
 
 export type NumericVerificationMethod = 'interval' | 'taylor-model' | 'solver';
 

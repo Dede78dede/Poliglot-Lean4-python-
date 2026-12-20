@@ -412,23 +412,34 @@ describe('Frontend Wave 5 UI Closure (Explorer, Tabs, Drawer, Settings, Auth, Di
     await waitFor(() => expect(screen.getByRole('button', { name: /Genera Token/i })).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /Genera Token/i }));
     await waitFor(() => expect(screen.getByText('pg_new_secret_tok')).toBeTruthy());
-    fireEvent.click(screen.getByTitle(/Ruota token/i));
-    fireEvent.click(screen.getByTitle(/Revoca token/i));
+    await act(async () => {
+      fireEvent.click(screen.getByTitle(/Ruota token/i));
+      fireEvent.click(screen.getByTitle(/Revoca token/i));
+    });
 
     fireEvent.click(screen.getByRole('button', { name: /Utenti & Ruoli/i }));
     await waitFor(() => expect(screen.getByText('@alice')).toBeTruthy());
-    fireEvent.change(screen.getByLabelText(/Ruolo utente alice/i), { target: { value: 'admin' } });
-    fireEvent.click(screen.getByRole('button', { name: /Elimina utente alice/i }));
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(/Ruolo utente alice/i), { target: { value: 'admin' } });
+      fireEvent.click(screen.getByRole('button', { name: /Elimina utente alice/i }));
+    });
 
     // ProjectDrawer: create python project, pin, export, delete confirm
     fireEvent.click(screen.getByRole('button', { name: /Create New Multi-File Project/i }));
     fireEvent.change(screen.getByPlaceholderText(/My Formal Verification Library/i), { target: { value: 'PyWave5Proj' } });
     fireEvent.click(screen.getByRole('button', { name: /^python$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^Create Project$/i }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Create Project$/i }));
+    });
     await waitFor(() => expect(screen.getAllByTitle(/Download ZIP archive/i).length).toBeGreaterThan(0));
     fireEvent.click(screen.getAllByTitle(/Download ZIP archive/i)[0]!);
     fireEvent.click(screen.getAllByTitle(/Delete project/i)[0]!);
-    fireEvent.click(screen.getByRole('button', { name: /^Confirm$/i }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /^Confirm$/i }));
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
   });
 
   it('exercises ProjectDiscoveryModal (filters, empty reset, pyodide-build), LeanAtlasViewer (enabled/zoom/edges), MenuBar, OutlinePanel, WorkspaceGrid (mobile/desktop), CollaborationPanel, ErrorBoundary, Menu & useExecution', async () => {

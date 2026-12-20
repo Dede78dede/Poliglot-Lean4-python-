@@ -3,9 +3,9 @@
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
   "name": "polyglot-code-studio@2.3.0-rc",
-  "documentNamespace": "http://spdx.org/spdxdocs/polyglot-code-studio-2.3.0-rc-264a49be-f6bb-45bf-ae93-8293e014bdbe",
+  "documentNamespace": "http://spdx.org/spdxdocs/polyglot-code-studio-2.3.0-rc-2e016000-b148-4ef5-81d8-47408b0367e4",
   "creationInfo": {
-    "created": "2026-12-11T12:52:34.510Z",
+    "created": "2026-12-14T12:58:32.448Z",
     "creators": [
       "Tool: npm/cli-10.9.9"
     ]
@@ -35,10 +35,10 @@
     },
     {
       "name": "@google/genai",
-      "SPDXID": "SPDXRef-Package-google.genai-2.4.0",
-      "versionInfo": "2.4.0",
+      "SPDXID": "SPDXRef-Package-google.genai-3.9.0",
+      "versionInfo": "3.9.0",
       "packageFileName": "node_modules/@google/genai",
-      "downloadLocation": "https://registry.npmjs.org/@google/genai/-/genai-2.4.0.tgz",
+      "downloadLocation": "https://registry.npmjs.org/@google/genai/-/genai-3.9.0.tgz",
       "filesAnalyzed": false,
       "homepage": "https://github.com/googleapis/js-genai#readme",
       "licenseDeclared": "Apache-2.0",
@@ -46,13 +46,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40google/genai@2.4.0"
+          "referenceLocator": "pkg:npm/%40google/genai@3.9.0"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "ab9ab6e97ff234a8dbceb45d5550c833d28498de1d85ece6872962083227f263c64f40257f33aa41f67988d08644210748f77cea851d869369bb3024119e4b42"
+          "checksumValue": "209995fa208e8ee578d42f7a7e3fe5896ac2a05347d2b6fcf7830fd397c78ad01f4c13ab18696dde13525b5c108930c7c2604337e5f243377ae9e1b316db9bd8"
         }
       ]
     },
@@ -944,60 +944,6 @@
       ]
     },
     {
-      "name": "@testing-library/dom",
-      "SPDXID": "SPDXRef-Package-testing-library.dom-10.4.2",
-      "versionInfo": "10.4.2",
-      "packageFileName": "node_modules/@testing-library/dom",
-      "description": "Simple and complete DOM testing utilities that encourage good testing practices.",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "homepage": "https://github.com/testing-library/dom-testing-library#readme",
-      "licenseDeclared": "MIT",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40testing-library/dom@10.4.2"
-        }
-      ]
-    },
-    {
-      "name": "aria-query",
-      "SPDXID": "SPDXRef-Package-aria-query-5.3.0",
-      "versionInfo": "5.3.0",
-      "packageFileName": "node_modules/@testing-library/dom/node_modules/aria-query",
-      "description": "Programmatic access to the ARIA specification",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "homepage": "https://github.com/A11yance/aria-query#readme",
-      "licenseDeclared": "Apache-2.0",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/aria-query@5.3.0"
-        }
-      ]
-    },
-    {
-      "name": "@types/aria-query",
-      "SPDXID": "SPDXRef-Package-types.aria-query-5.0.4",
-      "versionInfo": "5.0.4",
-      "packageFileName": "node_modules/@types/aria-query",
-      "description": "TypeScript definitions for aria-query",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "homepage": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/aria-query",
-      "licenseDeclared": "MIT",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/%40types/aria-query@5.0.4"
-        }
-      ]
-    },
-    {
       "name": "@types/retry",
       "SPDXID": "SPDXRef-Package-types.retry-0.12.0",
       "versionInfo": "0.12.0",
@@ -1078,42 +1024,6 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/agent-base@7.1.4"
-        }
-      ]
-    },
-    {
-      "name": "ansi-regex",
-      "SPDXID": "SPDXRef-Package-ansi-regex-5.0.1",
-      "versionInfo": "5.0.1",
-      "packageFileName": "node_modules/ansi-regex",
-      "description": "Regular expression for matching ANSI escape codes",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "homepage": "https://github.com/chalk/ansi-regex#readme",
-      "licenseDeclared": "MIT",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/ansi-regex@5.0.1"
-        }
-      ]
-    },
-    {
-      "name": "ansi-styles",
-      "SPDXID": "SPDXRef-Package-ansi-styles-5.2.0",
-      "versionInfo": "5.2.0",
-      "packageFileName": "node_modules/ansi-styles",
-      "description": "ANSI escape codes for styling strings in the terminal",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "homepage": "https://github.com/chalk/ansi-styles#readme",
-      "licenseDeclared": "MIT",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/ansi-styles@5.2.0"
         }
       ]
     },
@@ -1393,24 +1303,6 @@
       ]
     },
     {
-      "name": "dequal",
-      "SPDXID": "SPDXRef-Package-dequal-2.0.3",
-      "versionInfo": "2.0.3",
-      "packageFileName": "node_modules/dequal",
-      "description": "A tiny (304B to 489B) utility for check for deep equality",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "homepage": "https://github.com/lukeed/dequal#readme",
-      "licenseDeclared": "MIT",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/dequal@2.0.3"
-        }
-      ]
-    },
-    {
       "name": "detect-libc",
       "SPDXID": "SPDXRef-Package-detect-libc-2.1.2",
       "versionInfo": "2.1.2",
@@ -1443,24 +1335,6 @@
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
           "referenceLocator": "pkg:npm/detect-node-es@1.1.0"
-        }
-      ]
-    },
-    {
-      "name": "dom-accessibility-api",
-      "SPDXID": "SPDXRef-Package-dom-accessibility-api-0.5.16",
-      "versionInfo": "0.5.16",
-      "packageFileName": "node_modules/dom-accessibility-api",
-      "description": "Implements https://w3c.github.io/accname/",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "homepage": "https://github.com/eps1lon/dom-accessibility-api#readme",
-      "licenseDeclared": "MIT",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/dom-accessibility-api@0.5.16"
         }
       ]
     },
@@ -2262,24 +2136,6 @@
       ]
     },
     {
-      "name": "lz-string",
-      "SPDXID": "SPDXRef-Package-lz-string-1.5.0",
-      "versionInfo": "1.5.0",
-      "packageFileName": "node_modules/lz-string",
-      "description": "LZ-based compression algorithm",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "homepage": "http://pieroxy.net/blog/pages/lz-string/index.html",
-      "licenseDeclared": "MIT",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/lz-string@1.5.0"
-        }
-      ]
-    },
-    {
       "name": "media-typer",
       "SPDXID": "SPDXRef-Package-media-typer-1.1.1",
       "versionInfo": "1.1.1",
@@ -2531,11 +2387,11 @@
     },
     {
       "name": "on-finished",
-      "SPDXID": "SPDXRef-Package-on-finished-2.4.1",
-      "versionInfo": "2.4.1",
+      "SPDXID": "SPDXRef-Package-on-finished-2.4.2",
+      "versionInfo": "2.4.2",
       "packageFileName": "node_modules/on-finished",
       "description": "Execute a callback when a request closes, finishes, or errors",
-      "downloadLocation": "NOASSERTION",
+      "downloadLocation": "https://registry.npmjs.org/on-finished/-/on-finished-2.4.2.tgz",
       "filesAnalyzed": false,
       "homepage": "https://github.com/jshttp/on-finished#readme",
       "licenseDeclared": "MIT",
@@ -2543,7 +2399,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/on-finished@2.4.1"
+          "referenceLocator": "pkg:npm/on-finished@2.4.2"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "013594bf7f3b8be9cb0f8f44883a0e7ede6c71fdf656c773de4b6b4091bd6e2ee344599a5d3b2cbf2be3d4499e295560bdeb1ba94b6f410bda4b64e94ee90065"
         }
       ]
     },
@@ -2614,6 +2476,126 @@
       ]
     },
     {
+      "name": "pg",
+      "SPDXID": "SPDXRef-Package-pg-8.23.1",
+      "versionInfo": "8.23.1",
+      "packageFileName": "node_modules/pg",
+      "description": "PostgreSQL client - pure javascript & libpq with the same API",
+      "downloadLocation": "https://registry.npmjs.org/pg/-/pg-8.23.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/brianc/node-postgres",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/pg@8.23.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "68bf7a00700db568cf2c338baa7871fa7829f7e50aec44c453c549ac3086bec4928bf9862dc598b12e877ab83b96668125ee2ec2b7eab1aee04c415a4a2cc3a1"
+        }
+      ]
+    },
+    {
+      "name": "pg-cloudflare",
+      "SPDXID": "SPDXRef-Package-pg-cloudflare-1.4.1",
+      "versionInfo": "1.4.1",
+      "packageFileName": "node_modules/pg-cloudflare",
+      "description": "A socket implementation that can run on Cloudflare Workers using native TCP connections.",
+      "downloadLocation": "https://registry.npmjs.org/pg-cloudflare/-/pg-cloudflare-1.4.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/brianc/node-postgres#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/pg-cloudflare@1.4.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "e8f41bb05599729f44989130cb97064362daf80316a4fe3a9606dbf17f94fd7b07214c1e603342a5eb8a724e51c4bd8c755162ee4adb6c48b99d7e1987b261ad"
+        }
+      ]
+    },
+    {
+      "name": "pg-connection-string",
+      "SPDXID": "SPDXRef-Package-pg-connection-string-2.14.1",
+      "versionInfo": "2.14.1",
+      "packageFileName": "node_modules/pg-connection-string",
+      "description": "Functions for dealing with a PostgreSQL connection string",
+      "downloadLocation": "https://registry.npmjs.org/pg-connection-string/-/pg-connection-string-2.14.1.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/brianc/node-postgres/tree/master/packages/pg-connection-string",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/pg-connection-string@2.14.1"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "a91de418d3c12e908db73d1ebdb280d18fcc4455f0492753fa94c9bd8a7f6d74dc45e65bbd7d64cc5d08c93735427c6a17b0196ce78184d2fc47999841957f30"
+        }
+      ]
+    },
+    {
+      "name": "pg-pool",
+      "SPDXID": "SPDXRef-Package-pg-pool-3.14.0",
+      "versionInfo": "3.14.0",
+      "packageFileName": "node_modules/pg-pool",
+      "description": "Connection pool for node-postgres",
+      "downloadLocation": "https://registry.npmjs.org/pg-pool/-/pg-pool-3.14.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/brianc/node-postgres/tree/master/packages/pg-pool#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/pg-pool@3.14.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "80ab4f9057503d4dc392ca2854b8bd2ec8d9c6bb015192296beeda571f8b579a4d8742b33f86657ae776a68f82a27af16ee5c6049e877deafa85d829201a416b"
+        }
+      ]
+    },
+    {
+      "name": "pgpass",
+      "SPDXID": "SPDXRef-Package-pgpass-1.0.5",
+      "versionInfo": "1.0.5",
+      "packageFileName": "node_modules/pgpass",
+      "description": "Module for reading .pgpass",
+      "downloadLocation": "https://registry.npmjs.org/pgpass/-/pgpass-1.0.5.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/hoegaarden/pgpass#readme",
+      "licenseDeclared": "MIT",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/pgpass@1.0.5"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "15d5bdaff8d066149ea21b35677b08d72c4540d16f31c9e67ee8f85813144f13ab0322cc693704d5a00c0624e56cc35a5ef04242e562d11ee177cb9d0d23fbba"
+        }
+      ]
+    },
+    {
       "name": "postcss",
       "SPDXID": "SPDXRef-Package-postcss-8.5.33",
       "versionInfo": "8.5.33",
@@ -2634,24 +2616,6 @@
         {
           "algorithm": "SHA512",
           "checksumValue": "4551c453dfcfa751678ebfcca4026c668003ba408a85f222d793ae9c46221a4b489182e43d5bc2d6c8a85a89460d2ed7072313c7d9bf2066eba3426cd77ce19d"
-        }
-      ]
-    },
-    {
-      "name": "pretty-format",
-      "SPDXID": "SPDXRef-Package-pretty-format-27.5.1",
-      "versionInfo": "27.5.1",
-      "packageFileName": "node_modules/pretty-format",
-      "description": "Stringify any JavaScript value.",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "homepage": "https://github.com/facebook/jest#readme",
-      "licenseDeclared": "MIT",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/pretty-format@27.5.1"
         }
       ]
     },
@@ -2729,11 +2693,11 @@
     },
     {
       "name": "range-parser",
-      "SPDXID": "SPDXRef-Package-range-parser-1.2.1",
-      "versionInfo": "1.2.1",
+      "SPDXID": "SPDXRef-Package-range-parser-1.3.0",
+      "versionInfo": "1.3.0",
       "packageFileName": "node_modules/range-parser",
       "description": "Range header field string parser",
-      "downloadLocation": "NOASSERTION",
+      "downloadLocation": "https://registry.npmjs.org/range-parser/-/range-parser-1.3.0.tgz",
       "filesAnalyzed": false,
       "homepage": "https://github.com/jshttp/range-parser#readme",
       "licenseDeclared": "MIT",
@@ -2741,7 +2705,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/range-parser@1.2.1"
+          "referenceLocator": "pkg:npm/range-parser@1.3.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "85e9369854293ee2381350412ab4ada3e054ddedf1e31b9aaec6e2c2bdfe95fee9e388eebc5315d171564003f7c54caa5c0e11ad72c8a1a49419b4add39e9933"
         }
       ]
     },
@@ -2862,24 +2832,6 @@
         {
           "algorithm": "SHA512",
           "checksumValue": "dd3260e751d26c988b558092eaf5b05accaaa12dfa68610e0a6b4b2c7c513a5499679064d74c69c4715bac2bb80ddaa047ce430dcf55b9cc6a85a8b7836c63b4"
-        }
-      ]
-    },
-    {
-      "name": "react-is",
-      "SPDXID": "SPDXRef-Package-react-is-17.0.2",
-      "versionInfo": "17.0.2",
-      "packageFileName": "node_modules/react-is",
-      "description": "Brand checking of React Elements.",
-      "downloadLocation": "NOASSERTION",
-      "filesAnalyzed": false,
-      "homepage": "https://reactjs.org/",
-      "licenseDeclared": "MIT",
-      "externalRefs": [
-        {
-          "referenceCategory": "PACKAGE-MANAGER",
-          "referenceType": "purl",
-          "referenceLocator": "pkg:npm/react-is@17.0.2"
         }
       ]
     },
@@ -3185,6 +3137,30 @@
         {
           "algorithm": "SHA512",
           "checksumValue": "1392c35fb5aba7ce4a8a5e5b859bf8ea3f2339e6e82aae4932660cde05467461fcc45a4f59750cb0dae53830ab928c4c11e362fd7648c2e46f6385cdc18309a7"
+        }
+      ]
+    },
+    {
+      "name": "split2",
+      "SPDXID": "SPDXRef-Package-split2-4.2.0",
+      "versionInfo": "4.2.0",
+      "packageFileName": "node_modules/split2",
+      "description": "split a Text Stream into a Line Stream, using Stream 3",
+      "downloadLocation": "https://registry.npmjs.org/split2/-/split2-4.2.0.tgz",
+      "filesAnalyzed": false,
+      "homepage": "https://github.com/mcollina/split2#readme",
+      "licenseDeclared": "ISC",
+      "externalRefs": [
+        {
+          "referenceCategory": "PACKAGE-MANAGER",
+          "referenceType": "purl",
+          "referenceLocator": "pkg:npm/split2@4.2.0"
+        }
+      ],
+      "checksums": [
+        {
+          "algorithm": "SHA512",
+          "checksumValue": "51c8dc24e5a49eb36417a3cb5fcdea70733a28781528d915eb663c6b9b980d5bfdc9d19057000730aa877498ded554d6a658c6d1662908386b09d00e607e135a"
         }
       ]
     },
@@ -3610,7 +3586,7 @@
       "relationshipType": "DESCRIBES"
     },
     {
-      "spdxElementId": "SPDXRef-Package-google.genai-2.4.0",
+      "spdxElementId": "SPDXRef-Package-google.genai-3.9.0",
       "relatedSpdxElement": "SPDXRef-Package-polyglot-code-studio-2.3.0-rc",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -3685,6 +3661,11 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
+      "spdxElementId": "SPDXRef-Package-pg-8.23.1",
+      "relatedSpdxElement": "SPDXRef-Package-polyglot-code-studio-2.3.0-rc",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-react-19.0.1",
       "relatedSpdxElement": "SPDXRef-Package-polyglot-code-studio-2.3.0-rc",
       "relationshipType": "DEPENDENCY_OF"
@@ -3741,22 +3722,22 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-google-auth-library-10.9.1",
-      "relatedSpdxElement": "SPDXRef-Package-google.genai-2.4.0",
+      "relatedSpdxElement": "SPDXRef-Package-google.genai-3.9.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-p-retry-4.6.2",
-      "relatedSpdxElement": "SPDXRef-Package-google.genai-2.4.0",
+      "relatedSpdxElement": "SPDXRef-Package-google.genai-3.9.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-protobufjs-7.6.6",
-      "relatedSpdxElement": "SPDXRef-Package-google.genai-2.4.0",
+      "relatedSpdxElement": "SPDXRef-Package-google.genai-3.9.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
       "spdxElementId": "SPDXRef-Package-ws-8.23.1",
-      "relatedSpdxElement": "SPDXRef-Package-google.genai-2.4.0",
+      "relatedSpdxElement": "SPDXRef-Package-google.genai-3.9.0",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
@@ -4020,36 +4001,6 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-types.aria-query-5.0.4",
-      "relatedSpdxElement": "SPDXRef-Package-testing-library.dom-10.4.2",
-      "relationshipType": "DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-aria-query-5.3.0",
-      "relatedSpdxElement": "SPDXRef-Package-testing-library.dom-10.4.2",
-      "relationshipType": "DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-dom-accessibility-api-0.5.16",
-      "relatedSpdxElement": "SPDXRef-Package-testing-library.dom-10.4.2",
-      "relationshipType": "DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-lz-string-1.5.0",
-      "relatedSpdxElement": "SPDXRef-Package-testing-library.dom-10.4.2",
-      "relationshipType": "DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-pretty-format-27.5.1",
-      "relatedSpdxElement": "SPDXRef-Package-testing-library.dom-10.4.2",
-      "relationshipType": "DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-dequal-2.0.3",
-      "relatedSpdxElement": "SPDXRef-Package-aria-query-5.3.0",
-      "relationshipType": "DEPENDENCY_OF"
-    },
-    {
       "spdxElementId": "SPDXRef-Package-rolldown.pluginutils-1.1.1",
       "relatedSpdxElement": "SPDXRef-Package-vitejs.plugin-react-6.3.1",
       "relationshipType": "DEPENDENCY_OF"
@@ -4090,7 +4041,7 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-on-finished-2.4.1",
+      "spdxElementId": "SPDXRef-Package-on-finished-2.4.2",
       "relatedSpdxElement": "SPDXRef-Package-body-parser-2.4.0",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -4200,7 +4151,7 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-on-finished-2.4.1",
+      "spdxElementId": "SPDXRef-Package-on-finished-2.4.2",
       "relatedSpdxElement": "SPDXRef-Package-express-5.3.0",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -4215,7 +4166,7 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-range-parser-1.2.1",
+      "spdxElementId": "SPDXRef-Package-range-parser-1.3.0",
       "relatedSpdxElement": "SPDXRef-Package-express-5.3.0",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -4270,7 +4221,7 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-on-finished-2.4.1",
+      "spdxElementId": "SPDXRef-Package-on-finished-2.4.2",
       "relatedSpdxElement": "SPDXRef-Package-finalhandler-2.1.1",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -4486,7 +4437,7 @@
     },
     {
       "spdxElementId": "SPDXRef-Package-ee-first-1.1.1",
-      "relatedSpdxElement": "SPDXRef-Package-on-finished-2.4.1",
+      "relatedSpdxElement": "SPDXRef-Package-on-finished-2.4.2",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
@@ -4500,23 +4451,33 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
+      "spdxElementId": "SPDXRef-Package-pg-connection-string-2.14.1",
+      "relatedSpdxElement": "SPDXRef-Package-pg-8.23.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-pg-pool-3.14.0",
+      "relatedSpdxElement": "SPDXRef-Package-pg-8.23.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-pgpass-1.0.5",
+      "relatedSpdxElement": "SPDXRef-Package-pg-8.23.1",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-pg-cloudflare-1.4.1",
+      "relatedSpdxElement": "SPDXRef-Package-pg-8.23.1",
+      "relationshipType": "OPTIONAL_DEPENDENCY_OF"
+    },
+    {
+      "spdxElementId": "SPDXRef-Package-split2-4.2.0",
+      "relatedSpdxElement": "SPDXRef-Package-pgpass-1.0.5",
+      "relationshipType": "DEPENDENCY_OF"
+    },
+    {
       "spdxElementId": "SPDXRef-Package-nanoid-3.3.20",
       "relatedSpdxElement": "SPDXRef-Package-postcss-8.5.33",
-      "relationshipType": "DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-ansi-regex-5.0.1",
-      "relatedSpdxElement": "SPDXRef-Package-pretty-format-27.5.1",
-      "relationshipType": "DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-ansi-styles-5.2.0",
-      "relatedSpdxElement": "SPDXRef-Package-pretty-format-27.5.1",
-      "relationshipType": "DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-react-is-17.0.2",
-      "relatedSpdxElement": "SPDXRef-Package-pretty-format-27.5.1",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
@@ -4835,12 +4796,12 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-on-finished-2.4.1",
+      "spdxElementId": "SPDXRef-Package-on-finished-2.4.2",
       "relatedSpdxElement": "SPDXRef-Package-send-1.2.1",
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-range-parser-1.2.1",
+      "spdxElementId": "SPDXRef-Package-range-parser-1.3.0",
       "relatedSpdxElement": "SPDXRef-Package-send-1.2.1",
       "relationshipType": "DEPENDENCY_OF"
     },
@@ -4928,56 +4889,6 @@
       "spdxElementId": "SPDXRef-Package-lib0-0.2.120",
       "relatedSpdxElement": "SPDXRef-Package-yjs-13.6.33",
       "relationshipType": "DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-testing-library.dom-10.4.2",
-      "relatedSpdxElement": "SPDXRef-Package-polyglot-code-studio-2.3.0-rc",
-      "relationshipType": "OPTIONAL_DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-aria-query-5.3.0",
-      "relatedSpdxElement": "SPDXRef-Package-polyglot-code-studio-2.3.0-rc",
-      "relationshipType": "OPTIONAL_DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-types.aria-query-5.0.4",
-      "relatedSpdxElement": "SPDXRef-Package-polyglot-code-studio-2.3.0-rc",
-      "relationshipType": "OPTIONAL_DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-ansi-regex-5.0.1",
-      "relatedSpdxElement": "SPDXRef-Package-polyglot-code-studio-2.3.0-rc",
-      "relationshipType": "OPTIONAL_DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-ansi-styles-5.2.0",
-      "relatedSpdxElement": "SPDXRef-Package-polyglot-code-studio-2.3.0-rc",
-      "relationshipType": "OPTIONAL_DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-dequal-2.0.3",
-      "relatedSpdxElement": "SPDXRef-Package-polyglot-code-studio-2.3.0-rc",
-      "relationshipType": "OPTIONAL_DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-dom-accessibility-api-0.5.16",
-      "relatedSpdxElement": "SPDXRef-Package-polyglot-code-studio-2.3.0-rc",
-      "relationshipType": "OPTIONAL_DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-lz-string-1.5.0",
-      "relatedSpdxElement": "SPDXRef-Package-polyglot-code-studio-2.3.0-rc",
-      "relationshipType": "OPTIONAL_DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-pretty-format-27.5.1",
-      "relatedSpdxElement": "SPDXRef-Package-polyglot-code-studio-2.3.0-rc",
-      "relationshipType": "OPTIONAL_DEPENDENCY_OF"
-    },
-    {
-      "spdxElementId": "SPDXRef-Package-react-is-17.0.2",
-      "relatedSpdxElement": "SPDXRef-Package-polyglot-code-studio-2.3.0-rc",
-      "relationshipType": "OPTIONAL_DEPENDENCY_OF"
     }
   ]
 }

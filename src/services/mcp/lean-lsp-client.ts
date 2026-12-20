@@ -1,30 +1,19 @@
 import {
   LEAN_LSP_MCP_TOOLS,
   type McpClientConfig,
+  type McpClientInterface,
   type McpToolCallRequest,
   type McpToolCallResult,
   type McpToolCategory,
   type McpToolDeclaration,
-} from '../../../server/src/services/mcp/mcp-client-types';
-import { createMcpTransport, type McpTransport } from '../../../server/src/services/mcp/mcp-transports';
-import { mcpExternalSearchRateLimiter } from '../../../server/src/services/mcp/mcp-rate-limiter';
+} from '../../../shared/mcp/mcp-client-types';
+import { createMcpTransport, type McpTransport } from '../../../shared/mcp/mcp-transports';
+import { mcpExternalSearchRateLimiter } from '../../../shared/mcp/mcp-rate-limiter';
 import { validateProofSearchQuery } from '../proof/proof-search-validator';
 import { semanticSearchRegistry } from '../search/semantic-search-provider';
 import type { ProofOutcome } from '../../../shared/types/proof-outcome';
 
-export interface McpClientInterface {
-  readonly id: string;
-  readonly name: string;
-  readonly transport: string;
-  connect(): Promise<void>;
-  disconnect(): Promise<void>;
-  isConnected(): boolean;
-  listTools(): readonly McpToolDeclaration[];
-  getTool(name: string): McpToolDeclaration | undefined;
-  callTool(request: McpToolCallRequest): Promise<McpToolCallResult>;
-  subscribe(listener: () => void): () => void;
-  getSnapshot(): { readonly isConnected: boolean; readonly transport: string; readonly toolsCount: number };
-}
+export type { McpClientInterface };
 
 export class LeanLspClient implements McpClientInterface {
   public readonly id = 'lean-lsp-mcp';

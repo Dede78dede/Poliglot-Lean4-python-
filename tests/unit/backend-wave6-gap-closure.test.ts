@@ -148,7 +148,21 @@ describe('Backend Wave 6 Gap Closure', () => {
   });
 
   it('covers workspaces, autocorrect, files, workspace archive, github-auth & automation routes', async () => {
-    const store = new WorkspaceStore();
+    const mockOrchestrator = {
+      executeConsensus: async (params: { verificationReq: { requestId: string } }) => ({
+        protocolVersion: 'polyglot.verification.v1' as const,
+        requestId: params.verificationReq.requestId,
+        verdict: 'confirmed_valid' as const,
+        verified: true,
+        comparable: true,
+        badge: 'Verified by Lean 4 Kernel Consensus',
+        reason: 'Mock dual-engine consensus confirmed',
+        axiomAuditStatus: 'passed' as const,
+        seal: 'SEAL_KERNEL_VERIFIED_TIER5' as const,
+        engines: { kimina: { engine: 'kimina', outcome: 'accepted' }, lake: { engine: 'lake', outcome: 'accepted' } },
+      }),
+    };
+    const store = new WorkspaceStore({ orchestrator: mockOrchestrator as never });
     store.createWorkspace({
       id: 'ws-w6',
       name: 'W6',
@@ -400,8 +414,8 @@ describe('Backend Wave 6 Gap Closure', () => {
   it('covers MilestoneService, LeanArchitectBridge, LeanLspMcpClient, BlueprintRelay, SessionManager, Kimina & HybridAdjudicator branches', async () => {
     // 1. WorkspaceMilestoneService
     const ledger = new WorkspaceLedgerService();
-    const milestone = new WorkspaceMilestoneService(ledger);
-    expect(milestone.verifyNode(undefined, 'n1').result.code).toBe('WORKSPACE_NOT_FOUND');
+    const milestoneFailClosed = new WorkspaceMilestoneService(ledger);
+    expect((await milestoneFailClosed.verifyNode(undefined, 'n1')).result.code).toBe('WORKSPACE_NOT_FOUND');
     const fakeWs = {
       id: 'ws-m',
       name: 'M',
@@ -445,11 +459,27 @@ describe('Backend Wave 6 Gap Closure', () => {
       createdAt: 1,
       updatedAt: 1,
     };
-    expect(milestone.verifyNode(fakeWs, 'missing').result.code).toBe('NODE_NOT_FOUND');
-    expect(milestone.verifyNode(fakeWs, 'n1').result.message).toMatch(/empty/);
-    expect(milestone.verifyNode(fakeWs, 'n1', 'not a decl').result.message).toMatch(/No formal proof obligation/);
-    expect(milestone.verifyNode(fakeWs, 'n1', 'theorem n1 : True').result.message).toMatch(/missing closing tactic/);
-    const okVer = milestone.verifyNode(fakeWs, 'n1', 'theorem n1 : True := by rfl');
+    expect((await milestoneFailClosed.verifyNode(fakeWs, 'missing')).result.code).toBe('NODE_NOT_FOUND');
+    expect((await milestoneFailClosed.verifyNode(fakeWs, 'n1')).result.message).toMatch(/empty/);
+    expect((await milestoneFailClosed.verifyNode(fakeWs, 'n1', 'not a decl')).result.code).toBe('ENGINE_UNAVAILABLE');
+    expect((await milestoneFailClosed.verifyNode(fakeWs, 'n1', 'theorem n1 : True := by sorry')).result.code).toBe('HAS_SORRY');
+
+    const mockConsensus = {
+      executeConsensus: async (params: { verificationReq: { requestId: string } }) => ({
+        protocolVersion: 'polyglot.verification.v1' as const,
+        requestId: params.verificationReq.requestId,
+        verdict: 'confirmed_valid' as const,
+        verified: true,
+        comparable: true,
+        badge: 'Verified by Lean 4 Kernel Consensus',
+        reason: 'Mock consensus confirmed',
+        axiomAuditStatus: 'passed' as const,
+        seal: 'SEAL_KERNEL_VERIFIED_TIER5' as const,
+        engines: { kimina: { engine: 'kimina', outcome: 'accepted' }, lake: { engine: 'lake', outcome: 'accepted' } },
+      }),
+    };
+    const milestone = new WorkspaceMilestoneService(ledger, mockConsensus as never);
+    const okVer = await milestone.verifyNode(fakeWs, 'n1', 'theorem n1 : True := by rfl');
     expect(okVer.result.success).toBe(true);
     expect(okVer.updatedWs?.roadmap[0]?.completed).toBe(true);
 
@@ -483,7 +513,7 @@ describe('Backend Wave 6 Gap Closure', () => {
     expect(okVerify.success).toBe(true);
 
     // 4. BlueprintRelay edge cases & heartbeat
-    const relayStore = new WorkspaceStore();
+    const relayStore = new WorkspaceStore({ orchestrator: mockConsensus as never });
     relayStore.createWorkspace({
       id: 'ws-rel',
       name: 'Rel',

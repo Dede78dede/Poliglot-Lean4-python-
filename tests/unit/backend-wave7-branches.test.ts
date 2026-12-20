@@ -140,6 +140,9 @@ describe('Backend Wave 7 Branch & Function Closure', () => {
         throw new Error('BOOTSTRAP_ALREADY_COMPLETED');
       })
       .mockImplementationOnce(() => {
+        throw new Error('INVALID_USERNAME');
+      })
+      .mockImplementationOnce(() => {
         throw 'non-error-bootstrap';
       })
       .mockImplementationOnce((d) => ({
@@ -152,6 +155,7 @@ describe('Backend Wave 7 Branch & Function Closure', () => {
       }));
     expect((await request(app).post('/api/v1/auth/bootstrap').send({ username: 'root2', password: 'Password123!' })).status).toBe(409);
     expect((await request(app).post('/api/v1/auth/bootstrap').send({ username: 'root3', password: 'Password123!' })).status).toBe(400);
+    expect((await request(app).post('/api/v1/auth/bootstrap').send({ username: 'root3b', password: 'Password123!' })).status).toBe(500);
     expect((await request(app).post('/api/v1/auth/bootstrap').send({ username: 'root4', password: 'Password123!' })).status).toBe(201);
 
     // Login: invalid schema, passcode length mismatch (hits safeCompareSecret length !== branch), missing username/pass, valid passcode
@@ -204,10 +208,14 @@ describe('Backend Wave 7 Branch & Function Closure', () => {
         throw new Error('USERNAME_ALREADY_EXISTS');
       })
       .mockImplementationOnce(() => {
+        throw new Error('INVALID_USERNAME');
+      })
+      .mockImplementationOnce(() => {
         throw 'non-error-user';
       });
     expect((await request(app).post('/api/v1/auth/users').send({ username: 'dup', password: 'Password123!', role: 'verifier' })).status).toBe(409);
-    expect((await request(app).post('/api/v1/auth/users').send({ username: 'err2', password: 'Password123!', role: 'verifier' })).status).toBe(400);
+    expect((await request(app).post('/api/v1/auth/users').send({ username: 'baduser', password: 'Password123!', role: 'verifier' })).status).toBe(400);
+    expect((await request(app).post('/api/v1/auth/users').send({ username: 'err2', password: 'Password123!', role: 'verifier' })).status).toBe(500);
 
     expect((await request(app).patch('/api/v1/auth/users/u1/role').send({ role: 'bad' })).status).toBe(400);
     vi.spyOn(userStore, 'updateUserRole')
@@ -215,20 +223,28 @@ describe('Backend Wave 7 Branch & Function Closure', () => {
         throw new Error('USER_NOT_FOUND');
       })
       .mockImplementationOnce(() => {
+        throw new Error('CANNOT_DEMOTE_LAST_ADMIN');
+      })
+      .mockImplementationOnce(() => {
         throw 'non-error-update';
       });
     expect((await request(app).patch('/api/v1/auth/users/u1/role').send({ role: 'viewer' })).status).toBe(404);
     expect((await request(app).patch('/api/v1/auth/users/u1/role').send({ role: 'viewer' })).status).toBe(400);
+    expect((await request(app).patch('/api/v1/auth/users/u1/role').send({ role: 'viewer' })).status).toBe(500);
 
     vi.spyOn(userStore, 'deleteUser')
       .mockReturnValueOnce(false)
       .mockReturnValueOnce(true)
       .mockImplementationOnce(() => {
+        throw new Error('CANNOT_DELETE_LAST_ADMIN');
+      })
+      .mockImplementationOnce(() => {
         throw 'non-error-delete';
       });
     expect((await request(app).delete('/api/v1/auth/users/u-missing')).status).toBe(404);
     expect((await request(app).delete('/api/v1/auth/users/u-ok')).status).toBe(200);
-    expect((await request(app).delete('/api/v1/auth/users/u-err')).status).toBe(400);
+    expect((await request(app).delete('/api/v1/auth/users/u-last')).status).toBe(400);
+    expect((await request(app).delete('/api/v1/auth/users/u-err')).status).toBe(500);
 
     // Tokens: non-admin list + non-admin escalation + valid expiresInHours + rotate/revoke failures
     injectRole = APP_ROLES.COLLABORATOR;
@@ -241,7 +257,7 @@ describe('Backend Wave 7 Branch & Function Closure', () => {
     vi.spyOn(tokenVault, 'rotateToken').mockImplementationOnce(() => {
       throw 'raw-rotate-err';
     });
-    expect((await request(app).post('/api/v1/auth/tokens/missing-id/rotate')).status).toBe(404);
+    expect((await request(app).post('/api/v1/auth/tokens/missing-id/rotate')).status).toBe(500);
     expect((await request(app).post('/api/v1/auth/tokens/missing-id/revoke')).status).toBe(404);
   });
 

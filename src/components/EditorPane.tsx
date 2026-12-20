@@ -88,7 +88,7 @@ export function EditorPane({
 
   const handleEditorMount: OnMount = useCallback(
     async (editor, monaco) => {
-      editorInstanceRef.current = editor as unknown as { layout?: () => void };
+      editorInstanceRef.current = editor;
       if (typeof globalThis !== 'undefined' && !(globalThis as { monaco?: unknown }).monaco) {
         (globalThis as { monaco?: unknown }).monaco = monaco;
       }
@@ -255,7 +255,7 @@ export function EditorPane({
         editor.focus();
       }
 
-      onEditorMountedRef.current?.(editor as unknown as { getModel?: () => unknown });
+      onEditorMountedRef.current?.(editor);
     },
     [language],
   );

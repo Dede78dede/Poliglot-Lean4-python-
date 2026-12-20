@@ -12,6 +12,7 @@ import { computeSha256 } from './hash-utils';
 import { ZIP_EXPORT_EXCLUSIONS } from '../../../shared/archive/zip-validator';
 import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
 import { authorizedFetch } from '../auth/api-client';
+import { randomHex, randomInt } from '../../../shared/utils/csprng';
 
 const GITHUB_API_BASE = 'https://api.github.com';
 
@@ -159,7 +160,7 @@ export class GitHubProvider {
           if (attempt < maxRetries) {
             attempt += 1;
             // Exponential backoff with random jitter (e.g. 500ms * 2^attempt + jitter)
-            const jitterMs = Math.floor(Math.random() * 250);
+            const jitterMs = randomInt(250);
             const backoffMs = Math.min(500 * Math.pow(2, attempt) + jitterMs, 5000);
             await new Promise((resolve) => setTimeout(resolve, backoffMs));
             continue;
@@ -217,7 +218,7 @@ export class GitHubProvider {
       } catch (err: unknown) {
         if (attempt < maxRetries) {
           attempt += 1;
-          const jitterMs = Math.floor(Math.random() * 200);
+          const jitterMs = randomInt(200);
           await new Promise((resolve) => setTimeout(resolve, 300 * Math.pow(2, attempt) + jitterMs));
           continue;
         }
@@ -607,7 +608,7 @@ export class GitHubProvider {
     const randomUUID =
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
-        : Math.random().toString(36).slice(2, 11);
+        : randomHex(8);
     const safeBranchName = `sync-conflict-${timestamp}-${randomUUID}`;
     return this.commitAndPush(owner, repo, safeBranchName, payload, token);
   }

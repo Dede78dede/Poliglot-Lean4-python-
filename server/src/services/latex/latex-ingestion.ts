@@ -8,55 +8,21 @@
  * 4. py-nabla Bridge: Parses vector calculus and differential operators (nabla, gradient, divergence, curl, laplacian).
  */
 
-export interface LatexEnvironment {
-  readonly kind: 'theorem' | 'lemma' | 'proposition' | 'corollary' | 'definition' | 'remark' | 'example';
-  readonly label: string;
-  readonly title?: string;
-  readonly content: string;
-  readonly startLine: number;
-  readonly endLine: number;
-}
+import type {
+  LatexEnvironment,
+  SpanLedgerEntry,
+  SpanAlignmentLedger,
+  SymPyTranslationResult,
+  NablaOperatorResult,
+} from '../../../../shared/types/bridge-dtos';
 
-export interface SpanLedgerEntry {
-  readonly label: string;
-  readonly leanDeclaration: string;
-  readonly kind: string;
-  readonly informalStatement: string;
-  readonly status: 'unformalized' | 'drafted' | 'proved' | 'flagged';
-  readonly proofHoles: number;
-  readonly dependencies: readonly string[]; // Labels of prerequisite lemmas
-  readonly verifiedTier5: boolean;
-}
-
-export interface SpanAlignmentLedger {
-  readonly paperName: string;
-  readonly generatedAt: string;
-  readonly filePath: string; // build/<paperName>.lea
-  readonly entries: readonly SpanLedgerEntry[];
-  readonly totalTheorems: number;
-  readonly formalizedCount: number;
-  readonly provedCount: number;
-  readonly formalizationCoveragePct: number;
-}
-
-export interface SymPyTranslationResult {
-  readonly rawLatex: string;
-  readonly sympyExpression: string;
-  readonly pythonCode: string;
-  readonly freeSymbols: readonly string[];
-  readonly isEquation: boolean;
-  readonly lhs?: string;
-  readonly rhs?: string;
-}
-
-export interface NablaOperatorResult {
-  readonly rawLatex: string;
-  readonly operatorType: 'gradient' | 'divergence' | 'curl' | 'laplacian' | 'partial_derivative';
-  readonly targetFunction: string;
-  readonly coordinates: readonly string[];
-  readonly symbolicForm: string;
-  readonly pythonExecutable: string;
-}
+export type {
+  LatexEnvironment,
+  SpanLedgerEntry,
+  SpanAlignmentLedger,
+  SymPyTranslationResult,
+  NablaOperatorResult,
+};
 
 export class LatexIngestionService {
   /**
@@ -71,11 +37,12 @@ export class LatexIngestionService {
     const labelPattern = /\\label\{([^}]+)\}/;
 
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i]!;
+      const line = lines[i] ?? '';
       let match: RegExpExecArray | null;
 
       while ((match = envPattern.exec(line)) !== null) {
-        const kind = match[1]! as LatexEnvironment['kind'];
+        if (!match[1]) continue;
+        const kind = match[1] as LatexEnvironment['kind'];
         const title = match[2]?.trim();
         const startLine = i + 1;
 
@@ -85,7 +52,7 @@ export class LatexIngestionService {
         let label = `auto:${kind}:${environments.length + 1}`;
 
         for (let j = i; j < lines.length; j++) {
-          const innerLine = lines[j]!;
+          const innerLine = lines[j] ?? '';
           contentLines.push(innerLine);
 
           // Extract label if present

@@ -110,7 +110,6 @@ describe('Sprint 2 Security, Encrypted Settings & Real WS CRDT E2E Suite', () =>
     server = http.createServer(app);
 
     collabServer = new HocuspocusServer({
-      validTokens: ['sprint2-ws-token'],
       allowedOrigins: ['http://localhost:3000'],
     });
     wss = collabServer.attachUpgradeHandler(server, { workspacePath: collabDir });
@@ -319,9 +318,20 @@ describe('Sprint 2 Security, Encrypted Settings & Real WS CRDT E2E Suite', () =>
     const diskRaw = fs.readFileSync(customSettingsFile, 'utf-8');
     expect(diskRaw).not.toContain(apiKeySecret);
     expect(diskRaw).not.toContain(mcpBearerSecret);
-    const envelope = JSON.parse(diskRaw) as { encrypted: boolean; alg: string; iv: string; tag: string; ciphertext: string };
-    expect(envelope.encrypted).toBe(true);
-    expect(envelope.alg).toBe('aes-256-gcm');
+    const envelope = JSON.parse(diskRaw) as {
+      version: number;
+      algorithm: string;
+      kdf: string;
+      kdfSalt: string;
+      nonce: string;
+      authTag: string;
+      ciphertext: string;
+      tenantId: string;
+    };
+    expect(envelope.version).toBe(2);
+    expect(envelope.algorithm).toBe('AES-256-GCM');
+    expect(envelope.kdf).toBe('scrypt');
+    expect(envelope.tenantId).toBe('default');
 
     const decryptedBeforeMaskedSave = decryptSettingsPayload(envelope);
     expect(decryptedBeforeMaskedSave?.providers.deepseek?.apiKey).toBe(apiKeySecret);
@@ -409,11 +419,37 @@ describe('Sprint 2 Security, Encrypted Settings & Real WS CRDT E2E Suite', () =>
     expect([200, 400, 404]).toContain(verifVerify.status);
   });
 
-  it('enforces WS Origin/feature-flag/traversal guards, snapshot reload recovery, and rate limits', async () => {
-    // 1. Disallowed Origin rejected with 403
+  it('enforces WS Origin/feature-flag/traversal guards, ?token= ban, snapshot reload recovery, and rate limits', async () => {
+    const mintWsTicket = async (room: string): Promise<string> => {
+      const issued = await collabServer.issueTicket({
+        userId: 'sprint2-e2e-user',
+        resourceId: room,
+      });
+      return issued.ticket;
+    };
+
+    // 0. Query-parameter ?token= strictly rejected with 401 (NEG-015)
     await expect(
       new Promise<number>((resolve, reject) => {
-        const badOriginWs = new WebSocket(`${wsUrlBase}/collab?token=sprint2-ws-token&room=Sec.lean`, {
+        const tokenQueryWs = new WebSocket(`${wsUrlBase}/collab?token=sprint2-ws-token&room=Sec.lean`, {
+          origin: 'http://localhost:3000',
+        });
+        tokenQueryWs.once('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0));
+        tokenQueryWs.once('open', () => {
+          tokenQueryWs.close();
+          reject(new Error('Expected 401 when ?token= query parameter is supplied'));
+        });
+        tokenQueryWs.once('error', () => {
+          // ignored
+        });
+      })
+    ).resolves.toBe(401);
+
+    // 1. Disallowed Origin rejected with 403
+    const originTicket = await mintWsTicket('Sec.lean');
+    await expect(
+      new Promise<number>((resolve, reject) => {
+        const badOriginWs = new WebSocket(`${wsUrlBase}/collab?ticket=${encodeURIComponent(originTicket)}&room=Sec.lean`, {
           origin: 'https://untrusted.example.com',
         });
         badOriginWs.once('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0));
@@ -428,10 +464,11 @@ describe('Sprint 2 Security, Encrypted Settings & Real WS CRDT E2E Suite', () =>
     ).resolves.toBe(403);
 
     // 2. Path-traversal room name rejected with 400
+    const traversalTicket = await mintWsTicket('../escape.lean');
     await expect(
       new Promise<number>((resolve, reject) => {
         const traversalWs = new WebSocket(
-          `${wsUrlBase}/collab?token=sprint2-ws-token&room=${encodeURIComponent('../escape.lean')}`,
+          `${wsUrlBase}/collab?ticket=${encodeURIComponent(traversalTicket)}&room=${encodeURIComponent('../escape.lean')}`,
           { origin: 'http://localhost:3000' }
         );
         traversalWs.once('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0));
@@ -449,7 +486,7 @@ describe('Sprint 2 Security, Encrypted Settings & Real WS CRDT E2E Suite', () =>
     featureFlagRegistry.set('ENABLE_YJS_COLLABORATION', false);
     await expect(
       new Promise<number>((resolve, reject) => {
-        const disabledWs = new WebSocket(`${wsUrlBase}/collab?token=sprint2-ws-token&room=Off.lean`, {
+        const disabledWs = new WebSocket(`${wsUrlBase}/collab?ticket=disabled-check&room=Off.lean`, {
           origin: 'http://localhost:3000',
         });
         disabledWs.once('unexpected-response', (_req, res) => resolve(res.statusCode ?? 0));
@@ -466,10 +503,12 @@ describe('Sprint 2 Security, Encrypted Settings & Real WS CRDT E2E Suite', () =>
     featureFlagRegistry.set('ENABLE_YJS_COLLABORATION', true);
 
     // 4. Real WS Yjs sync -> teardown snapshot -> fresh HocuspocusServer recovery
+    const persistTicket = await mintWsTicket('PersistRoom.lean');
     const docClient = new Y.Doc();
-    const wsClient = new WebSocket(`${wsUrlBase}/collab?token=sprint2-ws-token&room=PersistRoom.lean`, {
-      origin: 'http://localhost:3000',
-    });
+    const wsClient = new WebSocket(
+      `${wsUrlBase}/collab?ticket=${encodeURIComponent(persistTicket)}&room=PersistRoom.lean`,
+      { origin: 'http://localhost:3000' }
+    );
     wireYjsClient(wsClient, docClient);
     await waitForSocketOpen(wsClient);
 
@@ -491,16 +530,17 @@ describe('Sprint 2 Security, Encrypted Settings & Real WS CRDT E2E Suite', () =>
     expect(fs.readFileSync(snapshotText, 'utf8')).toBe('theorem persisted_crdt : True := trivial');
 
     const freshServer = new HocuspocusServer({
-      validTokens: ['sprint2-ws-token'],
       allowedOrigins: ['http://localhost:3000'],
     });
     const recovered = freshServer.getOrCreateDocument(collabDir, 'PersistRoom.lean');
     expect(recovered.content).toBe('theorem persisted_crdt : True := trivial');
 
     // 5. Connection closed with POLICY_VIOLATION (1008) when exceeding frame rate limit
-    const rateWs = new WebSocket(`${wsUrlBase}/collab?token=sprint2-ws-token&room=RateTest.lean`, {
-      origin: 'http://localhost:3000',
-    });
+    const rateTicket = await mintWsTicket('RateTest.lean');
+    const rateWs = new WebSocket(
+      `${wsUrlBase}/collab?ticket=${encodeURIComponent(rateTicket)}&room=RateTest.lean`,
+      { origin: 'http://localhost:3000' }
+    );
     await waitForSocketOpen(rateWs);
     const closePromise = new Promise<number>((resolve) => {
       rateWs.once('close', (code) => resolve(code));

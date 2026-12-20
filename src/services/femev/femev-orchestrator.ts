@@ -14,6 +14,7 @@ import {
   validateTransition,
 } from '../../types/epistemic-status';
 import { BridgeError } from '../../../shared/errors/bridge-error';
+import { randomId } from '../../../shared/utils/csprng';
 
 export interface EpistemicDeclaration {
   readonly id: string;
@@ -113,19 +114,19 @@ export class FemevOrchestrator extends ExternalStoreBase<FemevOrchestratorSnapsh
     // Invariant 1: Validate transition path
     validateTransition(currentStatus, targetStatus, correlationId);
 
-    // Invariant 2: Promotion to 'formally-proven' requires SEAL_KERNEL_VERIFIED_TIER5
+    // Invariant 2: Promotion to 'formally-proven' requires server consensus Tier-5 kernel seal
     if (targetStatus === 'formally-proven') {
       if (options?.seal !== 'SEAL_KERNEL_VERIFIED_TIER5') {
         throw new BridgeError('PROJECT_NOT_KERNEL_VERIFIED', correlationId, {
           declarationId,
           providedSeal: options?.seal ?? 'none',
-          requiredSeal: 'SEAL_KERNEL_VERIFIED_TIER5',
+          reason: 'Consensus Tier-5 kernel seal is required to promote to formally-proven.',
         });
       }
     }
 
     const transition: EpistemicTransition = {
-      id: `trans-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: randomId('trans', 5),
       declarationId,
       from: currentStatus,
       to: targetStatus,

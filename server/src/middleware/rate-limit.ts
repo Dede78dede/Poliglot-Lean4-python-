@@ -32,7 +32,8 @@ export function createRateLimitMiddleware(options: RateLimitOptions = {}) {
     const envOverride = envMaxVar ? Number(process.env[envMaxVar]) : NaN;
     const maxRequests = Number.isFinite(envOverride) && envOverride > 0 ? envOverride : baseMaxRequests;
     const correlationId = (req.headers['x-correlation-id'] as string) || crypto.randomUUID();
-    const tokenUser = (req as unknown as { userTokenId?: string }).userTokenId;
+    const reqWithToken: Request & { userTokenId?: string } = req;
+    const tokenUser = reqWithToken.userTokenId;
     const clientKey = `${keyPrefix}:${tokenUser || req.ip || '127.0.0.1'}`;
 
     const now = getNow();

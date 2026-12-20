@@ -19,7 +19,6 @@ import { settingsStore } from '../../src/services/settings/settings-store';
 import { setSessionBearerToken } from '../../src/services/auth/api-client';
 import { ROLE_PERMISSIONS } from '../../shared/auth/roles';
 import { notebookKernel } from '../../src/workers/notebook.worker';
-import { veriphyClient } from '../../server/src/services/autocorrect/veriphy-client';
 
 vi.mock('@monaco-editor/react', () => {
   return {
@@ -289,6 +288,18 @@ function makeMockFetch(cfg: MockFetchConfig = {}) {
           return json({ stdout: 'warning: sorry used', stderr: 'sorry', exitCode: 1, durationMs: 8, verified: false, simulated: false });
         }
         return json({ stdout: 'Simulated pass', stderr: '', exitCode: 0, durationMs: 5, verified: false, simulated: true });
+      }
+      if (url.includes('/api/v1/autocorrect/cas/factor')) {
+        return json({
+          ok: true,
+          polynomial: 'x^2 - y^2',
+          factorization: '(x - y) * (x + y)',
+          synthesizedProof: 'ring',
+          kernelVerified: true,
+        });
+      }
+      if (url.includes('/api/v1/autocorrect/cas/coefficients')) {
+        return json({ detail: 'CAS offline' }, 503);
       }
       if (url.includes('/api/v1/notebook/session')) {
         return json({ ok: true });
@@ -620,7 +631,8 @@ describe('Frontend Wave 6 App Core, SettingsModal, AuthModal, NotebookPanel & CA
   });
 
   it('covers NotebookPanel (Run All, edit, add/delete, restart cancel/confirm, exports), StorageSyncButton, VeriphyCasPanel & Tooltip', async () => {
-    vi.stubGlobal('fetch', makeMockFetch().fn);
+    const fetchMock = makeMockFetch();
+    vi.stubGlobal('fetch', fetchMock.fn);
     const execSpy = vi.spyOn(notebookKernel, 'executeCell').mockResolvedValue({
       stdout: 'kernel cell output',
       stderr: '',
@@ -628,13 +640,6 @@ describe('Frontend Wave 6 App Core, SettingsModal, AuthModal, NotebookPanel & CA
       durationMs: 7,
     });
     const restartSpy = vi.spyOn(notebookKernel, 'restartKernel').mockImplementation(() => {});
-    const factorSpy = vi.spyOn(veriphyClient, 'factorPolynomial').mockResolvedValue({
-      polynomial: 'x^2 - y^2',
-      factorization: '(x - y) * (x + y)',
-      synthesizedProof: 'ring',
-      kernelVerified: true,
-    } as never);
-    const coeffSpy = vi.spyOn(veriphyClient, 'computeCoefficients').mockRejectedValueOnce(new Error('CAS offline'));
 
     function StorageSyncHarness() {
       const storage = useStorageProvider();
@@ -699,12 +704,15 @@ describe('Frontend Wave 6 App Core, SettingsModal, AuthModal, NotebookPanel & CA
     const polyInput = screen.getByPlaceholderText(/e\.g\. x\^2 - y\^2/i);
     fireEvent.change(polyInput, { target: { value: 'x^2 - 1' } });
     fireEvent.click(screen.getByRole('button', { name: /Factor Polynomial/i }));
-    await waitFor(() => expect(factorSpy).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByText(/\(x - y\) \* \(x \+ y\)/i)).toBeTruthy());
 
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     fireEvent.click(screen.getByRole('button', { name: /Extract Coefficients/i }));
-    await waitFor(() => expect(coeffSpy).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(
+        fetchMock.fn.mock.calls.some(([u]) => String(u).includes('/api/v1/autocorrect/cas/coefficients'))
+      ).toBe(true)
+    );
     errSpy.mockRestore();
 
     // Tooltip focus/hover

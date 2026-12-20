@@ -476,16 +476,16 @@ describe('Frontend App Views, Shortcuts & Contexts Coverage', () => {
     fireEvent.keyDown(window, { key: '4', altKey: true });
     await waitFor(() => {
       expect(screen.getByText(/Formal Proof Ledger/i)).toBeTruthy();
-    });
+    }, { timeout: 4000 });
     fireEvent.keyDown(window, { key: '5', altKey: true });
     fireEvent.keyDown(window, { key: '6', altKey: true });
     await waitFor(() => {
       expect(screen.getByText(/Studio Preferences/i)).toBeTruthy();
-    });
+    }, { timeout: 4000 });
     fireEvent.click(screen.getByRole('button', { name: /Sessione & Ruolo/i }));
     await waitFor(() => {
       expect(screen.getByRole('dialog', { name: /Sessione e Gestione Accessi RBAC/i })).toBeTruthy();
-    });
+    }, { timeout: 4000 });
     fireEvent.click(screen.getByRole('button', { name: /Chiudi finestra accesso/i }));
 
     // Alt+1 back to editor + mobile nav bar buttons

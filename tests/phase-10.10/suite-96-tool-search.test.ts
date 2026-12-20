@@ -3,9 +3,9 @@
  */
 
 import assert from 'node:assert/strict';
-import { searchTools, estimateToolSearchSavings, TOOL_CARDS } from '../../src/services/mcp/tool-search';
-import { VIRTUAL_TOOL_DEFINITIONS } from '../../src/services/mcp/virtual-tools';
-import '../../src/services/mcp/mcp-server'; // ensure real tools are registered
+import { searchTools, estimateToolSearchSavings, TOOL_CARDS } from '../../shared/mcp/tool-search';
+import { VIRTUAL_TOOL_DEFINITIONS } from '../../shared/mcp/virtual-tools';
+import '../../server/src/services/mcp/mcp-server'; // ensure real server tools are registered
 
 export async function runSuite96(): Promise<void> {
   console.log('\n--- Test Suite 96: Progressive Tool Discovery & Token Reduction ---');

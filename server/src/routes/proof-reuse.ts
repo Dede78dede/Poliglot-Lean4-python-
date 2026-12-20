@@ -3,9 +3,9 @@
  */
 
 import { Router } from 'express';
-import { proofReuseService } from '../../../src/services/proof/reuse/proof-reuse-service';
-import { automationMetrics } from '../../../src/services/proof/metrics/automation-metrics';
-import { ProofReuseQuerySchema } from '../../../src/types/contracts';
+import { proofReuseService } from '../../../shared/proof/proof-reuse-service';
+import { automationMetrics } from '../../../shared/metrics/automation-metrics';
+import { ProofReuseQuerySchema } from '../../../shared/contracts/api-contracts';
 import { validateRequest, getValidated } from '../middleware/validate-request';
 import type { z } from 'zod';
 

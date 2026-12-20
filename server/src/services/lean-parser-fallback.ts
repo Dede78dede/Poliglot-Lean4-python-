@@ -37,7 +37,7 @@ export function parseLeanProjectSyntax(
     let inBlockComment = false;
 
     for (let lineNum = 0; lineNum < lines.length; lineNum++) {
-      const line = lines[lineNum]!;
+      const line = lines[lineNum] ?? '';
       const trimmed = line.trim();
 
       if (trimmed.startsWith('--')) continue; // single-line comment
@@ -56,7 +56,8 @@ export function parseLeanProjectSyntax(
         }
         if (inBlockComment) continue;
 
-        const char = line[i]!;
+        const char = line[i];
+        if (char === undefined) continue;
         if (char === '(') parenDepth++;
         else if (char === ')') parenDepth--;
         else if (char === '[') bracketDepth++;

@@ -15,10 +15,16 @@ export type DeclarationKind =
 export type NodeLanguage = 'lean4' | 'python' | 'hybrid';
 
 export type VerificationStatus =
+  | 'unparsed'
+  | 'parsed'
+  | 'candidate'
+  | 'verification_failed'
   | 'unproven'
-  | 'claimed'
-  | 'kernel_verified'
+  | 'assumption'
   | 'empirically_validated'
+  | 'kernel_verified'
+  | 'legacy_unverified'
+  | 'claimed'
   | 'disproven'
   | 'blocked';
 
@@ -53,8 +59,11 @@ export interface MultiKernelStatus {
 export interface KernelVerificationCertificate {
   readonly seal?: 'SEAL_KERNEL_VERIFIED_TIER5';
   readonly tier?: 'SEAL_KERNEL_VERIFIED_TIER5';
+  readonly protocolVersion?: 'polyglot.verification.v1';
+  readonly requestId?: string;
   readonly verifiedAt: number | string;
   readonly contentHash?: string; // SHA-256 seal of declaration and proof
+  readonly sourceDigest?: string;
   readonly declarationHash?: string;
   readonly certificateHash?: string;
   readonly kernelTermsChecked?: number;
@@ -78,12 +87,13 @@ export interface KernelVerificationCertificate {
 }
 
 export interface EmpiricalValidationCertificate {
-  readonly validatedAt: number;
+  readonly validatedAt: number | string;
   readonly passedTests: number;
   readonly totalTests: number;
   readonly durationMs: number;
   readonly oracleType: 'pyodide_numpy' | 'sage_oracle' | 'property_tests' | 'smt_solver';
   readonly testWitnessHash: string;
+  readonly runId?: string;
 }
 
 export interface BlueprintNode {

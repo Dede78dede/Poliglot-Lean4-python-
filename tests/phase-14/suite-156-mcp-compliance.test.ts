@@ -11,8 +11,8 @@
  */
 
 import assert from 'node:assert/strict';
-import { streamableHttpServerHandler } from '../../src/services/mcp/transports/streamable-http';
-import { getMcpDiscoverPayload } from '../../src/services/mcp/mcp-discover';
+import { streamableHttpServerHandler } from '../../server/src/services/mcp/streamable-http';
+import { getMcpDiscoverPayload } from '../../shared/mcp/mcp-discover';
 
 export async function runSuite156(): Promise<void> {
   console.log('\n[Suite 156] MCP 2026-07-28 Stateless Compliance Tests:');

@@ -103,28 +103,43 @@ export async function runSuite157(): Promise<void> {
   assert.equal(lastHeaders['X-RateLimit-Remaining'], '0');
   console.log('  ✓ 157.3 Rate limiter exhausts quota and emits 429 with Retry-After');
 
-  // 157.4: SSE query parameter ?token= fallback
+  // 157.4: SSE query parameter ?token= strictly rejected with 401 (Sprint 3 NEG-015)
   const m4 = createMockReqRes({
     path: '/api/v1/projects/lean/build-stream',
     query: { token: rawToken },
   });
   let nextCalled4 = false;
   authMiddleware(m4.req, m4.res, () => { nextCalled4 = true; });
-  assert.equal(nextCalled4, true);
-  console.log('  ✓ 157.4 SSE stream request with ?token= query parameter authenticates');
+  assert.equal(nextCalled4, false);
+  assert.equal(m4.getStatus(), 401);
+  console.log('  ✓ 157.4 SSE stream request with ?token= query parameter strictly rejected with 401');
 
   // 157.5: Public /api/health requires no auth
   assert.ok(true); // Verified by server.ts routing design where /api/health is mounted before authMiddleware
   console.log('  ✓ 157.5 Public /api/health endpoint is mounted unauthenticated');
 
-  // 157.6: CI bypass guard: X-Polyglot-Test-Secret in NODE_ENV=production returns 401
+  // 157.6: CI bypass guard: X-Polyglot-Test-Secret in NODE_ENV=production returns 401, and legacy literal without env returns 401
   const prevEnv = process.env.NODE_ENV;
   const prevAllow = process.env.ALLOW_CI_BYPASS;
+  const prevCiSecret = process.env.POLYGLOT_CI_TEST_SECRET;
+  delete process.env.POLYGLOT_CI_TEST_SECRET;
+  process.env.NODE_ENV = 'test';
+  process.env.ALLOW_CI_BYPASS = 'true';
+
+  const m6Legacy = createMockReqRes({
+    headers: { 'x-polyglot-test-secret': 'polyglot-ci-test-2026' },
+  });
+  let nextCalled6Legacy = false;
+  authMiddleware(m6Legacy.req, m6Legacy.res, () => { nextCalled6Legacy = true; });
+  assert.equal(nextCalled6Legacy, false);
+  assert.equal(m6Legacy.getStatus(), 401);
+
   process.env.NODE_ENV = 'production';
+  process.env.POLYGLOT_CI_TEST_SECRET = 'ephemeral-ci-secret-for-test';
   delete process.env.ALLOW_CI_BYPASS;
 
   const m6 = createMockReqRes({
-    headers: { 'x-polyglot-test-secret': 'polyglot-ci-test-2026' },
+    headers: { 'x-polyglot-test-secret': 'ephemeral-ci-secret-for-test' },
   });
   let nextCalled6 = false;
   authMiddleware(m6.req, m6.res, () => { nextCalled6 = true; });
@@ -134,7 +149,10 @@ export async function runSuite157(): Promise<void> {
   // Restore env
   process.env.NODE_ENV = prevEnv;
   if (prevAllow) process.env.ALLOW_CI_BYPASS = prevAllow;
-  console.log('  ✓ 157.6 CI bypass attempt in NODE_ENV=production strictly blocked with 401');
+  else delete process.env.ALLOW_CI_BYPASS;
+  if (prevCiSecret) process.env.POLYGLOT_CI_TEST_SECRET = prevCiSecret;
+  else delete process.env.POLYGLOT_CI_TEST_SECRET;
+  console.log('  ✓ 157.6 CI bypass attempt without env secret or in NODE_ENV=production strictly blocked with 401');
 
   // 157.7: SSE without token fails with 401
   const m7 = createMockReqRes({

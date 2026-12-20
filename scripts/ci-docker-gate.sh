@@ -89,22 +89,24 @@ fi
 # ------------------------------------------------------------------------------
 # W4: Playwright Two-Browser Collaborative Sync Verification (Optional Live Step)
 # ------------------------------------------------------------------------------
-W4_STATUS="in_process_verified"
+W4_STATUS="BLOCKED_EXTERNAL_INFRA"
 if [ "$RUN_PLAYWRIGHT_W4" = "true" ]; then
   npx --yes playwright test --config=playwright.config.mjs e2e/collab-w4.spec.mjs
   W4_STATUS="playwright_passed"
 fi
 
+CANDIDATE_VERSION="$(node -e "console.log(require('./package.json').version)")"
+
 mkdir -p "$(dirname "$REPORT_PATH")"
 cat > "$REPORT_PATH" <<EOF
 {
-  "releaseCandidate": "2.3.0-ga",
+  "releaseCandidate": "${CANDIDATE_VERSION}",
   "timestamp": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
   "g0": {
     "gitSha": "${GIT_SHA}",
     "nodeVersion": "${NODE_VERSION}",
     "lockfileSha256": "${LOCKFILE_SHA256}",
-    "status": "passed"
+    "status": "$([ "$GIT_SHA" = "UNAVAILABLE_NO_GIT" ] && echo "blocked_no_git" || echo "passed")"
   },
   "g1g2": {
     "dockerAvailable": ${DOCKER_AVAILABLE},

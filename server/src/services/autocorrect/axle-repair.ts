@@ -44,9 +44,10 @@ export class AxleRepairService {
     consentGiven = false,
   ): Promise<AxleRepairResult> {
     if (!consentGiven) {
-      const err = new Error('Explicit user consent is mandatory prior to transmitting code to AXLE Cloud.');
-      (err as unknown as { statusCode: number; code: string }).statusCode = 403;
-      (err as unknown as { statusCode: number; code: string }).code = 'CONSENT_REQUIRED';
+      const err: Error & { statusCode?: number; code?: string } = Object.assign(
+        new Error('Explicit user consent is mandatory prior to transmitting code to AXLE Cloud.'),
+        { statusCode: 403, code: 'CONSENT_REQUIRED' },
+      );
       throw err;
     }
 

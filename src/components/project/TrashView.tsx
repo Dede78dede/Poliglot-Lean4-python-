@@ -2,6 +2,10 @@ import React, { useSyncExternalStore } from 'react';
 import { Trash2, RotateCcw, FileText, CheckCircle } from 'lucide-react';
 import { trashService, type TrashItem } from '../../services/files/trash-service';
 import { useProjectContext } from '../../context/ProjectContext';
+import { createLogger } from '../../../shared/logging/logger';
+import { getErrorMessage } from '../../../shared/errors/error-utils';
+
+const logger = createLogger('TrashView');
 
 export function TrashView(): React.JSX.Element {
   const items = useSyncExternalStore(
@@ -16,8 +20,11 @@ export function TrashView(): React.JSX.Element {
     try {
       const restored = trashService.restoreFromTrash(item.id);
       void createFile(restored.originalPath, restored.content);
-    } catch {
-      // Error handling handled by trashService/store
+    } catch (err: unknown) {
+      logger.warn('Failed to restore item from trash', undefined, {
+        itemId: item.id,
+        error: getErrorMessage(err),
+      });
     }
   };
 

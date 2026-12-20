@@ -1,0 +1,30 @@
+{
+  "capturedAt": "2026-12-19T20:28:44.555Z",
+  "metrics": {
+    "tsFiles": 473,
+    "totalLoc": 89267,
+    "totalFns": 4054,
+    "filesOver400": 49,
+    "filesOver650": 20,
+    "fnsOver80": 210,
+    "fnsOver150": 92,
+    "fnsCcOver15": 110,
+    "fnsCcOver25": 43,
+    "fnsParamsOver5": 13,
+    "fnsParamsOver7": 0,
+    "emptyCatchBlocks": 83,
+    "emptyCatchUndocumented": 0,
+    "anyNodes": 1,
+    "asUnknownAs": 52,
+    "nonNullAssertions": 121,
+    "tsIgnoreCount": 0,
+    "eslintDisableTotal": 3,
+    "unjustifiedEslintDisable": 1,
+    "consoleCalls": 0,
+    "tsconfigParityGaps": 3,
+    "crossLayerImports": 0,
+    "maxChunkGzipKb": 107.91,
+    "initLoadGzipKb": 221.63,
+    "clientBundleLeaks": 0
+  }
+}

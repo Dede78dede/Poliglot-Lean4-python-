@@ -37,7 +37,7 @@ export class CitationCffService {
       message: 'If you use this software in your research or formal proofs, please cite it as below.',
       title: options.title,
       version: options.version,
-      'date-released': options.dateReleased ?? new Date().toISOString().split('T')[0],
+      'date-released': options.dateReleased ?? new Date().toISOString().slice(0, 10),
       authors: options.authors.map((a) => ({
         'family-names': a.familyNames,
         'given-names': a.givenNames,

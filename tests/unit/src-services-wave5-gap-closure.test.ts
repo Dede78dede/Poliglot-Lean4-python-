@@ -17,8 +17,8 @@ import { GitHubProvider } from '../../src/services/storage/github-provider';
 import { LocalFileSystemProvider } from '../../src/services/storage/local-fs-provider';
 import { lp2Adapter } from '../../src/services/translation/lp2-adapter';
 import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
-import { FULL_MCP_SERVER_TOOLS, mcpServerRegistry } from '../../src/services/mcp/mcp-server-registry';
-import '../../src/services/mcp/mcp-server';
+import { FULL_MCP_SERVER_TOOLS, mcpServerRegistry } from '../../shared/mcp/mcp-server-registry';
+import '../../server/src/services/mcp/mcp-server';
 import { defaultLeanBeamClient } from '../../src/services/mcp/lean-beam-client';
 import { ChatStore } from '../../src/services/chat/chat-store';
 import {
@@ -524,13 +524,14 @@ describe('Src Services & Workers Wave 5 Gap Closure', () => {
       });
       expect(server.isEnabled()).toBe(false);
       expect(() => server.checkEnabled()).toThrow();
-      expect(() => server.authenticate('tok-ok', 'http://localhost:3000')).toThrow();
+      await expect(server.authenticateTicket('tok-ok', 'http://localhost:3000', 'Main.lean')).rejects.toThrow();
 
       featureFlagRegistry.set('ENABLE_YJS_COLLABORATION', true);
-      expect(server.authenticate('tok-ok', '').success).toBe(false);
-      expect(server.authenticate('tok-ok', 'http://evil.example').success).toBe(false);
-      expect(server.authenticate('bad-tok', 'http://localhost:3000').success).toBe(false);
-      expect(server.authenticate('tok-ok', 'http://localhost:3000').success).toBe(true);
+      const tOk = await server.issueTicket({ tenantId: 'default', userId: 'w5-u1', role: 'collaborator', room: 'Main.lean' });
+      expect((await server.authenticateTicket(tOk.ticket, '', 'Main.lean')).success).toBe(false);
+      expect((await server.authenticateTicket(tOk.ticket, 'http://evil.example', 'Main.lean')).success).toBe(false);
+      expect((await server.authenticateTicket('bad-tok', 'http://localhost:3000', 'Main.lean')).success).toBe(false);
+      expect((await server.authenticateTicket(tOk.ticket, 'http://localhost:3000', 'Main.lean')).success).toBe(true);
       expect(() => server.assertSafeDocId(tmpWs, '../escape')).toThrow();
       expect(() => server.assertSafeDocId(tmpWs, '')).toThrow();
 
@@ -553,10 +554,10 @@ describe('Src Services & Workers Wave 5 Gap Closure', () => {
       await new Promise<void>((res) => httpServer.listen(0, '127.0.0.1', res));
       const port = (httpServer.address() as { port: number }).port;
 
-      // Bad token rejection (401)
+      // Query-string ?token= rejection (401) + invalid ticket rejection (401)
       await expect(
         new Promise((resolve, reject) => {
-          const badWs = new NodeWebSocket(`ws://127.0.0.1:${port}/collab?room=Main.lean&token=wrong`, {
+          const badWs = new NodeWebSocket(`ws://127.0.0.1:${port}/collab?room=Main.lean&token=tok-ok`, {
             origin: 'http://localhost:3000',
           });
           badWs.on('unexpected-response', (_req, res) => resolve(res.statusCode));
@@ -564,10 +565,12 @@ describe('Src Services & Workers Wave 5 Gap Closure', () => {
         }),
       ).resolves.toBe(401);
 
-      // Good WebSocket Yjs handshake + sync + malformed frame
-      const wsGood = new NodeWebSocket(`ws://127.0.0.1:${port}/collab?room=Main.lean&token=tok-ok`, {
-        origin: 'http://localhost:3000',
-      });
+      // Good WebSocket Yjs handshake via single-use ticket + sync + malformed frame
+      const goodTicket = await server.issueTicket({ tenantId: 'default', userId: 'w5-u2', role: 'collaborator', room: 'Main.lean' });
+      const wsGood = new NodeWebSocket(
+        `ws://127.0.0.1:${port}/collab?room=Main.lean&ticket=${encodeURIComponent(goodTicket.ticket)}`,
+        { origin: 'http://localhost:3000' },
+      );
       await new Promise<void>((res) => wsGood.once('open', res));
       const cDoc = new Y.Doc();
       const cAware = new awarenessProtocol.Awareness(cDoc);
@@ -621,7 +624,7 @@ describe('Src Services & Workers Wave 5 Gap Closure', () => {
       const sess = await startLiveYjsSession({
         wsBaseUrl: 'ws://127.0.0.1:3000/collab',
         roomId: 'Room.lean',
-        token: 'tok-ok',
+        ticket: 'pgtk.ZGVmYXVsdA.mock',
         userName: 'Ada',
         initialText: 'init',
         onStatusChange: (s) => statuses.push(s),

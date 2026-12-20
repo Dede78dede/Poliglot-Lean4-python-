@@ -19,6 +19,8 @@ export default defineConfig({
       'tests/property/**/*.test.{ts,tsx}',
       'tests/when-operators.test.ts',
       'tests/phase-14/suite-177-testing-discipline.test.ts',
+      'tests/phase-10.5/femev-soundness.test.ts',
+      'tests/phase-15/**/*.test.{ts,tsx}',
     ],
     exclude: ['node_modules', 'dist', 'src/archive', 'tests/negative'],
     testTimeout: 20000,

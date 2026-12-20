@@ -7,7 +7,7 @@
 
 import type { Request, Response } from 'express';
 import type { KiminaClientProxy } from '../services/kimina-client-proxy';
-import { healthService } from '../../../src/services/health/health-service';
+import { healthService } from '../../../shared/health/health-service';
 
 export function createHealthRouter(proxy: KiminaClientProxy) {
   return async (_req: Request, res: Response): Promise<void> => {

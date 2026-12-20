@@ -1,0 +1,105 @@
+{
+  "attestationVersion": "1.0.0",
+  "specId": "PCS-ENG-SPEC-5S-2026-12-14-001",
+  "candidateVersion": "2.3.0-rc",
+  "authorizedVersion": "2.3.0-rc",
+  "decision": "HOLD_RC",
+  "gaPromotionAttemptResult": "REJECT_GA_PROMOTION",
+  "generatedAt": "2026-12-18T11:50:26.263Z",
+  "sourceCommitSha": "UNAVAILABLE_NO_GIT",
+  "lockfile": {
+    "path": "package-lock.json",
+    "sha256": "2d6140173b7e7354d957e4c9a62a9dce482edc4cd59e1e515549065b8941bcbf"
+  },
+  "toolchain": {
+    "nodeVersion": "v22.24.0",
+    "nodeEngineConstraint": ">=22.0.0",
+    "npmVersion": "10.9.9",
+    "pythonVersion": "Python 3.11.2",
+    "leanToolchain": "UNSPECIFIED"
+  },
+  "sbom": {
+    "cyclonedx": "reports/sprint-5/sbom.cdx.json",
+    "cyclonedxSha256": "f4edfd5ca37d333be4644a721bad7e85035279448348063ef165c8de55cbb925",
+    "cyclonedxBytes": 212272,
+    "spdx": "reports/sprint-5/sbom.spdx.json",
+    "spdxSha256": "824c8e4759d2c75b006b758bd003747b81356921d6d17701202daf89aa9a77f2",
+    "spdxBytes": 179625
+  },
+  "gateRecords": [
+    {
+      "gateId": "G0",
+      "status": "blocked",
+      "command": "git rev-parse HEAD && npm run check:version && npm run sbom",
+      "executed": true,
+      "externalInfraRequired": true,
+      "evidence": [
+        "reports/sprint-5/sbom.cdx.json",
+        "reports/sprint-5/sbom.spdx.json",
+        "package-lock.json"
+      ],
+      "notes": "BLOCKED_EXTERNAL_INFRA: Sandbox workspace lacks .git repository; lockfile SHA-256 and SBOMs verified cleanly."
+    },
+    {
+      "gateId": "G1",
+      "status": "blocked",
+      "command": "docker compose config -q && docker build -t polyglot-code-studio:rc .",
+      "executed": false,
+      "externalInfraRequired": true,
+      "notes": "BLOCKED_EXTERNAL_INFRA: Docker daemon/CLI absent in sandbox."
+    },
+    {
+      "gateId": "G2",
+      "status": "blocked",
+      "command": "RUN_COMPOSE_STACK=true ./scripts/ci-docker-gate.sh",
+      "executed": false,
+      "externalInfraRequired": true,
+      "notes": "BLOCKED_EXTERNAL_INFRA: Live Kimina Server, Lean Runner, and PostgreSQL daemon absent in sandbox."
+    },
+    {
+      "gateId": "G3",
+      "status": "passed",
+      "command": "npx vitest run tests/unit/sprint3-db-contract.test.ts tests/e2e/sprint5-release-hardening.test.ts",
+      "executed": true,
+      "evidence": [
+        "tests/unit/sprint3-db-contract.test.ts",
+        "tests/e2e/sprint5-release-hardening.test.ts"
+      ],
+      "notes": "SQLite WAL, InMemory, and PostgreSQL RLS transaction contracts verified locally (live PG host execution deferred to G2 CI)."
+    },
+    {
+      "gateId": "G4",
+      "status": "passed",
+      "command": "npm run scan:secrets && npm audit --audit-level=high && npm run arch:check && npm run arch:check-epistemic-authority && bash scripts/seal-integrity-sweep.sh",
+      "executed": true,
+      "evidence": [
+        "reports/sprint-5/SPRINT_5_REPORT.md"
+      ],
+      "notes": "0 secret leaks, 0 high/critical CVEs, sole epistemic certifier invariant & zero client->server leaks verified."
+    },
+    {
+      "gateId": "G5",
+      "status": "blocked",
+      "command": "npm run lint && npm run test:coverage && npm test && npm run test:extended && npm run test:phase15 && npm run test:mcp && npx tsx scripts/verify-all.ts --mutation-subset",
+      "executed": true,
+      "externalInfraRequired": true,
+      "notes": "All local TS/Vitest/Coverage (>=90%)/Mutation/Stdlib-Python suites passed; Playwright W4, SonarCloud, ruff/mypy/pytest require external CI runner."
+    },
+    {
+      "gateId": "W4",
+      "status": "blocked",
+      "command": "RUN_PLAYWRIGHT_W4=true npx playwright test --config=playwright.config.mjs e2e/collab-w4.spec.mjs",
+      "executed": false,
+      "externalInfraRequired": true,
+      "notes": "BLOCKED_EXTERNAL_INFRA: @playwright/test & Chromium binaries absent in sandbox."
+    }
+  ],
+  "integrityValid": true,
+  "blockingGates": [
+    "G0",
+    "G1",
+    "G2",
+    "G5",
+    "W4"
+  ]
+}

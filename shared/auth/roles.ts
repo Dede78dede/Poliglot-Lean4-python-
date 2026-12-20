@@ -118,6 +118,7 @@ export interface PublicUserAccount {
   readonly username: string;
   readonly displayName: string;
   readonly role: AppRole;
+  readonly tenantId?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly lastLoginAt?: string;

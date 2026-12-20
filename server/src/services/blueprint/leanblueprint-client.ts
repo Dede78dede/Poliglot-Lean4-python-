@@ -8,11 +8,9 @@
 
 import type { BlueprintNode, BlueprintEdge } from '../../../../shared/types/blueprint';
 
-export interface LeanBlueprintRenderOptions {
-  readonly title?: string;
-  readonly theme?: 'dark' | 'light';
-  readonly showLegend?: boolean;
-}
+import type { LeanBlueprintRenderOptions } from '../../../../shared/types/bridge-dtos';
+
+export type { LeanBlueprintRenderOptions };
 
 export class LeanBlueprintClient {
   private isAvailable: boolean = true;

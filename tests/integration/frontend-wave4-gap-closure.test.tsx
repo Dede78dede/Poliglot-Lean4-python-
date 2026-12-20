@@ -197,83 +197,87 @@ describe('Frontend Wave 4 Gap Closure (Chat, AutoCorrect, Blueprint, Timeline, T
 
     // Inject rich assistant message with ToolCallCard, 3 SpeculativeProbeCard states, and proposedDiff
     const active = chatStore.getActiveSession()!;
-    chatStore.setProviderAndModel(active.id, 'no-ai', 'local-heuristic-prover');
-    chatStore.setAutonomousMode(active.id, false);
     const snap = chatStore.getSnapshot();
     const richMsgId = 'msg-rich-1';
-    active.messages.push({
-      id: 'msg-user-seed',
-      role: 'user',
-      content: 'Help prove add_comm',
-      timestamp: Date.now() - 2000,
+    act(() => {
+      chatStore.setProviderAndModel(active.id, 'no-ai', 'local-heuristic-prover');
+      chatStore.setAutonomousMode(active.id, false);
+      active.messages.push({
+        id: 'msg-user-seed',
+        role: 'user',
+        content: 'Help prove add_comm',
+        timestamp: Date.now() - 2000,
+      });
+      active.messages.push({
+        id: richMsgId,
+        role: 'assistant',
+        content: 'Checked probes and proposed patch.',
+        timestamp: Date.now(),
+        toolCalls: [
+          {
+            id: 'tc-regular',
+            name: 'verify_lean_proof',
+            status: 'completed',
+            durationMs: 14,
+            args: { file: 'Main.lean' },
+            result: { ok: true },
+          },
+          {
+            id: 'tc-running',
+            name: 'search_mathlib',
+            status: 'running',
+            args: { query: 'add_comm' },
+          },
+          {
+            id: 'tc-err',
+            name: 'run_tactic',
+            status: 'failed',
+            args: { tactic: 'bad' },
+          },
+          {
+            id: 'tc-probe-solved',
+            name: 'polyglot_probe_tactic',
+            status: 'completed',
+            durationMs: 9,
+            args: { text: 'simp' },
+            result: { valid: true, goalsBefore: ['⊢ 1 + 1 = 2'], goalsAfter: [], durationMs: 9 },
+          },
+          {
+            id: 'tc-probe-remaining',
+            name: 'polyglot_probe_tactic',
+            status: 'completed',
+            durationMs: 11,
+            args: { text: 'intro h' },
+            result: { valid: true, goalsBefore: ['⊢ P -> P'], goalsAfter: ['h : P ⊢ P'], durationMs: 11 },
+          },
+          {
+            id: 'tc-probe-fail',
+            name: 'polyglot_probe_tactic',
+            status: 'failed',
+            durationMs: 6,
+            args: { text: 'ring' },
+            result: { valid: false, goalsBefore: [], goalsAfter: ['⊢ False'], errors: ['tactic ring failed'] },
+          },
+        ],
+        proposedDiff: {
+          path: 'Main.lean',
+          originalContent: 'theorem t : True := trivial\n',
+          proposedContent: 'theorem t : True := by trivial\n',
+          applied: false,
+        },
+      });
+      // Trigger listeners cleanly via chatStore.setAutonomousMode
+      chatStore.setAutonomousMode(active.id, true);
     });
-    active.messages.push({
-      id: richMsgId,
-      role: 'assistant',
-      content: 'Checked probes and proposed patch.',
-      timestamp: Date.now(),
-      toolCalls: [
-        {
-          id: 'tc-regular',
-          name: 'verify_lean_proof',
-          status: 'completed',
-          durationMs: 14,
-          args: { file: 'Main.lean' },
-          result: { ok: true },
-        },
-        {
-          id: 'tc-running',
-          name: 'search_mathlib',
-          status: 'running',
-          args: { query: 'add_comm' },
-        },
-        {
-          id: 'tc-err',
-          name: 'run_tactic',
-          status: 'failed',
-          args: { tactic: 'bad' },
-        },
-        {
-          id: 'tc-probe-solved',
-          name: 'polyglot_probe_tactic',
-          status: 'completed',
-          durationMs: 9,
-          args: { text: 'simp' },
-          result: { valid: true, goalsBefore: ['⊢ 1 + 1 = 2'], goalsAfter: [], durationMs: 9 },
-        },
-        {
-          id: 'tc-probe-remaining',
-          name: 'polyglot_probe_tactic',
-          status: 'completed',
-          durationMs: 11,
-          args: { text: 'intro h' },
-          result: { valid: true, goalsBefore: ['⊢ P -> P'], goalsAfter: ['h : P ⊢ P'], durationMs: 11 },
-        },
-        {
-          id: 'tc-probe-fail',
-          name: 'polyglot_probe_tactic',
-          status: 'failed',
-          durationMs: 6,
-          args: { text: 'ring' },
-          result: { valid: false, goalsBefore: [], goalsAfter: ['⊢ False'], errors: ['tactic ring failed'] },
-        },
-      ],
-      proposedDiff: {
-        path: 'Main.lean',
-        originalContent: 'theorem t : True := trivial\n',
-        proposedContent: 'theorem t : True := by trivial\n',
-        applied: false,
-      },
-    });
-    // Trigger listeners cleanly via chatStore.setAutonomousMode
-    chatStore.setAutonomousMode(active.id, true);
     expect(snap.sessions.length).toBeGreaterThan(0);
 
     // Show sessions list, create new, switch back to first, then delete second
     fireEvent.click(screen.getByTitle(/Show Sessions/i));
     fireEvent.click(screen.getByTitle(/New Conversation/i));
     const session2Id = chatStore.getActiveSession()!.id;
-    chatStore.selectSession(active.id);
+    act(() => {
+      chatStore.selectSession(active.id);
+    });
 
     await waitFor(() => {
       expect(screen.getByText(/Deterministic Local Heuristics active/i)).toBeTruthy();
@@ -289,19 +293,21 @@ describe('Frontend Wave 4 Gap Closure (Chat, AutoCorrect, Blueprint, Timeline, T
     fireEvent.click(screen.getAllByRole('button', { name: /Apply this tactic/i })[0]!);
 
     // Put another diff on a fresh message to exercise Inspect Diff modal + Reject
-    active.messages.push({
-      id: 'msg-diff-2',
-      role: 'assistant',
-      content: 'Second diff',
-      timestamp: Date.now(),
-      proposedDiff: {
-        path: 'app.py',
-        originalContent: 'x=1',
-        proposedContent: 'x = 1\n',
-        applied: false,
-      },
+    act(() => {
+      active.messages.push({
+        id: 'msg-diff-2',
+        role: 'assistant',
+        content: 'Second diff',
+        timestamp: Date.now(),
+        proposedDiff: {
+          path: 'app.py',
+          originalContent: 'x=1',
+          proposedContent: 'x = 1\n',
+          applied: false,
+        },
+      });
+      chatStore.setAutonomousMode(active.id, false);
     });
-    chatStore.setAutonomousMode(active.id, false);
 
     await waitFor(() => {
       expect(screen.getAllByRole('button', { name: /Inspect Diff/i }).length).toBeGreaterThan(0);
@@ -323,14 +329,22 @@ describe('Frontend Wave 4 Gap Closure (Chat, AutoCorrect, Blueprint, Timeline, T
     const textbox = screen.getByRole('textbox', { name: /Chat prompt or slash command/i }) as HTMLTextAreaElement;
     expect(textbox.value).toContain('/prove');
     fireEvent.change(textbox, { target: { value: '/explain lemma t' } });
-    fireEvent.keyDown(textbox, { key: 'Enter', shiftKey: false });
+    await act(async () => {
+      fireEvent.keyDown(textbox, { key: 'Enter', shiftKey: false });
+      await Promise.resolve();
+    });
 
     // Trigger Delete Session on created session
     const deleteBtns = screen.getAllByTitle(/Delete Session/i);
     if (deleteBtns.length > 1) {
       fireEvent.click(deleteBtns[deleteBtns.length - 1]!);
     }
-    chatStore.deleteSession(session2Id);
+    act(() => {
+      chatStore.deleteSession(session2Id);
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
   });
 
   it('exercises AutoCorrectionPanel error paths (403, 429, 503, offline/rejected CAS, network error, Lean quickfix single apply, Escape)', async () => {
@@ -600,6 +614,9 @@ describe('Frontend Wave 4 Gap Closure (Chat, AutoCorrect, Blueprint, Timeline, T
     }
     fireEvent.click(screen.getByRole('button', { name: /Shared Ledger & Roadmap/i }));
     expect(screen.getByText(/No roadmap milestones configured/i)).toBeTruthy();
+    await act(async () => {
+      await Promise.resolve();
+    });
 
     spyTimeline.mockRestore();
   });
@@ -633,7 +650,9 @@ describe('Frontend Wave 4 Gap Closure (Chat, AutoCorrect, Blueprint, Timeline, T
         if (url.includes('/git/ref/')) return json({ object: { sha: 'base-sha' } });
         if (url.includes('/git/commits/')) return json({ tree: { sha: 'tree-sha' } });
         if (url.includes('/git/trees/') && method === 'GET') return json({ tree: [{ path: 'Main.lean', type: 'blob', sha: 's1' }] });
-        if (url.includes('/contents/')) return json({ content: btoa('theorem t : True := trivial'), encoding: 'base64' });
+        if (url.includes('/contents/') || url.includes('/git/blobs/')) {
+          return json({ content: btoa('theorem t : True := trivial'), encoding: 'base64' });
+        }
         if (method === 'POST') return json({ sha: 'commit-1234567' }, 201);
         if (method === 'PATCH') return json({ ref: 'refs/heads/main', object: { sha: 'commit-1234567' } });
         return json({ ok: true });
@@ -710,7 +729,10 @@ describe('Frontend Wave 4 Gap Closure (Chat, AutoCorrect, Blueprint, Timeline, T
     fireEvent.click(screen.getByRole('button', { name: /Commit & Push Atomically/i }));
     await waitFor(() => expect(screen.getByText(/Successfully pushed commit/i)).toBeTruthy());
 
-    fireEvent.click(screen.getByRole('button', { name: /Pull from Remote/i }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Pull from Remote/i }));
+      await new Promise((r) => setTimeout(r, 20));
+    });
 
     selectSpy.mockRestore();
     readSpy.mockRestore();

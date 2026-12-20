@@ -40,11 +40,12 @@ export function extractSymbolsFromCode(
     const funcRegex = /^\s*(?:async\s+)?def\s+([a-zA-Z_][a-zA-Z0-9_]*)\s*\((.*?)\)/;
 
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i]!;
+      const line = lines[i];
+      if (line === undefined) continue;
       const classMatch = classRegex.exec(line);
-      if (classMatch) {
+      if (classMatch && classMatch[1]) {
         symbols.push({
-          name: classMatch[1]!,
+          name: classMatch[1],
           kind: 'class',
           line: i + 1,
           column: line.indexOf('class') + 1,
@@ -54,10 +55,10 @@ export function extractSymbolsFromCode(
       }
 
       const funcMatch = funcRegex.exec(line);
-      if (funcMatch) {
+      if (funcMatch && funcMatch[1]) {
         const isIndented = /^\s{4,}|\t/.test(line);
         symbols.push({
-          name: funcMatch[1]!,
+          name: funcMatch[1],
           kind: isIndented ? 'method' : 'function',
           line: i + 1,
           column: (funcMatch.index || 0) + 1,
@@ -71,11 +72,12 @@ export function extractSymbolsFromCode(
       /^\s*(theorem|lemma|def|inductive|structure|axiom|instance)\s+([a-zA-Z0-9_'.]+)/;
 
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i]!;
+      const line = lines[i];
+      if (line === undefined) continue;
       const match = leanRegex.exec(line);
-      if (match) {
-        const rawKind = match[1]!;
-        const name = match[2]!;
+      if (match && match[1] && match[2]) {
+        const rawKind = match[1];
+        const name = match[2];
         let kind: SymbolKind = 'definition';
         if (rawKind === 'theorem') kind = 'theorem';
         else if (rawKind === 'lemma') kind = 'lemma';

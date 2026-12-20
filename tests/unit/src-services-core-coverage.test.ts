@@ -19,9 +19,9 @@ import {
   inspectArchive as inspectWsHelper,
   restoreWorkspace as restoreWsHelper,
 } from '../../server/src/services/workspace/workspace-archive-service';
-import { FULL_MCP_SERVER_TOOLS } from '../../src/services/mcp/mcp-server';
+import { FULL_MCP_SERVER_TOOLS } from '../../server/src/services/mcp/mcp-server';
 import { DefaultLeanBeamClient, toLeanBeamProofOutcome } from '../../src/services/mcp/lean-beam-client';
-import { StreamableHttpServerHandler } from '../../src/services/mcp/transports/streamable-http';
+import { StreamableHttpServerHandler } from '../../server/src/services/mcp/streamable-http';
 import { PaperproofClient } from '../../src/services/mcp/paperproof-mcp-client';
 import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 import { WS_CLOSE_CODES } from '../../shared/types/verification-ui';
@@ -353,7 +353,7 @@ describe('Src Core Services Coverage Suite (Wave 2A)', () => {
       const session = await startLiveYjsSession({
         wsBaseUrl: 'ws://localhost:3000/ws/yjs/',
         roomId: 'room-1',
-        token: 'tok-1',
+        ticket: 'pgtk.ZGVmYXVsdA.mock',
         userName: 'Alice',
         initialText: 'init',
         onRemoteText: (t) => remotes.push(t),

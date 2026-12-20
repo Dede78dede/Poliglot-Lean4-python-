@@ -10,6 +10,7 @@ import { EXECUTION_STATUS, LANGUAGES } from '../constants/navigation';
 export interface BlueprintSummary {
   readonly layersCount: number;
   readonly acyclic: boolean;
+  readonly cycles: readonly (readonly string[])[];
   readonly hybridComplexityScore: number;
 }
 
@@ -66,6 +67,7 @@ export function useDynamicBlueprint({
       blueprintSummary: {
         layersCount: dag.layersCount,
         acyclic: dag.acyclic,
+        cycles: dag.cycles,
         hybridComplexityScore: dag.hybridComplexityScore,
       },
     };

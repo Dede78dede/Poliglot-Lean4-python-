@@ -210,7 +210,8 @@ Cumulative active software baseline: **67/67 active suites (`Suites 134–200`, 
 ## 11. Security, Rate Limiting & Secret Handling
 
 - **Authentication**: Protected API routes require `Authorization: Bearer <token>` validated against `TokenVault`.
-- **CI Test Bypass Guard**: Header `X-Polyglot-Test-Secret: polyglot-ci-test-2026` is accepted **exclusively** when `process.env.NODE_ENV === "test"` AND `process.env.ALLOW_CI_BYPASS === "true"`. Any bypass attempt in `production` immediately yields HTTP 401 and emits a `bypass_attempt` security event.
+- **CI Test Bypass Guard**: Header `X-Polyglot-Test-Secret` is accepted **exclusively** when `process.env.NODE_ENV === "test"`, `process.env.ALLOW_CI_BYPASS === "true"`, and `process.env.POLYGLOT_CI_TEST_SECRET` matches in constant time. Any bypass attempt in `production` immediately yields HTTP 401 and emits a `bypass_attempt` security event.
+- **Zero-Secret Distribution**: Copy `.env.example` to `.env` locally (or configure secrets in your hosting platform's Secrets panel) and run `npm run scan:secrets` before publishing. Use the built-in **Setup Guide** inside *API & Secret Management* to generate strong internal secrets locally and access official provider consoles.
 - **Rate Limiting**: In-memory sliding-window limiter enforcing 100 requests/minute on standard endpoints and 30 requests/minute on `/mcp`. Exhaustion emits HTTP 429 with `Retry-After`.
 - **Security Observability**: All security denials (401, 403, 429, bypass attempts) are logged via `src/services/auth/security-events.ts` without printing raw secret keys or tokens.
 

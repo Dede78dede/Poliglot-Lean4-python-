@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { describe, it } from 'vitest';
 import { multiKernelVerifier } from '../../src/services/verification/multi-kernel-verifier';
 import { femevEngine } from '../../src/services/femev/femev-engine';
 import { AutoLeanServer, LeanServerPool } from '../../server/src/services/lean/lean-interact-bridge';
@@ -242,4 +243,17 @@ async function runFemevSoundnessTests(): Promise<void> {
   console.log('All Phase 10.5 Soundness & FEMEV checks passed successfully!\n');
 }
 
-void runFemevSoundnessTests();
+if (process.env.VITEST) {
+  describe('Suite 33: FEMEV Integration & Kernel Soundness Hardening', () => {
+    it('passes all multi-kernel fail-closed, sandbox, FEMEV, LeanInteract, and Veriphy soundness checks', async () => {
+      await runFemevSoundnessTests();
+    });
+  });
+}
+
+if (process.argv[1]?.endsWith('femev-soundness.test.ts')) {
+  runFemevSoundnessTests().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

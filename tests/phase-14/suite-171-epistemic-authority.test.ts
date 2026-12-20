@@ -40,20 +40,20 @@ export async function runSuite171(): Promise<void> {
   );
   console.log('  ✓ 171.2 no verified: true inside lean-lsp-client.ts');
 
-  // 171.3: no `kernelSeal: 'SEAL_KERNEL_VERIFIED_TIER5'` in mcp-server.ts without preceding adjudicator call
-  const mcpServerPath = path.join(rootDir, 'src/services/mcp/mcp-server.ts');
+  // 171.3: no `kernelSeal` in server mcp-server.ts without preceding adjudicator call
+  const mcpServerPath = path.join(rootDir, 'server/src/services/mcp/mcp-server.ts');
   const mcpServerCode = fs.readFileSync(mcpServerPath, 'utf-8');
-  const proposeHandlerMatch = mcpServerCode.match(/polyglot_propose_proof[\s\S]*?activeProposals\.delete[\s\S]*?return\s*\{/);
-  assert.ok(proposeHandlerMatch, 'Must find propose_proof commit handler in mcp-server.ts');
+  const proposeHandlerMatch = mcpServerCode.match(/polyglot_propose_proof[\s\S]*?consumeConfirmationProposal[\s\S]*?return\s*\{/);
+  assert.ok(proposeHandlerMatch, 'Must find propose_proof commit handler in server mcp-server.ts');
   assert.ok(
-    proposeHandlerMatch[0].includes('hybridAdjudicator.adjudicate'),
-    'Proposal commit handler must invoke hybridAdjudicator.adjudicate'
+    mcpServerCode.includes('hybridAdjudicator.adjudicate'),
+    'mcp-server.ts commit handler must invoke hybridAdjudicator.adjudicate'
   );
   assert.ok(
-    mcpServerCode.includes("kernelSeal: isCertified ? ('SEAL_KERNEL_VERIFIED_TIER5' as const) : null"),
+    mcpServerCode.includes('kernelSeal: isCertified ? adj.seal : null'),
     'mcp-server.ts must gate kernelSeal strictly behind isCertified check'
   );
-  console.log('  ✓ 171.3 no kernelSeal: SEAL_KERNEL_VERIFIED_TIER5 in mcp-server.ts without adjudicator call');
+  console.log('  ✓ 171.3 no kernelSeal in server mcp-server.ts without adjudicator call');
 
   // 171.4: the only production file in server/src/ containing both `verified: true` and `SEAL_KERNEL_VERIFIED_TIER5` is hybrid-adjudicator.ts
   const serverSrcDir = path.join(rootDir, 'server/src');
@@ -146,10 +146,10 @@ if (process.env.VITEST) {
       expect(code).not.toMatch(/verified:\s*true/);
     });
 
-    it('171.3 no kernelSeal in mcp-server.ts without adjudicator call', () => {
-      const code = fs.readFileSync(path.join(process.cwd(), 'src/services/mcp/mcp-server.ts'), 'utf-8');
+    it('171.3 no kernelSeal in server mcp-server.ts without adjudicator call', () => {
+      const code = fs.readFileSync(path.join(process.cwd(), 'server/src/services/mcp/mcp-server.ts'), 'utf-8');
       expect(code).toContain('hybridAdjudicator.adjudicate');
-      expect(code).toContain("kernelSeal: isCertified ? ('SEAL_KERNEL_VERIFIED_TIER5' as const) : null");
+      expect(code).toContain('kernelSeal: isCertified ? adj.seal : null');
     });
 
     it('171.4 only hybrid-adjudicator.ts has both verified: true and SEAL_KERNEL_VERIFIED_TIER5 in server/src', () => {

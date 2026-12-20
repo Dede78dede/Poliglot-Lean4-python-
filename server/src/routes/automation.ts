@@ -11,8 +11,8 @@
 
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { SCAFFOLD_TEMPLATES } from '../../../src/services/automation/scaffold-templates';
-import { createProjectExportBundle } from '../../../src/services/automation/project-export-bundle';
+import { SCAFFOLD_TEMPLATES } from '../../../shared/automation/scaffold-templates';
+import { createProjectExportBundle } from '../../../shared/automation/project-export-bundle';
 import { validateRequest, getValidated } from '../middleware/validate-request';
 import { sendProblemCode } from '../middleware/error-handler';
 

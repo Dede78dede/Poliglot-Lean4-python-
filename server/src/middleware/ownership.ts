@@ -33,8 +33,9 @@ export function requireOwnership(options: RequireOwnershipOptions) {
     next: NextFunction
   ): Promise<void> {
     const correlationId = (req.headers['x-correlation-id'] as string) || crypto.randomUUID();
+    const reqWithToken: Request & { userTokenId?: string } = req;
     const actorId =
-      (req as unknown as { userTokenId?: string }).userTokenId ||
+      reqWithToken.userTokenId ||
       (req.headers['x-user-id'] as string) ||
       'anonymous';
 

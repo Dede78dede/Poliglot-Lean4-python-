@@ -51,8 +51,14 @@ export type SearchWorkerResponse =
 
 const engine = new CrossArtifactSearchEngine();
 
+interface WorkerMessageTarget {
+  addEventListener(type: 'message', listener: (event: MessageEvent<SearchWorkerRequest>) => void): void;
+  postMessage(message: SearchWorkerResponse): void;
+}
+
 if (typeof self !== 'undefined' && 'postMessage' in self) {
-  const workerCtx = self as unknown as DedicatedWorkerGlobalScope;
+  const rawSelf: unknown = self;
+  const workerCtx = rawSelf as WorkerMessageTarget;
   workerCtx.addEventListener('message', (event: MessageEvent<SearchWorkerRequest>) => {
     const req = event.data;
     if (req.type === 'INDEX_BATCH') {

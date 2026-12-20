@@ -7,7 +7,12 @@ and this project adheres to [Semantic Versioning 2.0.0](https://semver.org/spec/
 
 ## [2.3.0-rc] - Release Candidate
 
-### Consolidation Sprints 1–4 — Express 5, MCP 2026-07-28, Pyodide v2 & HTTP Security Hardening
+### Consolidation Sprints 1–5 — Hardening, Release Provenance, Express 5, MCP 2026-07-28 & Pyodide v2
+- **Sprint 5 — Release Hardening, Provenance, Mutation Testing & Honest `2.3.0-rc` Gate Decision**:
+  - Added fail-closed Release Gate & Evidence Provenance Validator (`shared/release/release-gate-validator.ts`) implementing Spec §13 `GateStatus`, `NEG-024`, and GA promotion blocks when `UNAVAILABLE_NO_GIT` or external infra gates (`G0`/`G1`/`G2`/`W4`/`Sonar`) are blocked.
+  - Wired isolated differential mutation testing (`scripts/run-mutation-tests.ts`, `scripts/verify-all.ts --mutation-subset`) achieving **10/10 killed (100% mutation score)** across critical crypto, preflight, 5-term verification formula, RBAC, and release-gate guards.
+  - Expanded security & reliability E2E verification (`tests/e2e/sprint5-release-hardening.test.ts`: production CI-bypass rejection, RBAC matrix, readiness SLA latency, concurrent SQLite WAL claims, lease expiry recovery, ledger hash-chain verification, and SQLite binary backup/restore) plus unit tests (`tests/unit/sprint5-release-gate.test.ts`).
+  - Published Sprint 1–5 ADRs (`ADR-020`–`ADR-026`, `ADR-032`), CycloneDX/SPDX SBOMs, provenance attestation, reconciled `release-2.3.0-ga-checklist.md`, and formal `2.3.0-rc` Hold Release Decision Record (`reports/sprint-5/`).
 - **Sprint 4 — HTTP Security Headers, Express 5 Cleanup & Pyodide v2 Cancellation UI**:
   - Added configurable Express 5 + Vite HTTP security header middleware (`server/src/middleware/security-headers.ts`) disabling `X-Powered-By`, enforcing `X-Content-Type-Options: nosniff`, `Referrer-Policy`, and `Permissions-Policy`, with opt-in `COOP: same-origin` / `COEP: credentialless` (`POLYGLOT_ENABLE_CROSS_ORIGIN_ISOLATION=true`), `Content-Security-Policy` (`POLYGLOT_ENABLE_CSP`), `X-Frame-Options`, and `Strict-Transport-Security`.
   - Refactored redundant manual `try/catch` blocks across 12 Express 5 route modules (`proof-reuse`, `proposal-loop`, `telemetry`, `mcp-server-router`, `workspaces`, `workspace`, `github-auth`, `automation`, `autocorrect`, `projects`, `proof-automation`, `discovery`) to propagate natively to `centralErrorHandler` (RFC 9457 `application/problem+json` + `X-Correlation-ID`).

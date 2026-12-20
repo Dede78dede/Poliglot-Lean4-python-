@@ -1,0 +1,270 @@
+{
+  "schemaVersion": "1.0.0",
+  "generatedAt": "2026-12-17T12:22:18.002Z",
+  "policy": "Zero-loss archival governance (Sprint 4 S4.7 / Spec §7.4)",
+  "totalEntries": 14,
+  "entries": [
+    {
+      "id": "arch-cramf",
+      "name": "CRAMF",
+      "category": "research_plugin",
+      "archivePath": "docs/limitations.md#17 (src/services/search/unified-search-service.ts)",
+      "status": "deferred_external_runner",
+      "rationale": "ICLR 2026 research plugin requiring LeanFlow container and verified license manifest at build time.",
+      "legacyFlag": "ENABLE_CRAMF",
+      "requiredRunners": [
+        "leanflow-runner"
+      ],
+      "historicalTests": [
+        "tests/phase-10.9.7/suite-93-registries.test.ts"
+      ],
+      "reactivationCriteria": "Pinned container image, license verification CI gate, real search benchmark & security review.",
+      "owner": "squad-experiment",
+      "reviewDate": "2026-12-17T00:00:00Z",
+      "expiresAt": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "arch-numpyspec",
+      "name": "NumPySpec",
+      "category": "prover_extension",
+      "archivePath": "docs/limitations.md#17 (legacy Phase 10.8 flag)",
+      "status": "archived_runtime",
+      "rationale": "Early-stage Reservoir library without pinned mathlib compatibility against Lean v4.35.0-rc4.",
+      "legacyFlag": "ENABLE_NUMPYSPEC",
+      "requiredRunners": [
+        "lean-runner"
+      ],
+      "historicalTests": [
+        "reports/14.9.9.1-flag-debt.md"
+      ],
+      "reactivationCriteria": "Upstream stable Reservoir release compatible with v4.35.x, Lean bridge adapter, unit & security tests.",
+      "owner": "squad-tooling",
+      "reviewDate": "2026-12-17T00:00:00Z",
+      "expiresAt": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "arch-nerodia",
+      "name": "Nerodia",
+      "category": "bridge",
+      "archivePath": "docs/limitations.md#17 (legacy Phase 10.8 flag)",
+      "status": "archived_runtime",
+      "rationale": "Experimental Lean-to-Python C-extension compiler with breaking ABI and native C build surface.",
+      "legacyFlag": "ENABLE_NERODIA",
+      "requiredRunners": [
+        "lean-runner",
+        "python-c-abi-sandbox"
+      ],
+      "historicalTests": [
+        "reports/14.9.9.1-flag-debt.md"
+      ],
+      "reactivationCriteria": "ABI stability guarantee, sandboxed native compilation container, bundle & C-safety review.",
+      "owner": "squad-tooling",
+      "reviewDate": "2026-12-17T00:00:00Z",
+      "expiresAt": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "arch-leanflow",
+      "name": "LeanFlow",
+      "category": "prover_extension",
+      "archivePath": "docs/limitations.md#16 (src/services/lifecycle/graceful-shutdown.ts)",
+      "status": "deferred_external_runner",
+      "rationale": "Requires bubblewrap & unprivileged Linux user namespaces not guaranteed inside standard sandboxes.",
+      "legacyFlag": "ENABLE_LEANFLOW",
+      "requiredRunners": [
+        "leanflow-bwrap-container"
+      ],
+      "historicalTests": [
+        "tests/phase-10.8/suite-79-limitations.test.ts"
+      ],
+      "reactivationCriteria": "Dedicated privileged runner sidecar with kernel checkpoint tests & 24h budget enforcement.",
+      "owner": "squad-runtime",
+      "reviewDate": "2026-12-17T00:00:00Z",
+      "expiresAt": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "arch-leanscreen",
+      "name": "LeanScreen",
+      "category": "bridge",
+      "archivePath": "docs/limitations.md#16 (UI badge preserved in EvidenceTimelinePanel)",
+      "status": "archived_runtime",
+      "rationale": "Calibrated semantic defect screener only; excluded from authoritative certification under ADR-021.",
+      "legacyFlag": "ENABLE_LEANSCREEN",
+      "requiredRunners": [
+        "leanscreen-scorer-api"
+      ],
+      "historicalTests": [
+        "tests/phase-10.8/suite-79-limitations.test.ts"
+      ],
+      "reactivationCriteria": "Unbiased calibration harness, explicit non-certifying badge enforcement, epistemic AST clearance.",
+      "owner": "squad-runtime",
+      "reviewDate": "2026-12-17T00:00:00Z",
+      "expiresAt": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "arch-lungo",
+      "name": "Lungo",
+      "category": "bridge",
+      "archivePath": "shared/config/toolchain-policy.ts (v1.86.160 Lean v4.34.1 bridge)",
+      "status": "deferred_external_runner",
+      "rationale": "Lungo CLI targets Lean v4.34.1 separately from 6-kernel paranoid check (v4.35.0); assurance gate retained passively.",
+      "legacyFlag": "ENABLE_LUNGO",
+      "requiredRunners": [
+        "lungo-cli-v1.86.160"
+      ],
+      "historicalTests": [
+        "tests/phase-12/suite-143-translation-fidelity.test.ts"
+      ],
+      "reactivationCriteria": "Aligned Lean toolchain container and deterministic assurance.json signature check.",
+      "owner": "squad-runtime",
+      "reviewDate": "2026-12-17T00:00:00Z",
+      "expiresAt": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "arch-duper",
+      "name": "Duper Extension",
+      "category": "prover_extension",
+      "archivePath": "docs/duper-extension-research.md (server/src/services/proof/proof-coordinator.ts)",
+      "status": "experimental_env_gated",
+      "rationale": "Superposition prover fallback tier gated off by default via ENABLE_DUPER env check; heuristics never certify.",
+      "legacyFlag": "ENABLE_DUPER",
+      "requiredRunners": [
+        "kimina-runner",
+        "lean-runner (duper v0.0.18+)"
+      ],
+      "historicalTests": [
+        "tests/phase-10.1/suite-30-proof-automation.test.ts"
+      ],
+      "reactivationCriteria": "Live Duper Lake dependency in lean-runner image, timeout bound tests, HybridAdjudicator seal check.",
+      "owner": "squad-experiment",
+      "reviewDate": "2026-12-17T00:00:00Z",
+      "expiresAt": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "arch-heron",
+      "name": "Heron",
+      "category": "tooling",
+      "archivePath": "docs/limitations.md#17 (shared/errors/error-registry.ts)",
+      "status": "deferred_external_runner",
+      "rationale": "Requires custom Lean 4 compiler fork (lean-fork/v4.31.0) on isolated port 8086.",
+      "legacyFlag": "ENABLE_HERON",
+      "requiredRunners": [
+        "heron-runner:8086"
+      ],
+      "historicalTests": [
+        "reports/14.9.9.1-flag-debt.md"
+      ],
+      "reactivationCriteria": "Port Heron refactor engine to upstream Lean v4.35.x without compiler fork.",
+      "owner": "squad-tooling",
+      "reviewDate": "2026-12-17T00:00:00Z",
+      "expiresAt": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "arch-verso",
+      "name": "Verso",
+      "category": "tooling",
+      "archivePath": "shared/config/toolchain-policy.ts (v4.33.0 literate processor)",
+      "status": "deferred_external_runner",
+      "rationale": "Literate Lean document processor isolated from core proof checking due to toolchain pinning (v4.33.0).",
+      "legacyFlag": "ENABLE_VERSO",
+      "requiredRunners": [
+        "verso-doc-runner"
+      ],
+      "historicalTests": [
+        "tests/phase-7/suite-25-blueprint.test.ts"
+      ],
+      "reactivationCriteria": "Unified docbuild toolchain in lean-runner, XSS-sanitized HTML output tests.",
+      "owner": "squad-tooling",
+      "reviewDate": "2026-12-17T00:00:00Z",
+      "expiresAt": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "arch-veil",
+      "name": "Veil",
+      "category": "prover_extension",
+      "archivePath": "docs/phase8-deferred.md",
+      "status": "deferred_external_runner",
+      "rationale": "Distributed protocol verifier requiring custom Lean fork incompatible with Mathlib v4.35.0-rc4.",
+      "legacyFlag": "ENABLE_VEIL",
+      "requiredRunners": [
+        "veil-sat-container"
+      ],
+      "historicalTests": [],
+      "reactivationCriteria": "Isolated sidecar runner without polluting core Mathlib dependency graph.",
+      "owner": "squad-experiment",
+      "reviewDate": "2026-12-17T00:00:00Z",
+      "expiresAt": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "arch-dsp-snapshot",
+      "name": "Proof-State Snapshotting (DSP Pipeline)",
+      "category": "research_plugin",
+      "archivePath": "docs/phase-12-deferred.md#1",
+      "status": "deferred_external_runner",
+      "rationale": "Requires patched A2DR1/Lean_Snapshot binary not yet released open-source.",
+      "legacyFlag": "ENABLE_DSP_SNAPSHOT",
+      "requiredRunners": [
+        "lean-snapshot-patched"
+      ],
+      "historicalTests": [],
+      "reactivationCriteria": "Public open-source release of A2DR1/Lean_Snapshot + deterministic state serialization tests.",
+      "owner": "squad-experiment",
+      "reviewDate": "2026-12-17T00:00:00Z",
+      "expiresAt": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "arch-leandojo",
+      "name": "LeanDojo",
+      "category": "research_plugin",
+      "archivePath": "docs/phase-12-deferred.md#2",
+      "status": "deferred_external_runner",
+      "rationale": "Requires Python <3.13, 32 GB RAM, and batch Mathlib tracing outside IDE latency envelope.",
+      "legacyFlag": "ENABLE_LEANDOJO",
+      "requiredRunners": [
+        "leandojo-batch-worker (32GB RAM)"
+      ],
+      "historicalTests": [],
+      "reactivationCriteria": "Dedicated offline dataset worker & Python 3.14 compatibility.",
+      "owner": "squad-experiment",
+      "reviewDate": "2026-12-17T00:00:00Z",
+      "expiresAt": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "arch-scripts-fix-suite103",
+      "name": "scripts/archive/fix_suite103.py",
+      "category": "script",
+      "archivePath": "scripts/archive/fix_suite103.py",
+      "status": "legacy_script_archived",
+      "rationale": "One-off historical migration helper preserved for traceability; parsed cleanly by Python CI validator.",
+      "legacyFlag": null,
+      "requiredRunners": [
+        "python3 (syntax check only)"
+      ],
+      "historicalTests": [
+        "scripts/verify-python-contracts.py"
+      ],
+      "reactivationCriteria": "Read-only archival artifact; never executed in production runtime.",
+      "owner": "squad-core",
+      "reviewDate": "2026-12-17T00:00:00Z",
+      "expiresAt": "2027-06-01T00:00:00Z"
+    },
+    {
+      "id": "arch-scripts-generate-suites",
+      "name": "scripts/archive/generate_suites.py",
+      "category": "script",
+      "archivePath": "scripts/archive/generate_suites.py",
+      "status": "legacy_script_archived",
+      "rationale": "Historical Phase 10/11 suite generator retained in archive; superseded by TypeScript test suites.",
+      "legacyFlag": null,
+      "requiredRunners": [
+        "python3 (syntax check only)"
+      ],
+      "historicalTests": [
+        "scripts/verify-python-contracts.py"
+      ],
+      "reactivationCriteria": "Read-only archival artifact; references pre-shared flag path for historical record only.",
+      "owner": "squad-core",
+      "reviewDate": "2026-12-17T00:00:00Z",
+      "expiresAt": "2027-06-01T00:00:00Z"
+    }
+  ]
+}

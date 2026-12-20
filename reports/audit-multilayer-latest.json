@@ -1,0 +1,330 @@
+{
+  "generatedAt": "2026-12-20T17:04:39.085Z",
+  "mode": "full",
+  "overallStatus": "WARN",
+  "metrics": {
+    "tsFiles": 503,
+    "totalLoc": 91344,
+    "totalFns": 4250,
+    "filesOver400": 44,
+    "filesOver650": 15,
+    "fnsOver80": 211,
+    "fnsOver150": 87,
+    "fnsCcOver15": 107,
+    "fnsCcOver25": 28,
+    "fnsParamsOver5": 16,
+    "fnsParamsOver7": 0,
+    "emptyCatchBlocks": 76,
+    "emptyCatchUndocumented": 0,
+    "emptyCatchCleanup": 7,
+    "emptyCatchExpected": 69,
+    "emptyCatchSwallowed": 0,
+    "asyncUseEffectNoCleanup": 0,
+    "anyNodes": 0,
+    "asUnknownAs": 0,
+    "nonNullAssertions": 31,
+    "tsIgnoreCount": 0,
+    "eslintDisableTotal": 2,
+    "unjustifiedEslintDisable": 0,
+    "consoleCalls": 0,
+    "unsafeDynamicRegExp": 0,
+    "tsconfigParityGaps": 2,
+    "crossLayerImports": 0,
+    "maxChunkGzipKb": 94.3,
+    "initLoadGzipKb": 190.58,
+    "clientBundleLeaks": 0
+  },
+  "layers": [
+    {
+      "id": "L1",
+      "name": "TS/TSX AST Structure & Complexity",
+      "status": "WARN",
+      "durationMs": 1304,
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 130,
+        "advisory": 76
+      },
+      "notes": [
+        "503 files (91344 LOC), 4250 fns.",
+        ">80L=211, >150L=87, CC>15=107, CC>25=28, emptyCatch=76 (cleanup=7, expected=69, other=0), asyncEffectNoCancel=0."
+      ],
+      "metrics": {
+        "tsFiles": 503,
+        "totalLoc": 91344,
+        "totalFns": 4250,
+        "filesOver400": 44,
+        "filesOver650": 15,
+        "fnsOver80": 211,
+        "fnsOver150": 87,
+        "fnsCcOver15": 107,
+        "fnsCcOver25": 28,
+        "fnsParamsOver5": 16,
+        "fnsParamsOver7": 0,
+        "emptyCatchBlocks": 76,
+        "emptyCatchUndocumented": 0,
+        "emptyCatchCleanup": 7,
+        "emptyCatchExpected": 69,
+        "emptyCatchSwallowed": 0,
+        "asyncUseEffectNoCleanup": 0
+      }
+    },
+    {
+      "id": "L2",
+      "name": "Strict Typing & Cast Discipline",
+      "status": "WARN",
+      "durationMs": 870,
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "advisory": 35
+      },
+      "notes": [
+        "any=0, asUnknownAs=0, nonNull=31, tsIgnore=0, eslintDisable=2 (0 unjustified), console=0, rawRegExp=0."
+      ],
+      "metrics": {
+        "anyNodes": 0,
+        "asUnknownAs": 0,
+        "nonNullAssertions": 31,
+        "tsIgnoreCount": 0,
+        "eslintDisableTotal": 2,
+        "unjustifiedEslintDisable": 0,
+        "consoleCalls": 0,
+        "unsafeDynamicRegExp": 0,
+        "tsconfigParityGaps": 2
+      }
+    },
+    {
+      "id": "L3",
+      "name": "Architecture & Business Separation",
+      "status": "WARN",
+      "durationMs": 6178,
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "advisory": 9
+      },
+      "notes": [
+        "Zero dependency-cruiser or layer-boundary violations.",
+        "Cross-layer imports: 0; fat routes: 7; fat hooks: 2."
+      ],
+      "metrics": {
+        "crossLayerImports": 0,
+        "fatRoutesCount": 7,
+        "fatHooksCount": 2
+      }
+    },
+    {
+      "id": "L4",
+      "name": "Compiled Artifacts (Client + Server)",
+      "status": "PASS",
+      "durationMs": 56,
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "advisory": 0
+      },
+      "notes": [
+        "Client dist/: 20 JS chunks, O1=94.3KB, O2=190.58KB, total=359.82KB gzip.",
+        "Server dist-server/ artifact verified."
+      ],
+      "metrics": {
+        "chunkCount": 20,
+        "maxChunkGzipKb": 94.3,
+        "initLoadGzipKb": 190.58,
+        "totalJsGzipKb": 359.82,
+        "clientBundleLeaks": 0,
+        "serverCompiled": true
+      }
+    },
+    {
+      "id": "L5",
+      "name": "Python PEP, Ruff & Mypy",
+      "status": "SKIPPED-ENV",
+      "durationMs": 114,
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "advisory": 0
+      },
+      "notes": [
+        "Checked 7 Python files: 0 error(s), 0 warning(s).",
+        "SKIPPED-ENV optional tools not installed: ruff, mypy, pytest."
+      ],
+      "metrics": {
+        "pepErrors": 0,
+        "pythonAvailable": true,
+        "ruffAvailable": false,
+        "mypyAvailable": false,
+        "pytestAvailable": false
+      }
+    },
+    {
+      "id": "L6",
+      "name": "Tests, Contracts & Scripts",
+      "status": "PASS",
+      "durationMs": 3321,
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "advisory": 0
+      },
+      "notes": [
+        "Zero-skip policy passed.",
+        "Contract parity (Zod <-> Pydantic <-> OpenAPI) passed.",
+        "Inventory: 228 test files, 33 automation scripts.",
+        "Coverage snapshot: stmts=96.2% branch=90.14% fn=94.76% lines=97.23%."
+      ],
+      "metrics": {
+        "testFilesCount": 228,
+        "scriptFilesCount": 33,
+        "coverageLinesPct": 97.23
+      }
+    },
+    {
+      "id": "L7",
+      "name": "Governance, Security & Authority",
+      "status": "PASS",
+      "durationMs": 9317,
+      "counts": {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "advisory": 0
+      },
+      "notes": [
+        "Secret scan passed.",
+        "Feature flag expiry passed.",
+        "Version consistency passed.",
+        "AST Epistemic authority passed."
+      ],
+      "metrics": {
+        "checksExecuted": 4
+      }
+    }
+  ],
+  "topHotspots": [
+    {
+      "file": "src/workers/pyodide-opfs-cache.ts",
+      "layer": "client",
+      "lines": 532,
+      "maxFnLines": 56,
+      "maxCC": 13,
+      "casts": 0,
+      "nonNull": 0,
+      "emptyCatch": 9,
+      "riskScore": 106.4
+    },
+    {
+      "file": "src/components/chat/ChatPanel.tsx",
+      "layer": "client",
+      "lines": 770,
+      "maxFnLines": 349,
+      "maxCC": 26,
+      "casts": 0,
+      "nonNull": 0,
+      "emptyCatch": 0,
+      "riskScore": 104.4
+    },
+    {
+      "file": "src/components/debug/DebugModeDrawer.tsx",
+      "layer": "client",
+      "lines": 500,
+      "maxFnLines": 400,
+      "maxCC": 18,
+      "casts": 0,
+      "nonNull": 0,
+      "emptyCatch": 1,
+      "riskScore": 104
+    },
+    {
+      "file": "src/components/project/FileExplorer.tsx",
+      "layer": "client",
+      "lines": 492,
+      "maxFnLines": 472,
+      "maxCC": 16,
+      "casts": 0,
+      "nonNull": 0,
+      "emptyCatch": 0,
+      "riskScore": 102.8
+    },
+    {
+      "file": "src/hooks/useAutoCorrection.ts",
+      "layer": "client",
+      "lines": 480,
+      "maxFnLines": 379,
+      "maxCC": 11,
+      "casts": 0,
+      "nonNull": 1,
+      "emptyCatch": 2,
+      "riskScore": 98.9
+    },
+    {
+      "file": "shared/blueprint/blueprint-stub-generator.ts",
+      "layer": "shared",
+      "lines": 298,
+      "maxFnLines": 170,
+      "maxCC": 36,
+      "casts": 0,
+      "nonNull": 0,
+      "emptyCatch": 0,
+      "riskScore": 97.5
+    },
+    {
+      "file": "src/components/TopBar.tsx",
+      "layer": "client",
+      "lines": 402,
+      "maxFnLines": 353,
+      "maxCC": 22,
+      "casts": 0,
+      "nonNull": 0,
+      "emptyCatch": 0,
+      "riskScore": 96.9
+    },
+    {
+      "file": "server/src/runners/lean-runner-daemon.ts",
+      "layer": "server",
+      "lines": 442,
+      "maxFnLines": 145,
+      "maxCC": 37,
+      "casts": 0,
+      "nonNull": 0,
+      "emptyCatch": 0,
+      "riskScore": 95.8
+    },
+    {
+      "file": "shared/notebook/persistent-notebook-kernel.ts",
+      "layer": "shared",
+      "lines": 494,
+      "maxFnLines": 145,
+      "maxCC": 35,
+      "casts": 0,
+      "nonNull": 1,
+      "emptyCatch": 0,
+      "riskScore": 95.8
+    },
+    {
+      "file": "src/components/femev/TranslationPanel.tsx",
+      "layer": "client",
+      "lines": 312,
+      "maxFnLines": 274,
+      "maxCC": 27,
+      "casts": 0,
+      "nonNull": 0,
+      "emptyCatch": 0,
+      "riskScore": 95.1
+    }
+  ],
+  "findingsCount": {
+    "critical": 0,
+    "high": 0,
+    "medium": 130,
+    "advisory": 120
+  }
+}

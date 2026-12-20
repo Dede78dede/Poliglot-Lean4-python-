@@ -14,7 +14,6 @@ export async function runSuite130(): Promise<void> {
 
   const testDir = fs.mkdtempSync(path.join(os.tmpdir(), 'polyglot-suite-130-'));
   const server = new HocuspocusServer({
-    validTokens: ['secret-token-123'],
     allowedOrigins: ['http://localhost:3000'],
   });
 
@@ -31,17 +30,22 @@ export async function runSuite130(): Promise<void> {
     assert.equal(replica1.version, 2);
     console.log('  ✓ 130.1 CRDT State Convergence: updates converged cleanly across document handles');
 
-    // 130.2: onAuthenticate token verification
-    const goodAuth = server.authenticate('secret-token-123', 'http://localhost:3000');
+    // 130.2: onAuthenticate single-use ticket verification
+    const ticket1 = await server.issueTicket({ userId: 'alice', resourceId: docId });
+    const goodAuth = await server.authenticateTicket(ticket1.ticket, 'http://localhost:3000', docId);
     assert.equal(goodAuth.success, true);
 
-    const badTokenAuth = server.authenticate('invalid-token', 'http://localhost:3000');
+    const replayAuth = await server.authenticateTicket(ticket1.ticket, 'http://localhost:3000', docId);
+    assert.equal(replayAuth.success, false);
+
+    const badTokenAuth = await server.authenticateTicket('invalid-ticket', 'http://localhost:3000', docId);
     assert.equal(badTokenAuth.success, false);
     assert.ok(badTokenAuth.error?.includes('HOCUSPOCUS_AUTH_FAILED'));
-    console.log('  ✓ 130.2 onAuthenticate token check: valid token accepted, invalid token rejected');
+    console.log('  ✓ 130.2 authenticateTicket check: valid ticket accepted once, replay & invalid rejected');
 
     // 130.3: Origin allowlist enforcement
-    const badOriginAuth = server.authenticate('secret-token-123', 'http://malicious-site.com');
+    const ticket2 = await server.issueTicket({ userId: 'bob', resourceId: docId });
+    const badOriginAuth = await server.authenticateTicket(ticket2.ticket, 'http://malicious-site.com', docId);
     assert.equal(badOriginAuth.success, false);
     assert.ok(badOriginAuth.error?.includes('CORS allowlist') || badOriginAuth.error?.includes('HOCUSPOCUS_AUTH_FAILED'));
     console.log('  ✓ 130.3 Origin allowlist: rejected unauthorized origin');

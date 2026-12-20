@@ -753,10 +753,8 @@ describe('Sprint 5 E2E Closure: Auth Gate, Server Gemini Proxy, Persistence & Pr
       DEFAULT_SETTINGS.appearance.theme,
     );
 
-    // Legacy unencrypted JSON fallback + invalid payload null return
-    expect(decryptSettingsPayload(DEFAULT_SETTINGS, storagePath)?.appearance.theme).toBe(
-      DEFAULT_SETTINGS.appearance.theme,
-    );
+    // Legacy unencrypted JSON fails closed (returns null) + invalid payload null return
+    expect(decryptSettingsPayload(DEFAULT_SETTINGS, storagePath)).toBeNull();
     expect(decryptSettingsPayload({ bad: true }, storagePath)).toBeNull();
 
     // mergePreservingSecrets drops placeholder when no existing secret exists and preserves mcp bearer

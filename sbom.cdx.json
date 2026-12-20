@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.5",
-  "serialNumber": "urn:uuid:7242584f-7ed7-462a-9c08-b78292677bb3",
+  "serialNumber": "urn:uuid:6a8846c4-25e7-46ad-86bd-7913110c8487",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-11T12:52:31.334Z",
+    "timestamp": "2026-12-14T12:58:31.272Z",
     "lifecycles": [
       {
         "phase": "build"
@@ -61,12 +61,12 @@
   },
   "components": [
     {
-      "bom-ref": "@google/genai@2.4.0",
+      "bom-ref": "@google/genai@3.9.0",
       "type": "library",
       "name": "@google/genai",
-      "version": "2.4.0",
+      "version": "3.9.0",
       "scope": "required",
-      "purl": "pkg:npm/%40google/genai@2.4.0",
+      "purl": "pkg:npm/%40google/genai@3.9.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -76,7 +76,7 @@
       "externalReferences": [
         {
           "type": "distribution",
-          "url": "https://registry.npmjs.org/@google/genai/-/genai-2.4.0.tgz"
+          "url": "https://registry.npmjs.org/@google/genai/-/genai-3.9.0.tgz"
         },
         {
           "type": "vcs",
@@ -94,7 +94,7 @@
       "hashes": [
         {
           "alg": "SHA-512",
-          "content": "ab9ab6e97ff234a8dbceb45d5550c833d28498de1d85ece6872962083227f263c64f40257f33aa41f67988d08644210748f77cea851d869369bb3024119e4b42"
+          "content": "209995fa208e8ee578d42f7a7e3fe5896ac2a05347d2b6fcf7830fd397c78ad01f4c13ab18696dde13525b5c108930c7c2604337e5f243377ae9e1b316db9bd8"
         }
       ],
       "licenses": [
@@ -1895,140 +1895,6 @@
       ]
     },
     {
-      "bom-ref": "@testing-library/dom@10.4.2",
-      "type": "library",
-      "name": "@testing-library/dom",
-      "version": "10.4.2",
-      "scope": "optional",
-      "author": "Kent C. Dodds",
-      "description": "Simple and complete DOM testing utilities that encourage good testing practices.",
-      "purl": "pkg:npm/%40testing-library/dom@10.4.2",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@testing-library/dom"
-        },
-        {
-          "name": "cdx:npm:package:development",
-          "value": "true"
-        },
-        {
-          "name": "cdx:npm:package:extraneous",
-          "value": "true"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/testing-library/dom-testing-library.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/testing-library/dom-testing-library#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/testing-library/dom-testing-library/issues"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ]
-    },
-    {
-      "bom-ref": "aria-query@5.3.0",
-      "type": "library",
-      "name": "aria-query",
-      "version": "5.3.0",
-      "scope": "optional",
-      "author": "Jesse Beach",
-      "description": "Programmatic access to the ARIA specification",
-      "purl": "pkg:npm/aria-query@5.3.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@testing-library/dom/node_modules/aria-query"
-        },
-        {
-          "name": "cdx:npm:package:development",
-          "value": "true"
-        },
-        {
-          "name": "cdx:npm:package:extraneous",
-          "value": "true"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/A11yance/aria-query.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/A11yance/aria-query#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/A11yance/aria-query/issues"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "Apache-2.0"
-          }
-        }
-      ]
-    },
-    {
-      "bom-ref": "@types/aria-query@5.0.4",
-      "type": "library",
-      "name": "@types/aria-query",
-      "version": "5.0.4",
-      "scope": "optional",
-      "description": "TypeScript definitions for aria-query",
-      "purl": "pkg:npm/%40types/aria-query@5.0.4",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/@types/aria-query"
-        },
-        {
-          "name": "cdx:npm:package:development",
-          "value": "true"
-        },
-        {
-          "name": "cdx:npm:package:extraneous",
-          "value": "true"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/DefinitelyTyped/DefinitelyTyped.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/tree/master/types/aria-query"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/DefinitelyTyped/DefinitelyTyped/issues"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ]
-    },
-    {
       "bom-ref": "@types/retry@0.12.0",
       "type": "library",
       "name": "@types/retry",
@@ -2184,96 +2050,6 @@
         {
           "type": "issue-tracker",
           "url": "https://github.com/TooTallNate/proxy-agents/issues"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ]
-    },
-    {
-      "bom-ref": "ansi-regex@5.0.1",
-      "type": "library",
-      "name": "ansi-regex",
-      "version": "5.0.1",
-      "scope": "optional",
-      "author": "Sindre Sorhus",
-      "description": "Regular expression for matching ANSI escape codes",
-      "purl": "pkg:npm/ansi-regex@5.0.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/ansi-regex"
-        },
-        {
-          "name": "cdx:npm:package:development",
-          "value": "true"
-        },
-        {
-          "name": "cdx:npm:package:extraneous",
-          "value": "true"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/chalk/ansi-regex.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/chalk/ansi-regex#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/chalk/ansi-regex/issues"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ]
-    },
-    {
-      "bom-ref": "ansi-styles@5.2.0",
-      "type": "library",
-      "name": "ansi-styles",
-      "version": "5.2.0",
-      "scope": "optional",
-      "author": "Sindre Sorhus",
-      "description": "ANSI escape codes for styling strings in the terminal",
-      "purl": "pkg:npm/ansi-styles@5.2.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/ansi-styles"
-        },
-        {
-          "name": "cdx:npm:package:development",
-          "value": "true"
-        },
-        {
-          "name": "cdx:npm:package:extraneous",
-          "value": "true"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/chalk/ansi-styles.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/chalk/ansi-styles#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/chalk/ansi-styles/issues"
         }
       ],
       "licenses": [
@@ -2829,51 +2605,6 @@
       ]
     },
     {
-      "bom-ref": "dequal@2.0.3",
-      "type": "library",
-      "name": "dequal",
-      "version": "2.0.3",
-      "scope": "optional",
-      "author": "Luke Edwards",
-      "description": "A tiny (304B to 489B) utility for check for deep equality",
-      "purl": "pkg:npm/dequal@2.0.3",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/dequal"
-        },
-        {
-          "name": "cdx:npm:package:development",
-          "value": "true"
-        },
-        {
-          "name": "cdx:npm:package:extraneous",
-          "value": "true"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/lukeed/dequal.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/lukeed/dequal#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/lukeed/dequal/issues"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ]
-    },
-    {
       "bom-ref": "detect-libc@2.1.2",
       "type": "library",
       "name": "detect-libc",
@@ -2937,50 +2668,6 @@
         {
           "type": "issue-tracker",
           "url": "https://github.com/thekashey/detect-node/issues"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ]
-    },
-    {
-      "bom-ref": "dom-accessibility-api@0.5.16",
-      "type": "library",
-      "name": "dom-accessibility-api",
-      "version": "0.5.16",
-      "scope": "optional",
-      "description": "Implements https://w3c.github.io/accname/",
-      "purl": "pkg:npm/dom-accessibility-api@0.5.16",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/dom-accessibility-api"
-        },
-        {
-          "name": "cdx:npm:package:development",
-          "value": "true"
-        },
-        {
-          "name": "cdx:npm:package:extraneous",
-          "value": "true"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/eps1lon/dom-accessibility-api.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/eps1lon/dom-accessibility-api#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/eps1lon/dom-accessibility-api/issues"
         }
       ],
       "licenses": [
@@ -4592,51 +4279,6 @@
       ]
     },
     {
-      "bom-ref": "lz-string@1.5.0",
-      "type": "library",
-      "name": "lz-string",
-      "version": "1.5.0",
-      "scope": "optional",
-      "author": "pieroxy",
-      "description": "LZ-based compression algorithm",
-      "purl": "pkg:npm/lz-string@1.5.0",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/lz-string"
-        },
-        {
-          "name": "cdx:npm:package:development",
-          "value": "true"
-        },
-        {
-          "name": "cdx:npm:package:extraneous",
-          "value": "true"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/pieroxy/lz-string.git"
-        },
-        {
-          "type": "website",
-          "url": "http://pieroxy.net/blog/pages/lz-string/index.html"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/pieroxy/lz-string/issues"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ]
-    },
-    {
       "bom-ref": "media-typer@1.1.1",
       "type": "library",
       "name": "media-typer",
@@ -5135,13 +4777,13 @@
       ]
     },
     {
-      "bom-ref": "on-finished@2.4.1",
+      "bom-ref": "on-finished@2.4.2",
       "type": "library",
       "name": "on-finished",
-      "version": "2.4.1",
+      "version": "2.4.2",
       "scope": "required",
       "description": "Execute a callback when a request closes, finishes, or errors",
-      "purl": "pkg:npm/on-finished@2.4.1",
+      "purl": "pkg:npm/on-finished@2.4.2",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -5149,6 +4791,10 @@
         }
       ],
       "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/on-finished/-/on-finished-2.4.2.tgz"
+        },
         {
           "type": "vcs",
           "url": "git+https://github.com/jshttp/on-finished.git"
@@ -5160,6 +4806,12 @@
         {
           "type": "issue-tracker",
           "url": "https://github.com/jshttp/on-finished/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "013594bf7f3b8be9cb0f8f44883a0e7ede6c71fdf656c773de4b6b4091bd6e2ee344599a5d3b2cbf2be3d4499e295560bdeb1ba94b6f410bda4b64e94ee90065"
         }
       ],
       "licenses": [
@@ -5300,6 +4952,240 @@
       ]
     },
     {
+      "bom-ref": "pg@8.23.1",
+      "type": "library",
+      "name": "pg",
+      "version": "8.23.1",
+      "scope": "required",
+      "author": "Brian Carlson",
+      "description": "PostgreSQL client - pure javascript & libpq with the same API",
+      "purl": "pkg:npm/pg@8.23.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/pg"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/pg/-/pg-8.23.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git://github.com/brianc/node-postgres.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/brianc/node-postgres"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/brianc/node-postgres/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "68bf7a00700db568cf2c338baa7871fa7829f7e50aec44c453c549ac3086bec4928bf9862dc598b12e877ab83b96668125ee2ec2b7eab1aee04c415a4a2cc3a1"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "pg-cloudflare@1.4.1",
+      "type": "library",
+      "name": "pg-cloudflare",
+      "version": "1.4.1",
+      "scope": "optional",
+      "description": "A socket implementation that can run on Cloudflare Workers using native TCP connections.",
+      "purl": "pkg:npm/pg-cloudflare@1.4.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/pg-cloudflare"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/pg-cloudflare/-/pg-cloudflare-1.4.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git://github.com/brianc/node-postgres.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/brianc/node-postgres#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/brianc/node-postgres/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "e8f41bb05599729f44989130cb97064362daf80316a4fe3a9606dbf17f94fd7b07214c1e603342a5eb8a724e51c4bd8c755162ee4adb6c48b99d7e1987b261ad"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "pg-connection-string@2.14.1",
+      "type": "library",
+      "name": "pg-connection-string",
+      "version": "2.14.1",
+      "scope": "required",
+      "author": "Blaine Bublitz",
+      "description": "Functions for dealing with a PostgreSQL connection string",
+      "purl": "pkg:npm/pg-connection-string@2.14.1",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/pg-connection-string"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/pg-connection-string/-/pg-connection-string-2.14.1.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git://github.com/brianc/node-postgres.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/brianc/node-postgres/tree/master/packages/pg-connection-string"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/brianc/node-postgres/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "a91de418d3c12e908db73d1ebdb280d18fcc4455f0492753fa94c9bd8a7f6d74dc45e65bbd7d64cc5d08c93735427c6a17b0196ce78184d2fc47999841957f30"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "pg-pool@3.14.0",
+      "type": "library",
+      "name": "pg-pool",
+      "version": "3.14.0",
+      "scope": "required",
+      "author": "Brian M. Carlson",
+      "description": "Connection pool for node-postgres",
+      "purl": "pkg:npm/pg-pool@3.14.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/pg-pool"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/pg-pool/-/pg-pool-3.14.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git://github.com/brianc/node-postgres.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/brianc/node-postgres/tree/master/packages/pg-pool#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/brianc/node-postgres/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "80ab4f9057503d4dc392ca2854b8bd2ec8d9c6bb015192296beeda571f8b579a4d8742b33f86657ae776a68f82a27af16ee5c6049e877deafa85d829201a416b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "pgpass@1.0.5",
+      "type": "library",
+      "name": "pgpass",
+      "version": "1.0.5",
+      "scope": "required",
+      "author": "Hannes Hörl",
+      "description": "Module for reading .pgpass",
+      "purl": "pkg:npm/pgpass@1.0.5",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/pgpass"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/pgpass/-/pgpass-1.0.5.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/hoegaarden/pgpass.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/hoegaarden/pgpass#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "https://github.com/hoegaarden/pgpass/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "15d5bdaff8d066149ea21b35677b08d72c4540d16f31c9e67ee8f85813144f13ab0322cc693704d5a00c0624e56cc35a5ef04242e562d11ee177cb9d0d23fbba"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
       "bom-ref": "postcss@8.5.33",
       "type": "library",
       "name": "postcss",
@@ -5336,51 +5222,6 @@
         {
           "alg": "SHA-512",
           "content": "4551c453dfcfa751678ebfcca4026c668003ba408a85f222d793ae9c46221a4b489182e43d5bc2d6c8a85a89460d2ed7072313c7d9bf2066eba3426cd77ce19d"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ]
-    },
-    {
-      "bom-ref": "pretty-format@27.5.1",
-      "type": "library",
-      "name": "pretty-format",
-      "version": "27.5.1",
-      "scope": "optional",
-      "author": "James Kyle",
-      "description": "Stringify any JavaScript value.",
-      "purl": "pkg:npm/pretty-format@27.5.1",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/pretty-format"
-        },
-        {
-          "name": "cdx:npm:package:development",
-          "value": "true"
-        },
-        {
-          "name": "cdx:npm:package:extraneous",
-          "value": "true"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/facebook/jest.git"
-        },
-        {
-          "type": "website",
-          "url": "https://github.com/facebook/jest#readme"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/facebook/jest/issues"
         }
       ],
       "licenses": [
@@ -5538,14 +5379,14 @@
       ]
     },
     {
-      "bom-ref": "range-parser@1.2.1",
+      "bom-ref": "range-parser@1.3.0",
       "type": "library",
       "name": "range-parser",
-      "version": "1.2.1",
+      "version": "1.3.0",
       "scope": "required",
       "author": "TJ Holowaychuk",
       "description": "Range header field string parser",
-      "purl": "pkg:npm/range-parser@1.2.1",
+      "purl": "pkg:npm/range-parser@1.3.0",
       "properties": [
         {
           "name": "cdx:npm:package:path",
@@ -5553,6 +5394,10 @@
         }
       ],
       "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/range-parser/-/range-parser-1.3.0.tgz"
+        },
         {
           "type": "vcs",
           "url": "git+https://github.com/jshttp/range-parser.git"
@@ -5564,6 +5409,12 @@
         {
           "type": "issue-tracker",
           "url": "https://github.com/jshttp/range-parser/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "85e9369854293ee2381350412ab4ada3e054ddedf1e31b9aaec6e2c2bdfe95fee9e388eebc5315d171564003f7c54caa5c0e11ad72c8a1a49419b4add39e9933"
         }
       ],
       "licenses": [
@@ -5795,50 +5646,6 @@
         {
           "alg": "SHA-512",
           "content": "dd3260e751d26c988b558092eaf5b05accaaa12dfa68610e0a6b4b2c7c513a5499679064d74c69c4715bac2bb80ddaa047ce430dcf55b9cc6a85a8b7836c63b4"
-        }
-      ],
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ]
-    },
-    {
-      "bom-ref": "react-is@17.0.2",
-      "type": "library",
-      "name": "react-is",
-      "version": "17.0.2",
-      "scope": "optional",
-      "description": "Brand checking of React Elements.",
-      "purl": "pkg:npm/react-is@17.0.2",
-      "properties": [
-        {
-          "name": "cdx:npm:package:path",
-          "value": "node_modules/react-is"
-        },
-        {
-          "name": "cdx:npm:package:development",
-          "value": "true"
-        },
-        {
-          "name": "cdx:npm:package:extraneous",
-          "value": "true"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "git+https://github.com/facebook/react.git"
-        },
-        {
-          "type": "website",
-          "url": "https://reactjs.org/"
-        },
-        {
-          "type": "issue-tracker",
-          "url": "https://github.com/facebook/react/issues"
         }
       ],
       "licenses": [
@@ -6443,6 +6250,53 @@
         {
           "alg": "SHA-512",
           "content": "1392c35fb5aba7ce4a8a5e5b859bf8ea3f2339e6e82aae4932660cde05467461fcc45a4f59750cb0dae53830ab928c4c11e362fd7648c2e46f6385cdc18309a7"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ]
+    },
+    {
+      "bom-ref": "split2@4.2.0",
+      "type": "library",
+      "name": "split2",
+      "version": "4.2.0",
+      "scope": "required",
+      "author": "Matteo Collina",
+      "description": "split a Text Stream into a Line Stream, using Stream 3",
+      "purl": "pkg:npm/split2@4.2.0",
+      "properties": [
+        {
+          "name": "cdx:npm:package:path",
+          "value": "node_modules/split2"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://registry.npmjs.org/split2/-/split2-4.2.0.tgz"
+        },
+        {
+          "type": "vcs",
+          "url": "git+https://github.com/mcollina/split2.git"
+        },
+        {
+          "type": "website",
+          "url": "https://github.com/mcollina/split2#readme"
+        },
+        {
+          "type": "issue-tracker",
+          "url": "http://github.com/mcollina/split2/issues"
+        }
+      ],
+      "hashes": [
+        {
+          "alg": "SHA-512",
+          "content": "51c8dc24e5a49eb36417a3cb5fcdea70733a28781528d915eb663c6b9b980d5bfdc9d19057000730aa877498ded554d6a658c6d1662908386b09d00e607e135a"
         }
       ],
       "licenses": [
@@ -7277,7 +7131,7 @@
     {
       "ref": "polyglot-code-studio@2.3.0-rc",
       "dependsOn": [
-        "@google/genai@2.4.0",
+        "@google/genai@3.9.0",
         "@mcp-b/webmcp-polyfill@6.0.3",
         "@monaco-editor/react@4.7.0",
         "@szhsin/react-menu@4.5.2",
@@ -7292,6 +7146,7 @@
         "lucide-react@0.546.0",
         "minisearch@7.2.0",
         "motion@12.23.24",
+        "pg@8.23.1",
         "react@19.0.1",
         "react-aria-components@1.19.0",
         "react-dom@19.0.1",
@@ -7306,7 +7161,7 @@
       ]
     },
     {
-      "ref": "@google/genai@2.4.0",
+      "ref": "@google/genai@3.9.0",
       "dependsOn": [
         "google-auth-library@10.9.1",
         "p-retry@4.6.2",
@@ -7578,26 +7433,6 @@
       ]
     },
     {
-      "ref": "@testing-library/dom@10.4.2",
-      "dependsOn": [
-        "@types/aria-query@5.0.4",
-        "aria-query@5.3.0",
-        "dom-accessibility-api@0.5.16",
-        "lz-string@1.5.0",
-        "pretty-format@27.5.1"
-      ]
-    },
-    {
-      "ref": "aria-query@5.3.0",
-      "dependsOn": [
-        "dequal@2.0.3"
-      ]
-    },
-    {
-      "ref": "@types/aria-query@5.0.4",
-      "dependsOn": []
-    },
-    {
       "ref": "@types/retry@0.12.0",
       "dependsOn": []
     },
@@ -7616,14 +7451,6 @@
     },
     {
       "ref": "agent-base@7.1.4",
-      "dependsOn": []
-    },
-    {
-      "ref": "ansi-regex@5.0.1",
-      "dependsOn": []
-    },
-    {
-      "ref": "ansi-styles@5.2.0",
       "dependsOn": []
     },
     {
@@ -7647,7 +7474,7 @@
         "content-type@2.1.0",
         "http-errors@2.0.1",
         "iconv-lite@0.7.3",
-        "on-finished@2.4.1",
+        "on-finished@2.4.2",
         "raw-body@3.0.2",
         "type-is@2.1.0"
       ]
@@ -7694,19 +7521,11 @@
       "dependsOn": []
     },
     {
-      "ref": "dequal@2.0.3",
-      "dependsOn": []
-    },
-    {
       "ref": "detect-libc@2.1.2",
       "dependsOn": []
     },
     {
       "ref": "detect-node-es@1.1.0",
-      "dependsOn": []
-    },
-    {
-      "ref": "dom-accessibility-api@0.5.16",
       "dependsOn": []
     },
     {
@@ -7756,10 +7575,10 @@
         "http-errors@2.0.1",
         "merge-descriptors@2.0.0",
         "mime-types@3.0.2",
-        "on-finished@2.4.1",
+        "on-finished@2.4.2",
         "parseurl@1.3.3",
         "proxy-addr@2.0.8",
-        "range-parser@1.2.1",
+        "range-parser@1.3.0",
         "router@2.3.0",
         "send@1.2.1",
         "serve-static@2.2.1",
@@ -7792,7 +7611,7 @@
       "dependsOn": [
         "encodeurl@2.0.3",
         "escape-html@1.0.3",
-        "on-finished@2.4.1",
+        "on-finished@2.4.2",
         "parseurl@1.3.3",
         "statuses@2.0.2"
       ]
@@ -7951,10 +7770,6 @@
       "dependsOn": []
     },
     {
-      "ref": "lz-string@1.5.0",
-      "dependsOn": []
-    },
-    {
       "ref": "media-typer@1.1.1",
       "dependsOn": []
     },
@@ -8016,7 +7831,7 @@
       ]
     },
     {
-      "ref": "on-finished@2.4.1",
+      "ref": "on-finished@2.4.2",
       "dependsOn": [
         "ee-first@1.1.1"
       ]
@@ -8037,17 +7852,36 @@
       "dependsOn": []
     },
     {
-      "ref": "postcss@8.5.33",
+      "ref": "pg@8.23.1",
       "dependsOn": [
-        "nanoid@3.3.20"
+        "pg-connection-string@2.14.1",
+        "pg-pool@3.14.0",
+        "pgpass@1.0.5",
+        "pg-cloudflare@1.4.1"
       ]
     },
     {
-      "ref": "pretty-format@27.5.1",
+      "ref": "pg-cloudflare@1.4.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pg-connection-string@2.14.1",
+      "dependsOn": []
+    },
+    {
+      "ref": "pg-pool@3.14.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "pgpass@1.0.5",
       "dependsOn": [
-        "ansi-regex@5.0.1",
-        "ansi-styles@5.2.0",
-        "react-is@17.0.2"
+        "split2@4.2.0"
+      ]
+    },
+    {
+      "ref": "postcss@8.5.33",
+      "dependsOn": [
+        "nanoid@3.3.20"
       ]
     },
     {
@@ -8084,7 +7918,7 @@
       ]
     },
     {
-      "ref": "range-parser@1.2.1",
+      "ref": "range-parser@1.3.0",
       "dependsOn": []
     },
     {
@@ -8130,10 +7964,6 @@
       "dependsOn": [
         "scheduler@0.25.0"
       ]
-    },
-    {
-      "ref": "react-is@17.0.2",
-      "dependsOn": []
     },
     {
       "ref": "react-remove-scroll@2.7.2",
@@ -8217,8 +8047,8 @@
         "fresh@2.0.0",
         "http-errors@2.0.1",
         "mime-types@3.0.2",
-        "on-finished@2.4.1",
-        "range-parser@1.2.1",
+        "on-finished@2.4.2",
+        "range-parser@1.3.0",
         "statuses@2.0.2"
       ]
     },
@@ -8233,6 +8063,10 @@
     },
     {
       "ref": "setprototypeof@1.2.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "split2@4.2.0",
       "dependsOn": []
     },
     {

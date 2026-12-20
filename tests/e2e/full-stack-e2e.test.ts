@@ -66,6 +66,7 @@ function wireYjsClient(ws: WebSocket, ydoc: Y.Doc): void {
 describe('Full-Stack Ephemeral HTTP & WebSocket E2E Suite', () => {
   let server: http.Server;
   let wss: WebSocketServer;
+  let collabServer: HocuspocusServer;
   let baseUrl: string;
   let wsUrlBase: string;
   let tmpDir: string;
@@ -100,7 +101,7 @@ describe('Full-Stack Ephemeral HTTP & WebSocket E2E Suite', () => {
     const app = createApp({ settingsStoragePath: path.join(tmpDir, 'settings.json') });
     server = http.createServer(app);
 
-    const collabServer = new HocuspocusServer({
+    collabServer = new HocuspocusServer({
       validTokens: ['e2e-collab-token'],
       allowedOrigins: ['http://localhost:3000'],
     });
@@ -406,10 +407,10 @@ describe('Full-Stack Ephemeral HTTP & WebSocket E2E Suite', () => {
   });
 
   it('rejects unauthorized WS upgrades and converges live Yjs CRDT edits between two WebSocket clients', async () => {
-    // 1. Unauthorized token upgrade is rejected
+    // 1. Query-string ?token= upgrade is rejected fail-closed with 401
     await expect(
       new Promise<void>((resolve, reject) => {
-        const badWs = new WebSocket(`${wsUrlBase}/collab?token=wrong-token&room=E2E.lean`, {
+        const badWs = new WebSocket(`${wsUrlBase}/collab?token=e2e-collab-token&room=E2E.lean`, {
           origin: 'http://localhost:3000',
         });
         badWs.once('unexpected-response', (_req, res) => {
@@ -418,7 +419,7 @@ describe('Full-Stack Ephemeral HTTP & WebSocket E2E Suite', () => {
         });
         badWs.once('open', () => {
           badWs.close();
-          reject(new Error('Expected 401 unexpected-response for invalid collab token'));
+          reject(new Error('Expected 401 unexpected-response for deprecated ?token= query auth'));
         });
         badWs.once('error', () => {
           // unexpected-response fires before error on reject
@@ -427,8 +428,14 @@ describe('Full-Stack Ephemeral HTTP & WebSocket E2E Suite', () => {
     ).resolves.toBeUndefined();
 
     // 2. Malformed binary payload gets closed with WS_CLOSE_CODES.UNSUPPORTED_DATA (1003)
+    const malformedTicket = await collabServer.issueTicket({
+      tenantId: 'default',
+      userId: 'e2e-malformed',
+      role: APP_ROLES.COLLABORATOR,
+      room: 'Malformed.lean',
+    });
     const malformedWs = new WebSocket(
-      `${wsUrlBase}/collab?token=e2e-collab-token&room=Malformed.lean`,
+      `${wsUrlBase}/collab?ticket=${encodeURIComponent(malformedTicket.ticket)}&room=Malformed.lean`,
       { origin: 'http://localhost:3000' }
     );
     await waitForSocketOpen(malformedWs);
@@ -439,13 +446,25 @@ describe('Full-Stack Ephemeral HTTP & WebSocket E2E Suite', () => {
     const closeCode = await closePromise;
     expect(closeCode).toBe(WS_CLOSE_CODES.UNSUPPORTED_DATA);
 
-    // 3. Two live Yjs WebSocket peers converge over real TCP socket
+    // 3. Two live Yjs WebSocket peers converge over real TCP socket via single-use stream tickets
     const docA = new Y.Doc();
     const docB = new Y.Doc();
-    const wsA = new WebSocket(`${wsUrlBase}/collab?token=e2e-collab-token&room=TheoremE2E.lean`, {
+    const ticketA = await collabServer.issueTicket({
+      tenantId: 'default',
+      userId: 'e2e-peer-a',
+      role: APP_ROLES.COLLABORATOR,
+      room: 'TheoremE2E.lean',
+    });
+    const ticketB = await collabServer.issueTicket({
+      tenantId: 'default',
+      userId: 'e2e-peer-b',
+      role: APP_ROLES.COLLABORATOR,
+      room: 'TheoremE2E.lean',
+    });
+    const wsA = new WebSocket(`${wsUrlBase}/collab?ticket=${encodeURIComponent(ticketA.ticket)}&room=TheoremE2E.lean`, {
       origin: 'http://localhost:3000',
     });
-    const wsB = new WebSocket(`${wsUrlBase}/collab?token=e2e-collab-token&room=TheoremE2E.lean`, {
+    const wsB = new WebSocket(`${wsUrlBase}/collab?ticket=${encodeURIComponent(ticketB.ticket)}&room=TheoremE2E.lean`, {
       origin: 'http://localhost:3000',
     });
 

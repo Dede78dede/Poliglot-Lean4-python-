@@ -4,8 +4,8 @@
 
 import { Router } from 'express';
 import { z } from 'zod';
-import { proposalLoop } from '../../../src/services/proof/proposal-loop/proposal-loop';
-import { automationMetrics } from '../../../src/services/proof/metrics/automation-metrics';
+import { proposalLoop } from '../../../shared/proof/proposal-loop';
+import { automationMetrics } from '../../../shared/metrics/automation-metrics';
 import { validateRequest, getValidated } from '../middleware/validate-request';
 
 const ProposalLoopRequestSchema = z.object({
@@ -53,12 +53,23 @@ proposalLoopRouter.get(
     res.write(`data: ${JSON.stringify({ type: 'LOOP_INIT', declarationId, timestamp: Date.now() })}\n\n`);
 
     const timer = setInterval(() => {
-      res.write(`data: ${JSON.stringify({ type: 'HEARTBEAT', timestamp: Date.now() })}\n\n`);
+      if (!res.writableEnded) {
+        res.write(`data: ${JSON.stringify({ type: 'HEARTBEAT', timestamp: Date.now() })}\n\n`);
+      }
     }, 10000);
+    timer.unref?.();
 
-    req.on('close', () => {
+    let cleaned = false;
+    const cleanup = (): void => {
+      if (cleaned) return;
+      cleaned = true;
       clearInterval(timer);
-      res.end();
-    });
+      if (!res.writableEnded) {
+        res.end();
+      }
+    };
+
+    req.on('close', cleanup);
+    res.on('close', cleanup);
   }
 );

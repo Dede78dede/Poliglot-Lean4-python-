@@ -1,59 +1,35 @@
 /**
- * Bridge Envelope Registry (Sprint 6 — 12/12 Active Migrated Bridges)
+ * Bridge Envelope Registry (Sprint 4 S4.1 Client/Server Boundary Clean)
  *
- * Implements the Unified ResultEnvelope<T> layer across all 12 active bridge services.
- * Ensures consistent serialization of successes, typed BridgeErrors,
- * and correlationId propagation.
+ * Implements the Unified ResultEnvelope<T> layer across all 12 active bridges.
+ * Server-only bridges (PastaLean, LeanCert, ProvePy, Span, LeanBlueprint, LeanArchitect)
+ * dispatch over authenticated HTTP to `/api/v1/contracts/bridge/:bridgeName/:action`
+ * so zero `server/src/` code enters the browser bundle.
  */
 
 import { type ResultEnvelope, withEnvelope } from '../../../shared/contracts/result-envelope';
+import { BridgeError } from '../../../shared/errors/bridge-error';
 import { StructuredLogger } from '../../../shared/logging/logger';
+import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
 import type { BlueprintEdge, BlueprintNode } from '../../../shared/types/blueprint';
-
-// 1. PastaLeanBridge
-import {
-  pastaLeanBridge,
-  type PastaLeanProofAttempt,
-  type PastaLeanTranslation,
-  type PastaLeanTranslationRequest,
-  type TwoFileWorkspaceResult,
-} from '../../../server/src/services/pastalean/pastalean-bridge';
-
-// 2. LeanCertBridge
-import {
-  leanCertBridge,
-  type LeanCertVerifyRequest,
-  type LeanCertVerifyResult,
-} from '../../../server/src/services/leancert/leancert-bridge';
-
-// 3. ProvePyBridge
-import {
-  provepyBridge,
-  type ProvepyRequest,
-  type ProvepyResult,
-} from '../../../server/src/services/provepy/provepy-bridge';
-
-// 4. SpanBridge (LatexIngestionService)
-import {
-  latexIngestionService,
-  type LatexEnvironment,
-  type NablaOperatorResult,
-  type SpanAlignmentLedger,
-  type SymPyTranslationResult,
-} from '../../../server/src/services/latex/latex-ingestion';
-
-// 5. LeanBlueprintClient
-import {
-  leanBlueprintClient,
-  type LeanBlueprintRenderOptions,
-} from '../../../server/src/services/blueprint/leanblueprint-client';
-
-// 6. LeanArchitectBridge
-import {
-  leanArchitectBridge,
-  type LeanArchitectExtractedItem,
-  type LeanArchitectExtractionResult,
-} from '../../../server/src/services/blueprint/leanarchitect-bridge';
+import type {
+  LeanArchitectExtractedItem,
+  LeanArchitectExtractionResult,
+  LeanBlueprintRenderOptions,
+  LeanCertVerifyRequest,
+  LeanCertVerifyResult,
+  LatexEnvironment,
+  NablaOperatorResult,
+  PastaLeanProofAttempt,
+  PastaLeanTranslation,
+  PastaLeanTranslationRequest,
+  ProvepyRequest,
+  ProvepyResult,
+  SpanAlignmentLedger,
+  SymPyTranslationResult,
+  TwoFileWorkspaceResult,
+} from '../../../shared/types/bridge-dtos';
+import { authorizedFetch } from '../auth/api-client';
 
 // 7. ProofReuseService
 import { proofReuseService, type ProofReuseQuery, type ProofReuseResult } from '../proof/reuse/proof-reuse-service';
@@ -72,6 +48,44 @@ import { mathesisProvider, type MathesisFormalizeRequest, type MathesisFormalize
 
 // 12. TreeThinkProvider
 import { treeThinkProvider, type TreeSearchRequest, type TreeSearchResult } from '../proof/treethink/treethink-provider';
+
+async function invokeRemoteBridgeEnvelope<T>(
+  bridgeName: string,
+  action: string,
+  args: readonly unknown[],
+  correlationId: string
+): Promise<ResultEnvelope<T>> {
+  try {
+    const res = await authorizedFetch(API_ENDPOINTS.contracts.bridge(bridgeName, action), {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Correlation-ID': correlationId,
+      },
+      body: JSON.stringify({ args, correlationId }),
+    });
+    const parsed = (await res.json()) as ResultEnvelope<T>;
+    if (parsed && typeof parsed.ok === 'boolean' && typeof parsed.correlationId === 'string') {
+      return parsed;
+    }
+    return withEnvelope(async () => {
+      throw new BridgeError('INTERNAL_SERVER_ERROR', correlationId, {
+        bridgeName,
+        action,
+        status: res.status,
+      });
+    }, correlationId);
+  } catch (err: unknown) {
+    return withEnvelope(async () => {
+      if (err instanceof BridgeError) throw err;
+      throw new BridgeError('BAD_GATEWAY', correlationId, {
+        bridgeName,
+        action,
+        reason: err instanceof Error ? err.message : String(err),
+      });
+    }, correlationId);
+  }
+}
 
 export interface BridgeEnvelopeAdapters {
   pastaLean: {
@@ -136,49 +150,51 @@ export interface BridgeEnvelopeAdapters {
 export const bridgeAdapters: BridgeEnvelopeAdapters = {
   pastaLean: {
     translate: async (request, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => pastaLeanBridge.translate(request), correlationId),
+      invokeRemoteBridgeEnvelope('pastaLean', 'translate', [request], correlationId),
     attemptProof: async (leanCode, theoremName, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => pastaLeanBridge.attemptProof(leanCode, theoremName), correlationId),
+      invokeRemoteBridgeEnvelope('pastaLean', 'attemptProof', [leanCode, theoremName], correlationId),
     generateTwoFileBundle: async (request, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => pastaLeanBridge.generateTwoFileBundle(request), correlationId),
+      invokeRemoteBridgeEnvelope('pastaLean', 'generateTwoFileBundle', [request], correlationId),
   },
   leanCert: {
     verifyNumeric: async (request, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => leanCertBridge.verifyNumeric(request), correlationId),
+      invokeRemoteBridgeEnvelope('leanCert', 'verifyNumeric', [request], correlationId),
   },
   provepy: {
     verifyFunction: async (request, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => provepyBridge.verifyFunction(request), correlationId),
+      invokeRemoteBridgeEnvelope('provepy', 'verifyFunction', [request], correlationId),
   },
   span: {
     extractEnvironments: async (latexSource, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(async () => latexIngestionService.extractEnvironments(latexSource), correlationId),
+      invokeRemoteBridgeEnvelope('span', 'extractEnvironments', [latexSource], correlationId),
     generateSpanLedger: async (
       paperName,
       environments,
       formalizedDeclarations,
       correlationId = StructuredLogger.generateCorrelationId()
     ) =>
-      withEnvelope(
-        async () => latexIngestionService.generateSpanLedger(paperName, environments, formalizedDeclarations),
+      invokeRemoteBridgeEnvelope(
+        'span',
+        'generateSpanLedger',
+        [paperName, environments, formalizedDeclarations],
         correlationId
       ),
     translateLatexToSympy: async (latex, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(async () => latexIngestionService.translateLatexToSympy(latex), correlationId),
+      invokeRemoteBridgeEnvelope('span', 'translateLatexToSympy', [latex], correlationId),
     parseNablaOperator: async (latex, coords, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(async () => latexIngestionService.parseNablaOperator(latex, coords), correlationId),
+      invokeRemoteBridgeEnvelope('span', 'parseNablaOperator', [latex, coords], correlationId),
   },
   leanBlueprint: {
     exportToLatexBlueprint: async (nodes, edges, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(async () => leanBlueprintClient.exportToLatexBlueprint(nodes, edges), correlationId),
+      invokeRemoteBridgeEnvelope('leanBlueprint', 'exportToLatexBlueprint', [nodes, edges], correlationId),
     renderGraph: async (dag, options, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => leanBlueprintClient.renderGraph(dag, options), correlationId),
+      invokeRemoteBridgeEnvelope('leanBlueprint', 'renderGraph', [dag, options], correlationId),
   },
   leanArchitect: {
     extractBlueprintFromLean: async (leanSource, filePath, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(() => leanArchitectBridge.extractBlueprintFromLean(leanSource, filePath), correlationId),
+      invokeRemoteBridgeEnvelope('leanArchitect', 'extractBlueprintFromLean', [leanSource, filePath], correlationId),
     syncWithBlueprintDag: async (existingDag, extracted, correlationId = StructuredLogger.generateCorrelationId()) =>
-      withEnvelope(async () => leanArchitectBridge.syncWithBlueprintDag(existingDag, extracted), correlationId),
+      invokeRemoteBridgeEnvelope('leanArchitect', 'syncWithBlueprintDag', [existingDag, extracted], correlationId),
   },
   proofReuse: {
     search: async (query, correlationId = StructuredLogger.generateCorrelationId()) =>
@@ -208,9 +224,6 @@ export const bridgeAdapters: BridgeEnvelopeAdapters = {
   },
 };
 
-/**
- * Static registry of all 12 active bridge services migrated to ResultEnvelope<T>
- */
 export const MIGRATED_BRIDGES = [
   'PastaLeanBridge',
   'LeanCertBridge',
@@ -226,4 +239,4 @@ export const MIGRATED_BRIDGES = [
   'TreeThinkProvider',
 ] as const;
 
-export type MigratedBridgeName = typeof MIGRATED_BRIDGES[number];
+export type MigratedBridgeName = (typeof MIGRATED_BRIDGES)[number];

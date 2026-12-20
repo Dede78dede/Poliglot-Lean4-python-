@@ -73,7 +73,10 @@ export async function runSuite137(): Promise<void> {
   console.log('  ✓ 137.4 Zero-pill metadata discipline verified');
 
   // 137.5: ARIA roles and labels
-  const appContent = fs.readFileSync(path.resolve('src/App.tsx'), 'utf-8');
+  const appContent =
+    fs.readFileSync(path.resolve('src/App.tsx'), 'utf-8') +
+    '\n' +
+    fs.readFileSync(path.resolve('src/components/shell/StudioHeaderBar.tsx'), 'utf-8');
   assert.ok(
     appContent.includes('aria-label="Studio Navigation"'),
     'App shell navigation must have accessible aria-label'

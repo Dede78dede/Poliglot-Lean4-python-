@@ -1,0 +1,120 @@
+{
+  "sprint": 2,
+  "specId": "PCS-ENG-SPEC-5S-2026-12-14-001",
+  "candidateVersion": "2.3.0-rc",
+  "gitSha": "UNAVAILABLE_NO_GIT",
+  "nodeVersion": "v22.24.0",
+  "lockfileSha256": "2d6140173b7e7354d957e4c9a62a9dce482edc4cd59e1e515549065b8941bcbf",
+  "generatedAt": "2026-12-15T15:33:33.044Z",
+  "gates": {
+    "G0": "BLOCKED_EXTERNAL_INFRA",
+    "G1": "BLOCKED_EXTERNAL_INFRA",
+    "G2": "PENDING_SPRINT_3",
+    "G3_UNIT_AST_CRYPTO": "PASS",
+    "G3_LIVE_CONTAINER": "BLOCKED_EXTERNAL_INFRA",
+    "G4": "PASS",
+    "G5": "PENDING_SPRINT_5"
+  },
+  "coverage": {
+    "lines": {
+      "total": 18471,
+      "covered": 17961,
+      "skipped": 0,
+      "pct": 97.23
+    },
+    "statements": {
+      "total": 19632,
+      "covered": 18885,
+      "skipped": 0,
+      "pct": 96.19
+    },
+    "functions": {
+      "total": 3727,
+      "covered": 3504,
+      "skipped": 0,
+      "pct": 94.01
+    },
+    "branches": {
+      "total": 14883,
+      "covered": 13411,
+      "skipped": 0,
+      "pct": 90.1
+    },
+    "branchesTrue": {
+      "total": 0,
+      "covered": 0,
+      "skipped": 0,
+      "pct": "Unknown"
+    }
+  },
+  "testsExecuted": [
+    {
+      "suite": "verify-all (Suites 134-172)",
+      "passed": 39,
+      "failed": 0,
+      "checks": 232
+    },
+    {
+      "suite": "verify-extended (Suites 173-200)",
+      "passed": 28,
+      "failed": 0,
+      "checks": 137
+    },
+    {
+      "suite": "verify-phase15 (Suites 201-202)",
+      "passed": 2,
+      "failed": 0,
+      "checks": 12
+    },
+    {
+      "suite": "suite-156-mcp-compliance",
+      "passed": 6,
+      "failed": 0
+    },
+    {
+      "suite": "vitest sprint2 suites (suite-202, sprint2-fuzz, sprint2-http-ws-e2e)",
+      "passed": 10,
+      "failed": 0
+    },
+    {
+      "suite": "vitest-coverage-sharded (25 shards)",
+      "passed": 25,
+      "failed": 0
+    }
+  ],
+  "artifactsProduced": [
+    "shared/crypto/sha256.ts",
+    "shared/collaboration/hash-migration.ts",
+    "shared/collaboration/blueprint-extractor.ts",
+    "shared/verification/lean-lexical-preflight.ts",
+    "server/src/services/collaboration/workspace-milestone-service.ts",
+    "server/src/services/collaboration/seed-workspaces.ts",
+    "server/src/services/verification/hybrid-adjudicator.ts",
+    "server/src/routes/lean.ts",
+    "scripts/check-epistemic-authority.ts",
+    "scripts/generate-sprint2-evidence.ts",
+    "tests/phase-15/suite-202-sha256-and-epistemic.test.ts",
+    "tests/property/sprint2-fuzz.test.ts",
+    "tests/e2e/sprint2-http-ws-e2e.test.ts",
+    "reports/sprint-2/SPRINT_2_REPORT.md",
+    "reports/sprint-2/sprint-2-evidence-report.json"
+  ],
+  "blockingIssues": [
+    {
+      "code": "EXTERNAL_DOCKER_KIMINA_LAKE_UNAVAILABLE",
+      "gates": [
+        "G1",
+        "G3_LIVE_CONTAINER"
+      ],
+      "status": "BLOCKED_EXTERNAL_INFRA"
+    },
+    {
+      "code": "NO_GIT_WORKTREE_IN_SANDBOX",
+      "gates": [
+        "G0"
+      ],
+      "status": "BLOCKED_EXTERNAL_INFRA"
+    }
+  ],
+  "nextSprintReady": true
+}

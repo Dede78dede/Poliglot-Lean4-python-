@@ -1,3 +1,5 @@
+import { compileEscapedWordRegExp } from '../../../../shared/utils/safe-regexp';
+
 export type LeanErrorClass =
   | 'unknown_identifier'
   | 'type_mismatch'
@@ -244,8 +246,11 @@ export class LeanProbeClient {
         const unknownNameMatch = targetDiag.message.match(/unknown identifier ['"]([^'"]+)['"]/);
         const name = unknownNameMatch ? unknownNameMatch[1] : '';
         if (name && currentCode.includes(name)) {
-          currentCode = currentCode.replace(new RegExp(`\\b${name}\\b`, 'g'), 'Nat.add');
-          appliedFix = `Substituted unknown identifier "${name}" with standard Nat.add`;
+          const compiled = compileEscapedWordRegExp(name, 'g');
+          if (compiled.ok) {
+            currentCode = currentCode.replace(compiled.regex, 'Nat.add');
+            appliedFix = `Substituted unknown identifier "${name}" with standard Nat.add`;
+          }
         }
       } else if (targetDiag.errorClass === 'type_mismatch') {
         currentCode = currentCode.replace(/type_mismatch_trigger/g, '42');

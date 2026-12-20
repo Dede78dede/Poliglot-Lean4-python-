@@ -23,7 +23,10 @@ export const RecommendationsPanel: React.FC = () => {
     // Generate/refresh proposals from current device signals
     const currentSignals = {
       hardware: {
-        memoryGb: typeof navigator !== 'undefined' && 'deviceMemory' in navigator ? (navigator as unknown as { deviceMemory: number }).deviceMemory ?? 16 : 16,
+        memoryGb:
+          typeof navigator !== 'undefined' && 'deviceMemory' in navigator
+            ? ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 16)
+            : 16,
         vramGb: 8,
         concurrencyCores: typeof navigator !== 'undefined' ? navigator.hardwareConcurrency ?? 8 : 8,
         detectedAt: new Date().toISOString(),

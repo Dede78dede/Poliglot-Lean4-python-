@@ -20,11 +20,15 @@ export class ProfileDetector {
       return this.customOverride;
     }
 
+    const nav: Navigator & {
+      deviceMemory?: number;
+      gpu?: { requestAdapter: () => Promise<unknown> };
+    } | undefined = typeof navigator !== 'undefined' ? navigator : undefined;
+
     let ramGb = 2; // Default conservative minimum
-    if (typeof navigator !== 'undefined' && 'deviceMemory' in navigator) {
-      const devMem = (navigator as unknown as { deviceMemory?: number }).deviceMemory;
-      if (typeof devMem === 'number') {
-        ramGb = devMem;
+    if (nav && 'deviceMemory' in nav) {
+      if (typeof nav.deviceMemory === 'number') {
+        ramGb = nav.deviceMemory;
       }
     } else if (typeof process !== 'undefined' && process.env['MOCK_RAM_GB']) {
       ramGb = Number(process.env['MOCK_RAM_GB']);
@@ -33,9 +37,9 @@ export class ProfileDetector {
     let vramGb = 0; // Default zero VRAM if WebGPU is absent or unconfigured
     if (typeof process !== 'undefined' && process.env['MOCK_VRAM_GB']) {
       vramGb = Number(process.env['MOCK_VRAM_GB']);
-    } else if (typeof navigator !== 'undefined' && 'gpu' in navigator) {
+    } else if (nav && 'gpu' in nav) {
       try {
-        const gpu = (navigator as unknown as { gpu?: { requestAdapter: () => Promise<unknown> } }).gpu;
+        const gpu = nav.gpu;
         if (gpu && typeof gpu.requestAdapter === 'function') {
           const adapter = await gpu.requestAdapter();
           if (adapter) {

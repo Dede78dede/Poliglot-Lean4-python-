@@ -148,13 +148,66 @@ describe('Registry & Boundary Integrity (Sprint 2)', () => {
       }
     }
 
-    const intentionalArchitecturalPairs = new Set(['session-manager.ts', 'verification-formula.ts']);
+    const intentionalArchitecturalPairs = new Set([
+      'session-manager.ts',
+      'verification-formula.ts',
+      'bridge-envelope-registry.ts',
+      'mcp-server.ts',
+      'streamable-http.ts',
+    ]);
     const canonicalSharedShims = new Set([
       'policy.ts',
       'proof-search-validator.ts',
       'python-deterministic-fixer.ts',
       'settings-schema.ts',
       'settings-types.ts',
+      'mcp-client-types.ts',
+      'mcp-discover.ts',
+      'mcp-rate-limiter.ts',
+      'mcp-server-registry.ts',
+      'mcp-transports.ts',
+      'tool-search.ts',
+      'virtual-tools.ts',
+      'automation-metrics.ts',
+      'otel-backend.ts',
+      'otel-types.ts',
+      'provider-capabilities.ts',
+      'structural-diff.ts',
+      'health-service.ts',
+      'bibliography.ts',
+      'ro-crate.ts',
+      'scaffold-templates.ts',
+      'blueprint-stub-generator.ts',
+      'config-manager.ts',
+      'cross-artifact-search.ts',
+      'archive-service.ts',
+      'trash-service.ts',
+      'preview-service.ts',
+      'paperproof-http-client.ts',
+      'proof-reuse-service.ts',
+      'fidelity-gate.ts',
+      'hash-utils.ts',
+      'when-operators.ts',
+      'when-parser.ts',
+      'when-evaluator.ts',
+      'when-clause.ts',
+      'context-key-service.ts',
+      'command-registry.ts',
+      'project-export-bundle.ts',
+      'ai-provider-registry.ts',
+      'pypi-snapshot-registry.ts',
+      'pypi-wheel-query.ts',
+      'package-tier-classifier.ts',
+      'LeanDependencyResolver.ts',
+      'PythonDependencyResolver.ts',
+      'DiscoveryEngine.ts',
+      'retrieval-memory.ts',
+      'proposal-loop.ts',
+      'lp2-adapter.ts',
+      'mathesis-provider.ts',
+      'treethink-provider.ts',
+      'lean-beam-client.ts',
+      'paperproof-mcp-client.ts',
     ]);
     const unexpectedCollisions: Record<string, string[]> = {};
 
@@ -162,8 +215,13 @@ describe('Registry & Boundary Integrity (Sprint 2)', () => {
       if (files.length <= 1 || intentionalArchitecturalPairs.has(base)) {
         continue;
       }
+      if (base === 'index.ts' && files.every((f) => f.startsWith('shared/'))) {
+        continue;
+      }
       if (canonicalSharedShims.has(base)) {
-        const shimFile = files.find((f) => f.startsWith('src/services/'));
+        const shimFile = files.find(
+          (f) => f.startsWith('src/services/') || f.startsWith('server/src/services/')
+        );
         if (shimFile) {
           const content = fs.readFileSync(path.join(root, shimFile), 'utf-8');
           expect(content).toMatch(/export \* from ['"].*shared\//);

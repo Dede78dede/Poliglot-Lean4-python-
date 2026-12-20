@@ -358,7 +358,15 @@ describe('Wave 2C Client Services & Stores Coverage', () => {
     const p4 = await engine.executeFormalProofVerification('theorem ok : 1 = 1 := by rfl');
     expect(p4.phase4?.verified).toBe(false); // Fail-closed without server adjudicator
 
-    // Numeric claims via LeanCertBridge
+    // Numeric claims via LeanCert HTTP API
+    vi.stubGlobal('fetch', async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const reqBody = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
+      const out = await leanCertBridge.verifyNumeric(reqBody);
+      return new Response(JSON.stringify(out), {
+        status: out.outcome.kind === 'unavailable' ? 503 : 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    });
     const nonNumeric = await engine.preCheckNumericClaim('decl-1', 'forall n, n = n');
     expect(nonNumeric.canPromote).toBe(true);
 
@@ -545,11 +553,12 @@ describe('Wave 2C Client Services & Stores Coverage', () => {
 
     const okStmt = await archon.formalizeTheorem(
       { goalId: 'g3', theoremName: 'ok', statement: '∀ n : Nat, n + 0 = n' },
-      'by intro n; simp',
+      'by intro n; simp -- sorry in comment is ignored',
     );
     expect(okStmt.success).toBe(true);
-    expect(okStmt.kernelVerified).toBe(true);
-    expect(archon.getState()).toBe('verified');
+    expect(okStmt.kernelVerified).toBe(false);
+    expect(okStmt.kernelSeal).toBeUndefined();
+    expect(archon.getState()).toBe('idle');
 
     const shutdown = new GracefulShutdownManager();
     expect(gracefulShutdownManager.getRegisteredTasks().length).toBe(3);

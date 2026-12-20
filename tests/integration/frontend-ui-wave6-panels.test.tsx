@@ -9,7 +9,8 @@ import { ProjectProvider, useProjectContext } from '../../src/context/ProjectCon
 import { StorageProvider, useStorageProvider } from '../../src/context/StorageContext';
 import { FemevDrawer } from '../../src/components/femev/FemevDrawer';
 import { FemevNumericTab } from '../../src/components/femev/FemevNumericTab';
-import { leanCertBridge, type LeanCertVerifyResult } from '../../server/src/services/leancert/leancert-bridge';
+import { leanCertBridge } from '../../server/src/services/leancert/leancert-bridge';
+import type { LeanCertVerifyResult } from '../../shared/types/bridge-dtos';
 import { FileExplorer } from '../../src/components/project/FileExplorer';
 import { MonacoTabs } from '../../src/components/project/MonacoTabs';
 import { BlueprintWorkspaceModal } from '../../src/components/collaboration/BlueprintWorkspaceModal';

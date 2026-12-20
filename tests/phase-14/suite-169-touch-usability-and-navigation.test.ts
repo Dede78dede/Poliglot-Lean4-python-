@@ -29,7 +29,15 @@ export async function runSuite169(): Promise<void> {
   console.log('Running Suite 169: Navigation Drawer, Mobile Usability & Zero Magic Strings (6 sub-tests)...');
 
   const rootDir = process.cwd();
-  const appFile = fs.readFileSync(path.join(rootDir, 'src/App.tsx'), 'utf-8');
+  const appFile = [
+    'src/App.tsx',
+    'src/components/shell/StudioHeaderBar.tsx',
+    'src/components/shell/EditorTabsStrip.tsx',
+    'src/components/shell/ExecutionStatusPane.tsx',
+    'src/components/shell/MobileTouchNav.tsx',
+  ]
+    .map((rel) => fs.readFileSync(path.join(rootDir, rel), 'utf-8'))
+    .join('\n');
   const drawerFile = fs.readFileSync(path.join(rootDir, 'src/components/navigation/NavigationDrawer.tsx'), 'utf-8');
   const navConstFile = fs.readFileSync(path.join(rootDir, 'src/constants/navigation.ts'), 'utf-8');
 

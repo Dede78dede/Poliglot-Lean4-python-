@@ -78,9 +78,9 @@ describe('Frontend UI Wave 8 Branch Closure', () => {
     const session = await startLiveYjsSession({
       roomId: 'doc-w8',
       wsBaseUrl: 'ws://127.0.0.1:3000/ws/yjs',
-      token: 'tok-w8',
+      ticket: 'pgtk.ZGVmYXVsdA.mock',
       initialText: 'theorem w8 : 1 = 1 := rfl',
-      user: { name: 'Ada', color: '#06b6d4' },
+      userName: 'Ada',
       monacoEditor: {
         getModel: () => fakeModel,
         onDidChangeCursorPosition: (cb: (e: { position: { lineNumber: number; column: number } }) => void) => {
@@ -188,7 +188,7 @@ describe('Frontend UI Wave 8 Branch Closure', () => {
     cleanup();
 
     render(<EvidenceTimelinePanel declarationId="thm_w8" />);
-    expect(screen.getByText(/thm_w8|Timeline|Evidence/i)).toBeTruthy();
+    await waitFor(() => expect(screen.getByText(/thm_w8|Timeline|Evidence/i)).toBeTruthy());
   });
 
   it('covers AuthModal, BlueprintWorkspaceModal, CollaborationPanel, McpToolsDrawer, CommandPalette, StatusBar, ProjectDrawer, FiveTierMemoryDrawer, ProjectDiscoveryModal & InteractionPanel branches', async () => {
@@ -296,5 +296,6 @@ describe('Frontend UI Wave 8 Branch Closure', () => {
     for (const btn of screen.getAllByRole('button').slice(0, 3)) {
       fireEvent.click(btn);
     }
+    await waitFor(() => expect(screen.getAllByRole('button').length).toBeGreaterThan(0));
   });
 });

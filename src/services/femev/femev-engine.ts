@@ -21,9 +21,12 @@ import type {
   FemevDeclaration,
 } from '../../types/femev';
 import { multiKernelVerifier } from '../verification/multi-kernel-verifier';
-import { leanCertBridge, type LeanCertVerifyRequest } from '../../../server/src/services/leancert/leancert-bridge';
+import { authorizedFetch } from '../auth/api-client';
+import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
+import type { LeanCertVerifyRequest, LeanCertVerifyResult } from '../../../shared/types/bridge-dtos';
 import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
+import { randomId } from '../../../shared/utils/csprng';
 
 const logger = createLogger('femev-engine');
 
@@ -92,7 +95,10 @@ export class FemevEngine {
    * Verifies a numerical claim with LeanCert and attaches evidence to the declaration.
    * Authority model: Python SDK generates bounds; Lean certificate checkers verify them.
    */
-  public async verifyNumeric(id: string, request: LeanCertVerifyRequest): Promise<FemevDeclaration> {
+  public async verifyNumericWithResult(
+    id: string,
+    request: LeanCertVerifyRequest
+  ): Promise<{ readonly declaration: FemevDeclaration; readonly result: LeanCertVerifyResult }> {
     const existing = this.declarations.get(id) ?? {
       id,
       name: id,
@@ -102,11 +108,50 @@ export class FemevEngine {
       status: 'draft',
     };
 
-    const certRes = await leanCertBridge.verifyNumeric(request);
+    let certRes: LeanCertVerifyResult;
+    try {
+      const response = await authorizedFetch(API_ENDPOINTS.femev.verifyNumeric, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+      });
+      const parsed = (await response.json()) as Partial<LeanCertVerifyResult>;
+      if (parsed && parsed.outcome && parsed.certificateChecker === 'leancert') {
+        certRes = parsed as LeanCertVerifyResult;
+      } else {
+        certRes = {
+          outcome: {
+            kind: 'unavailable',
+            certificationTier: 'UNAVAILABLE',
+            verified: false,
+            reason: 'adjudicator_unreachable',
+          },
+          certificateChecker: 'leancert',
+          durationMs: 0,
+          error: `HTTP ${response.status}: LeanCert response unavailable`,
+          methodUsed: request.method,
+          toolchain: 'leancert',
+        };
+      }
+    } catch (err: unknown) {
+      certRes = {
+        outcome: {
+          kind: 'unavailable',
+          certificationTier: 'UNAVAILABLE',
+          verified: false,
+          reason: 'adjudicator_unreachable',
+        },
+        certificateChecker: 'leancert',
+        durationMs: 0,
+        error: getErrorMessage(err),
+        methodUsed: request.method,
+        toolchain: 'leancert',
+      };
+    }
     const isComputed = certRes.outcome.kind === 'numeric-certificate';
 
     const evidence: FemevEvidence = {
-      id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: randomId('ev', 4),
       declarationId: id,
       kind: 'numeric-certificate',
       certificateHash: certRes.certificate,
@@ -129,7 +174,12 @@ export class FemevEngine {
 
     this.declarations.set(id, updatedDecl);
     this.notify();
-    return updatedDecl;
+    return { declaration: updatedDecl, result: certRes };
+  }
+
+  public async verifyNumeric(id: string, request: LeanCertVerifyRequest): Promise<FemevDeclaration> {
+    const { declaration } = await this.verifyNumericWithResult(id, request);
+    return declaration;
   }
 
   /**

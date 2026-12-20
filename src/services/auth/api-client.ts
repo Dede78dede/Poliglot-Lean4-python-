@@ -60,7 +60,7 @@ export async function authorizedFetch(
       try {
         listener();
       } catch {
-        // Isolate subscriber error
+        // Non-fatal: isolate unauthorized subscriber error so remaining listeners run
       }
     }
   }
