@@ -1,7 +1,8 @@
 # Feature Flag Governance and Lifecycle Specification
 
 **Status**: Active  
-**Authoritative Registry**: `src/services/flags/feature-flag-registry.ts`  
+**Authoritative Registry**: `shared/flags/feature-flag-registry.ts` (`50` active flags)  
+**Archived Modules Manifest**: `shared/flags/archived-modules-manifest.ts` (`14` archived entries)  
 **CI Linter**: `scripts/check-flag-expiry.ts`
 
 ---
@@ -14,7 +15,8 @@
    - `503`: Return RFC 9457 Problem Details HTTP 503 error envelope.
    - `404`: Return route unmounted / not found.
    - `noop`: Transparent fallback or disabled optimization.
-4. **Lifecycle Expiry**: Flags are not permanent architecture. They must be removed or promoted to core within their defined expiry horizon.
+4. **Lifecycle Expiry**: Flags are not permanent architecture. New non-grandfathered flags obey the ADR-019 180-day maximum TTL and must be removed or promoted within their expiry horizon.
+5. **Environment Parity**: All `50` active flags match `.env.example` exactly (`0` missing, `0` extra, `0` default mismatches).
 
 ---
 
@@ -22,7 +24,7 @@
 
 ### 2.1 Reading a Flag
 ```typescript
-import { featureFlagRegistry } from '@/services/flags/feature-flag-registry';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 
 if (featureFlagRegistry.isEnabled('ENABLE_LEAN_BEAM')) {
   // Execute speculative tactic branch
@@ -31,11 +33,11 @@ if (featureFlagRegistry.isEnabled('ENABLE_LEAN_BEAM')) {
 
 ### 2.2 React Component Hook
 ```typescript
-import { useExternalStore } from 'react';
-import { featureFlagRegistry } from '@/services/flags/feature-flag-registry';
+import { useSyncExternalStore } from 'react';
+import { featureFlagRegistry } from '../../shared/flags/feature-flag-registry';
 
 export function MyComponent() {
-  const flags = useExternalStore(
+  const flags = useSyncExternalStore(
     featureFlagRegistry.subscribe,
     featureFlagRegistry.getSnapshot
   );
@@ -49,6 +51,6 @@ export function MyComponent() {
 ## 3. Linter and Verification
 
 ```bash
-# Check flag expiry and metadata completeness
+# Check flag expiry, ADR-019 TTL, default-off experiments, archived entries, and metadata completeness
 npm run check-flag-expiry:strict
 ```

@@ -34,7 +34,8 @@
 ## 2. Architecture Specifications (`docs/architecture/`)
 
 - **[Codebase Map](architecture/codebase-map.md)**: Honest classification of live vs dormant paths, epistemic authority, and layout.
-- **[Feature Flags](architecture/feature-flags.md)**: Governance, fail-closed behavior, and 62-flag inventory.
+- **[Architectural Status Matrix](architecture/status.md)**: Release-readiness closure Sprints 1–5 & A–D and epistemic invariants.
+- **[Feature Flags](architecture/feature-flags.md)**: Governance, fail-closed behavior, `50` active flags + `14` archived module entries.
 - **[CI/CD & Supply Chain](architecture/ci-cd.md)**: Pipeline security, exact dependency pinning, and `--ignore-scripts`.
 - **[Fallback Contracts](architecture/fallback-contracts.md)**: 4-tier degradation strategy and RFC 9457 error mappings.
 - **[MCP Architecture](mcp-architecture.md)**: Model Context Protocol client-server integration.
@@ -47,5 +48,8 @@
 
 - **[Limitations](limitations.md)**: Known constraints and operational boundaries (including container sandbox scope).
 - **[Deployment](deployment-self-hosted.md)**: Containerized and standalone deployment guides.
-- **[Tech Debt Dashboard](tech-debt-dashboard.md)**: Active debt metrics, V8 >= 90% coverage, and remediation status.
+- **[Tech Debt Dashboard](tech-debt-dashboard.md)**: Active debt metrics, V8 >= 90% coverage (`35/35` shards), and remediation status.
+- **[Final Closure Dossier](../reports/release-readiness-closure-final-dossier.md)**: Verified `2.3.0-rc` matrix, limits, exclusions (SonarCloud), and unrun checks.
+- **[GA Readiness Checklist](../reports/release-2.3.0-ga-checklist.md)**: Live `G0`–`G5` + `W4` external gate checklist.
+- **[CI & Lockfile Remediation Runbook](../reports/ci-and-lockfile-remediation-runbook.md)**: Clean `package-lock.json` regeneration and GitHub Actions promotion flow.
 - **[Phase 15 Sign-Off](../reports/phase-15-activation-signoff.md)**: Release candidate verification matrix and gate disposition.

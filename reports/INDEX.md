@@ -14,7 +14,7 @@
 | **[14.9.9.1-window1-summary.md](14.9.9.1-window1-summary.md)** | Window 1 closure: P1 excision, ProofOutcome tier, strict types | PASSED |
 | **[14.9.9.1-window2-summary.md](14.9.9.1-window2-summary.md)** | Window 2 closure: 62 flags governance, supply chain, properties | PASSED |
 | **[14.9.9.1-flag-debt.md](14.9.9.1-flag-debt.md)** | Active flag debt tracking and retirement horizons | ZERO DEBT |
-| **[feature-flag-audit.md](feature-flag-audit.md)** | Complete 62/62 feature flags audit with squad ownership | PASSED |
+| **[feature-flag-audit.md](feature-flag-audit.md)** | Complete 50/50 active feature flags audit (+ 14 archived entries) with squad ownership | PASSED |
 | **[14.9.9.1-final-signoff.md](14.9.9.1-final-signoff.md)** | Final sign-off and milestone certification | CERTIFIED |
 | **[14.9.9.2-final-signoff.md](14.9.9.2-final-signoff.md)** | P0 containment, runtime repair, and isolated tooling sign-off | CERTIFIED |
 | **[phase-15-launch-checklist.md](phase-15-launch-checklist.md)** | Phase 15 W1–W4 launch readiness checklist | VERIFIED |
@@ -32,8 +32,9 @@
 | **[sprint-4/SPRINT_4_REPORT.md](sprint-4/SPRINT_4_REPORT.md)** | Sprint 4 MCP server-only, HTTP security headers, Pyodide v2, Suites 203–204 | PASSED (OFFLINE) |
 | **[sprint-5/SPRINT_5_REPORT.md](sprint-5/SPRINT_5_REPORT.md)** | Sprint 5 20-step hardening matrix, mutation testing, SBOM & provenance | HOLD AT `2.3.0-rc` |
 | **[sprint-5/release-decision-record.md](sprint-5/release-decision-record.md)** | Formal GA promotion evaluation & external gate sign-off plan | `2.3.0-rc` HELD |
-| **[release-2.3.0-ga-checklist.md](release-2.3.0-ga-checklist.md)** | Accurate GA readiness checklist vs live `G0`–`G5` + `W4` status | BLOCKED EXTERNAL CI |
-| **[release-readiness-closure-final-dossier.md](release-readiness-closure-final-dossier.md)** | Final closure dossier: verified matrix, exclusions (SonarCloud), limits & unrun tests | `2.3.0-rc` HELD |
+| **[release-2.3.0-ga-checklist.md](release-2.3.0-ga-checklist.md)** | Accurate GA readiness checklist vs live `G0`–`G5` + `W4` status (Sprints 1–5 & A–D) | BLOCKED EXTERNAL CI |
+| **[release-readiness-closure-final-dossier.md](release-readiness-closure-final-dossier.md)** | Final closure dossier: Sprint A–D evidence (`35/35` V8 >=90%, `O1` closed), exclusions (SonarCloud), limits & unrun tests | `2.3.0-rc` HELD |
+| **[ci-and-lockfile-remediation-runbook.md](ci-and-lockfile-remediation-runbook.md)** | Operator runbook: clean `package-lock.json` regeneration, GitHub Actions CI gate order, GA promotion criteria | READY FOR EXT CI |
 
 ---
 

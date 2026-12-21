@@ -68,7 +68,7 @@ $$\text{verified} \iff (\text{exitCode} = 0) \land \text{contains\_proof\_obliga
 5. **`¬simulated`**: Nessun fallback sintattico o simulatore può attestare una verifica formale (`simulated: true` implica sempre `verified: false`).
 
 ### Architettura Modulare a Due Livelli (ADR 014 & ADR 018):
-- **Hybrid Adjudicator (Autorità Epistemica Unica)**: `server/src/services/verification/hybrid-adjudicator.ts:264` — è l'unica autorità certificante abilitata a rilasciare `verified: true` e `SEAL_KERNEL_VERIFIED_TIER5` sulla base della formula a 5 termini e del consenso dei kernel.
+- **Hybrid Adjudicator (Autorità Epistemica Unica)**: `server/src/services/verification/hybrid-adjudicator.ts` — è l'unica autorità certificante abilitata a rilasciare `verified: true` e `SEAL_KERNEL_VERIFIED_TIER5` sulla base della formula a 5 termini e del consenso dei kernel.
 - **Pre-Flight Syntax Guard (Non-Certificante)**: `src/services/verification/preflight-syntax-guard.ts` — modulo client-side per screening rapido di igiene sintattica ($T_{\text{code}} \land T_{\text{sorry}} \land T_{\text{syntax}} \land T_{\text{toolchain}}$); non emette mai `verified: true` e opera senza alcun canale di bypass verso il kernel (ADR-018).
 
 ---
@@ -148,9 +148,10 @@ RUN apt-get update && apt-get install -y \
 
 Polyglot Code Studio executes two dynamic verification runners (counting live executed suites and assertions with zero hardcoded pass totals):
 - **Primary Verification Suite (`npm test`, Suites 134–172)**: 39 active suites / 232 dynamically observed sub-test checks covering React architecture, contracts, error registries, bundle budgets, and core verification pipelines.
-- **Extended Verification Suite (`npm run test:extended`, Suites 173–200)**: 28 active suites / 136 dynamically observed sub-test checks covering single-certifier epistemic authority, negative seal containment, rate limiting, recursive redaction, and Phase 15 Waves W1–W4.
-- **Vitest Sharded V8 Coverage (`npm run test:coverage`)**: 45 test files across 17 bounded-heap shards covering 363 source files (**Statements `96.24%`**, **Branches `90.11%`**, **Functions `93.33%`**, **Lines `97.17%`**).
-Cumulative active software baseline: **67/67 active suites (`Suites 134–200`, 368 observed sub-test checks, 100% pass rate)**.
+- **Extended Verification Suite (`npm run test:extended`, Suites 173–200)**: 28 active suites / 137 dynamically observed sub-test checks covering single-certifier epistemic authority, negative seal containment, rate limiting, recursive redaction, and Phase 15 Waves W1–W4.
+- **Phase 15 Hardening Suites (`npm run test:phase15`, Suites 201–204)**: 4 active suites / 21 dynamically observed sub-test checks (plus 6/6 MCP compliance checks in `npm run test:mcp`).
+- **Vitest Sharded V8 Coverage (`npm run test:coverage`)**: 93 test files across 35 shards covering 505 source files (**Statements `96.15%`**, **Branches `90.00%`**, **Functions `94.78%`**, **Lines `97.17%`**; `12/12` critical security modules `>= 90%`).
+Cumulative active software baseline: **71/71 active suites (`Suites 134–204`, 390 observed sub-test checks, 100% pass rate) + 6/6 MCP checks**.
 
 ---
 
@@ -221,22 +222,22 @@ Cumulative active software baseline: **67/67 active suites (`Suites 134–200`, 
 
 - **Canonical Verification Protocol (`polyglot.verification.v1`)**: Standardized JSON request and evidence envelope for formal verification dispatches (ADR 015).
 - **Dual Pathways**:
-  - Interactive snippet elaboration via authenticated Kimina server (`POST /api/v1/lean/execute` using `/api/check`).
+  - Default consensus-first interactive verification via `POST /api/v1/lean/consensus` (adjudicated server-side by `hybrid-adjudicator.ts`); single-engine `POST /api/v1/lean/execute` is strictly non-certifying.
   - Hermetic project repository compilation via isolated Lake runner (`POST /api/v1/projects/lean/build`).
 - **Transitive Axiom Policy (`polyglot.axioms.standard.v1`)**: Enforces allowlist strictly restricted to `propext`, `Classical.choice`, and `Quot.sound`. Any custom axioms or `sorryAx` references forbid certification.
 - **Hybrid Consensus Adjudicator**: Evaluates comparability (source digest, context digest, toolchain digest) and arbitrates between sub-engine evidence. Yields `confirmed_valid` (`SEAL_KERNEL_VERIFIED_TIER5`), `confirmed_invalid`, or `unconfirmed`.
-- **Active Software Suites**: Suites 134–172 (39 suites, 232 observed checks) and Suites 173–200 (28 suites, 136 observed checks) pass 100%.
+- **Active Software Suites**: Suites 134–172 (39 suites, 232 observed checks), Suites 173–200 (28 suites, 137 observed checks), and Phase 15 Suites 201–204 (4 suites, 21 observed checks) pass 100%.
 
 ---
 
 ## 13. Release Candidate `2.3.0-rc` Hardening & Readiness
 
-- **Release Candidate**: `2.3.0-rc` (GA promotion to `2.3.0` gated on external Docker/Kimina/Lake container E2E verification).
-- **Epistemic Isolation**: Strict static verification enforcing that `hybrid-adjudicator.ts:264` is the exclusive certifier (`npm run arch:check-epistemic-authority` + `./scripts/seal-integrity-sweep.sh`).
+- **Release Candidate**: `2.3.0-rc` (GA promotion to `2.3.0-ga` **held** pending clean `package-lock.json` regeneration passing `--strict-integrity` and external CI gates `G0`–`G5`/`W4` on one immutable Git commit SHA; see `reports/ci-and-lockfile-remediation-runbook.md`). **SonarCloud is `EXCLUDED`**.
+- **Epistemic Isolation**: Strict static verification enforcing that `server/src/services/verification/hybrid-adjudicator.ts` is the exclusive certifier (`npm run arch:check-epistemic-authority` + `./scripts/seal-integrity-sweep.sh`).
 - **ProofOutcome Discriminated Union**: Complete Zod ↔ Pydantic v2 contract parity across all 6 variants (`certified`, `numeric-certificate`, `transport`, `preflight`, `unavailable`, `metadata`).
-- **Feature Flag Governance**: 62/62 registered flags assigned squad owners, fail-closed behaviors, default-off experiments, and live-clock `--strict` validation (`npm run check-flag-expiry:strict`).
-- **Supply Chain Security**: All 28 production dependencies pinned to exact versions; `npm ci --ignore-scripts`, `npm run check:node-toolchain`, `npm run check:lockfile`, `npm run test:security:lockfile-policy`, and `npm run scan:secrets` verified in CI.
-- **Bundle Discipline (`reports/bundle-post-15.json`)**: Main entry `58.66 KB gzip` ($\le 180\text{ KB}$), Initial load `208.76 KB gzip` ($\le 220\text{ KB}$), Max single chunk `58.66 KB gzip` ($\le 100\text{ KB}$), Total lazy-split client JS `447.69 KB gzip`.
+- **Feature Flag Governance**: `50/50` active flags (`50/50` exact parity with `.env.example`) + `14` archived module entries, assigned squad owners, fail-closed behaviors, default-off experiments, and live-clock `--strict` validation (`npm run check-flag-expiry:strict`).
+- **Supply Chain Security**: All 28 production dependencies pinned to exact versions; `npm ci --ignore-scripts`, `npm run check:node-toolchain`, `npm run check:lockfile` (`130` entries missing `integrity`/`resolved` kept read-only until authorized regeneration), `npm run test:security:lockfile-policy`, and `npm run scan:secrets` verified.
+- **Bundle Discipline (`reports/bundle-post-15.json`)**: Main entry `5.85 KB gzip` ($\le 180\text{ KB}$), Initial load `217.53 KB gzip` ($\le 220\text{ KB}$), Max single chunk `55.65 KB gzip` ($\le 100\text{ KB}$, `O1` closed), O3 Delta `0.01 KB`, Total lazy-split client JS `386.89 KB gzip` (retired legacy `<= 290 KB` full-workspace advisory).
 
 
 

@@ -276,6 +276,37 @@ function createFetchMock(opts: {
       authenticated = false;
       return json({ ok: true });
     }
+    if (url.includes('/api/v1/lean/consensus')) {
+      if (leanOutcome === 'failed') {
+        return json({ detail: 'Lean kernel crashed' }, 500);
+      }
+      if (leanOutcome === 'simulated') {
+        return json({
+          protocolVersion: 'polyglot.verification.v1',
+          requestId: rawBody.requestId || 'req-views-sim',
+          verdict: 'unconfirmed',
+          verified: false,
+          seal: null,
+          axiomPolicyCompliance: false,
+          enginesConsulted: [],
+          consensusAchieved: false,
+          reason: 'Consensus unavailable (unconfirmed)',
+          diagnostics: [],
+        });
+      }
+      return json({
+        protocolVersion: 'polyglot.verification.v1',
+        requestId: rawBody.requestId || 'req-views-ok',
+        verdict: 'confirmed_valid',
+        verified: true,
+        seal: 'SEAL_KERNEL_VERIFIED_TIER5',
+        axiomPolicyCompliance: true,
+        enginesConsulted: ['kimina', 'lake_runner'],
+        consensusAchieved: true,
+        reason: 'All goals accomplished.',
+        diagnostics: [],
+      });
+    }
     if (url.includes('/api/v1/lean/execute')) {
       if (leanOutcome === 'failed') {
         return json({ detail: 'Lean kernel crashed' }, 500);
@@ -402,17 +433,17 @@ describe('Frontend App Views, Shortcuts & Contexts Coverage', () => {
       expect(screen.getByText(/ada · ADMIN/i)).toBeTruthy();
     });
 
-    // Execute Lean while verified
+    // Execute Lean while consensus-certified
     fireEvent.click(screen.getByRole('button', { name: /Verify Proof/i }));
     await waitFor(() => {
-      expect(screen.getByText(/KIMINA PASSED \(SINGLE ENGINE/i)).toBeTruthy();
+      expect(screen.getByText(/CONSENSUS CERTIFIED \(TIER-5\)/i)).toBeTruthy();
     });
 
-    // Execute Lean with simulated result
+    // Execute Lean with unconfirmed consensus result
     vi.stubGlobal('fetch', createFetchMock({ initialAuth: true, role: 'admin', leanOutcome: 'simulated' }));
     fireEvent.click(screen.getByRole('button', { name: /Verify Proof/i }));
     await waitFor(() => {
-      expect(screen.getByText(/Simulation completed/i)).toBeTruthy();
+      expect(screen.getByText(/CONSENSUS UNCONFIRMED/i)).toBeTruthy();
     });
 
     // Execute Lean failing

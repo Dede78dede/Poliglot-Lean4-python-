@@ -121,8 +121,18 @@ export default defineConfig(({ command }) => {
                 priority: 8,
               },
               {
-                name: 'shared-core',
-                test: /[\\/]node_modules[\\/]clsx[\\/]|[\\/]shared[\\/](config|constants|errors|flags|logging|types|utils|when|crypto|metrics|stores)[\\/]|[\\/]src[\\/](shared|context|hooks|constants|registries|examples|types)[\\/]|[\\/]src[\\/]services[\\/](auth|config|errors|flags|logging|settings|shell|storage|telemetry|verification|vfs|stores|ai|execution|navigation|project-repository)|[\\/]src[\\/]components[\\/](shell|editor)[\\/]|[\\/]src[\\/]components[\\/]navigation[\\/]StatusBar\.tsx$/,
+                name: 'shared-foundation',
+                test: /[\\/]node_modules[\\/]clsx[\\/]|[\\/]shared[\\/](config|constants|errors|flags|logging|types|utils|when|crypto|metrics|stores)[\\/]|[\\/]src[\\/](constants|types|registries|examples)[\\/]/,
+                priority: 14,
+              },
+              {
+                name: 'studio-services',
+                test: /[\\/]src[\\/]services[\\/](auth|config|errors|flags|logging|settings|shell|storage|telemetry|verification|vfs|stores|ai|execution|navigation|project-repository)/,
+                priority: 13,
+              },
+              {
+                name: 'studio-shell',
+                test: /[\\/]src[\\/](shared|context|hooks)[\\/]|[\\/]src[\\/]components[\\/](shell|editor)[\\/]|[\\/]src[\\/]components[\\/]navigation[\\/]StatusBar\.tsx$/,
                 priority: 12,
               },
               {

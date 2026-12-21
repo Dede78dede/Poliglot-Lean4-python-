@@ -2077,29 +2077,43 @@ describe('Wave 10D — UI, Contexts, Navigation & Panel Branch Closure', () => {
       .mockResolvedValueOnce({} as never);
 
     apiClient.setSessionBearerToken('tok-settings');
-    settingsStore.openModal('editor');
+    act(() => {
+      settingsStore.openModal('editor');
+    });
     const stView = render(
       <AuthProvider>
         <SettingsModal />
       </AuthProvider>,
     );
     await waitFor(() => expect(screen.getByRole('dialog', { name: /Polyglot Studio Settings/i })).toBeTruthy());
-    fireEvent.click(screen.getByRole('button', { name: /Reset Section/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Export JSON/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Reset Section/i }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Reset Section/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Export JSON/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Reset Section/i }));
+    });
 
     // Import JSON (invalid -> error, then valid -> success)
     const impInput = document.querySelector('input[type="file"][accept=".json,application/json"]') as HTMLInputElement;
     if (impInput) {
       const badJson = new File(['{bad json'], 'bad.json', { type: 'application/json' });
-      fireEvent.change(impInput, { target: { files: [badJson] } });
+      await act(async () => {
+        fireEvent.change(impInput, { target: { files: [badJson] } });
+      });
       await waitFor(() => expect(screen.getByText(/Expected property name|Unexpected token|not valid JSON/i)).toBeTruthy());
 
       const validJson = new File([settingsStore.exportJson()], 'good.json', { type: 'application/json' });
-      fireEvent.change(impInput, { target: { files: [validJson] } });
+      await act(async () => {
+        fireEvent.change(impInput, { target: { files: [validJson] } });
+      });
       await waitFor(() => expect(screen.getByText(/✓ Settings imported/i)).toBeTruthy());
     }
-    settingsStore.closeModal();
+    act(() => {
+      settingsStore.closeModal();
+    });
     stView.unmount();
   });
 
@@ -2211,10 +2225,19 @@ describe('Wave 10D — UI, Contexts, Navigation & Panel Branch Closure', () => {
     const insertCodeBtn = await waitFor(() => screen.getByRole('button', { name: /Insert into active file/i }));
     fireEvent.click(insertCodeBtn);
 
-    fireEvent.keyDown(window, { key: '6', altKey: true });
-    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
-    fireEvent.keyDown(window, { key: ',', ctrlKey: true });
-    settingsStore.closeModal();
+    await act(async () => {
+      fireEvent.keyDown(window, { key: '6', altKey: true });
+    });
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    });
+    await act(async () => {
+      fireEvent.keyDown(window, { key: ',', ctrlKey: true });
+    });
+    await act(async () => {
+      settingsStore.closeModal();
+      await Promise.resolve();
+    });
 
     appView.unmount();
   });
@@ -2364,7 +2387,9 @@ describe('Wave 10D — UI, Contexts, Navigation & Panel Branch Closure', () => {
     // Click Settings when onOpenSettings is undefined -> activates 'settings' activity
     fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
     expect(activityBarStore.getSnapshot().activeActivity).toBe('settings');
-    activityBarStore.setBadge('explorer', null);
+    act(() => {
+      activityBarStore.setBadge('explorer', null);
+    });
     abView.unmount();
 
     // 2. WorkspaceGrid: invalid localStorage layout + python + activeAuxiliaryTab='infoview' + legacy fileExplorer fallback (desktop + mobile)

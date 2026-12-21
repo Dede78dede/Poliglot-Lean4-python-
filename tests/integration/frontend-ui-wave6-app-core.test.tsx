@@ -379,6 +379,7 @@ describe('Frontend Wave 6 App Core, SettingsModal, AuthModal, NotebookPanel & CA
     URL.createObjectURL = vi.fn(() => 'blob:wave6-url');
     URL.revokeObjectURL = vi.fn();
     Element.prototype.scrollIntoView = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: vi.fn().mockResolvedValue(undefined) },
@@ -486,9 +487,13 @@ describe('Frontend Wave 6 App Core, SettingsModal, AuthModal, NotebookPanel & CA
 
     // Trigger workbench tools through NavigationDrawer to hit handleOpenTool switch branches
     const openToolFromDrawer = async (btnRegex: RegExp) => {
-      fireEvent.click(screen.getByRole('button', { name: /Apri menu navigazione/i }));
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /Apri menu navigazione/i }));
+      });
       const drawer = await waitFor(() => screen.getByRole('dialog', { name: /POLYGLOT STUDIO/i }));
-      fireEvent.click(within(drawer).getByRole('button', { name: btnRegex }));
+      await act(async () => {
+        fireEvent.click(within(drawer).getByRole('button', { name: btnRegex }));
+      });
     };
 
     await openToolFromDrawer(/Progetti/i);
@@ -509,13 +514,25 @@ describe('Frontend Wave 6 App Core, SettingsModal, AuthModal, NotebookPanel & CA
 
     // Keyboard Alt+1..6 views & mobile bottom bar navigation
     for (const k of ['2', '3', '4', '5', '6', '1']) {
-      fireEvent.keyDown(window, { key: k, altKey: true });
+      await act(async () => {
+        fireEvent.keyDown(window, { key: k, altKey: true });
+      });
     }
-    fireEvent.click(screen.getByRole('button', { name: /Vai al notebook/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Vai a Femev/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Altre sezioni/i }));
-    fireEvent.keyDown(window, { key: 'Escape' });
-    fireEvent.click(screen.getByRole('button', { name: /Vai all'editor/i }));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Vai al notebook/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Vai a Femev/i }));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Altre sezioni/i }));
+    });
+    await act(async () => {
+      fireEvent.keyDown(window, { key: 'Escape' });
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /Vai all'editor/i }));
+    });
   });
 
   it('covers initial /notebook route on App mount', async () => {

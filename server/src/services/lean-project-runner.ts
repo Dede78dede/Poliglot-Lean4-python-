@@ -1,3 +1,13 @@
+/**
+ * Lean 4 Project Runner & Isolated Lake Build Service
+ *
+ * Manages per-session Lean project workspaces under path-containment guards,
+ * resolves installed toolchains strictly against AVAILABLE_LEAN_TOOLCHAINS,
+ * enforces production real-runner mode guards, and attaches multi-declaration
+ * SHA-256 axiom audit envelopes without minting verification seals directly
+ * (hybrid-adjudicator.ts remains the sole certifying authority).
+ */
+
 import fs from 'fs/promises';
 import path from 'path';
 import {
