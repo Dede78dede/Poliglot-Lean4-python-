@@ -17,6 +17,8 @@
 
 import type { KernelVerificationCertificate, MultiKernelStatus } from '../../../shared/types/blueprint';
 import { computeSha256 } from '../storage/hash-utils';
+import { executeLeanConsensus } from '../lean-executor';
+import { LANGUAGES } from '../../constants/navigation';
 
 export const PARANOID_KERNELS = Object.freeze([
   'leanchecker',
@@ -68,6 +70,7 @@ export interface VerifyMultiKernelArgs {
   readonly simulateDisagreement?: boolean;
   readonly simulatedDisagreementKernel?: ParanoidKernelName;
   readonly timeoutMs?: number;
+  readonly serverConsensus?: boolean;
 }
 
 export interface VerifyMultiKernelOutput {
@@ -138,6 +141,11 @@ export class MultiKernelVerifier {
 
     const targetCode = args.leanCode || args.code || '';
     const toolchain = args.toolchain || args.toolchainVersion || 'v4.35.0';
+
+    if (args.serverConsensus === true) {
+      return this.verifyViaServerConsensus({ ...args, code: targetCode, toolchain });
+    }
+
     const simulatedDisagreement = args.simulateDisagreement
       ? args.simulatedDisagreementKernel || 'nanoda'
       : args.simulatedDisagreementKernel;
@@ -166,6 +174,65 @@ export class MultiKernelVerifier {
         'MULTI_KERNEL_UNAVAILABLE: Local multi-kernel simulation cannot certify proofs; invoke server dual-engine consensus.',
       kernelStatuses: paranoidResult.kernelStatuses,
     };
+  }
+
+  /**
+   * Delegates formal verification to authenticated server-side /api/v1/lean/consensus.
+   * Never mints seals or certificates locally; relays only validated server adjudication.
+   */
+  public async verifyViaServerConsensus(args: VerifyMultiKernelArgs): Promise<VerifyMultiKernelOutput> {
+    if (args.useSandbox === false) {
+      throw new Error(
+        'SANDBOX_POLICY_VIOLATION: lake check sandbox must remain enabled. Disabling sandbox via --inadvisably-no-sandbox is strictly prohibited.',
+      );
+    }
+
+    const targetCode = args.leanCode || args.code || '';
+    const toolchain = args.toolchain || args.toolchainVersion || 'v4.35.0';
+    const timeoutMs = args.timeoutMs ?? 15_000;
+
+    try {
+      const serverRes = await executeLeanConsensus({
+        language: LANGUAGES.LEAN4,
+        code: targetCode,
+        timeoutMs,
+        toolchain,
+      });
+
+      const certified =
+        serverRes.executionLevel === 'consensus_certified' &&
+        serverRes.verified === true &&
+        serverRes.certification === 'SEAL_KERNEL_VERIFIED_TIER5';
+
+      const status: VerifyMultiKernelOutput['multiKernelStatus'] = certified
+        ? 'consensus'
+        : serverRes.executionLevel === 'consensus_rejected' ||
+            serverRes.executionLevel === 'preflight_blocked'
+          ? 'disagreement'
+          : 'unavailable';
+
+      return {
+        verified: certified,
+        multiKernelStatus: status,
+        kernelsUsed: [],
+        paranoidCheckPassed: certified,
+        cve2026_72844Status: this.getCveStatus(toolchain, certified),
+        kernelDisagreements: certified ? [] : [serverRes.reason ?? 'consensus_not_achieved'],
+        ...(certified ? {} : { error: serverRes.reason ?? serverRes.stderr }),
+        kernelStatuses: [],
+      };
+    } catch (err: unknown) {
+      return {
+        verified: false,
+        multiKernelStatus: 'unavailable',
+        kernelsUsed: [],
+        paranoidCheckPassed: false,
+        cve2026_72844Status: this.getCveStatus(toolchain, false),
+        kernelDisagreements: [],
+        error: err instanceof Error ? err.message : String(err),
+        kernelStatuses: [],
+      };
+    }
   }
 
   /**

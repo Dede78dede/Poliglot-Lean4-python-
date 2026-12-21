@@ -800,13 +800,22 @@ describe('Sprint 7 Hooks & UI Coverage (Blueprint, AutoCorrection, SidePanel, To
     });
     expect(hookApi.compilerOutputText).toContain('Autenticazione richiesta');
 
-    // Authenticate as admin -> cover executeLean success, ExecutionError, and non-Error
+    // Authenticate as admin -> cover executeLeanConsensus success, ExecutionError, and non-Error
     await act(async () => {
       await hookApi.auth.loginWithToken('tok-admin');
     });
     const execLeanSpy = vi
-      .spyOn(leanExecutor, 'executeLean')
-      .mockResolvedValueOnce({ status: 'success', stdout: 'lean-ok', stderr: '', durationMs: 3 })
+      .spyOn(leanExecutor, 'executeLeanConsensus')
+      .mockResolvedValueOnce({
+        status: 'success',
+        stdout: 'lean-ok',
+        stderr: '',
+        exitCode: 0,
+        durationMs: 3,
+        verified: true,
+        executionLevel: 'consensus_certified',
+        certification: 'SEAL_KERNEL_VERIFIED_TIER5',
+      })
       .mockRejectedValueOnce(new ExecutionError('LEAN_EXECUTION_FAILED', 'Kernel fail'))
       .mockRejectedValueOnce('raw lean crash');
 

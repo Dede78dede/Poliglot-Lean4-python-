@@ -22,7 +22,10 @@ import sys
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from typing import Any
 
 # Ensure workspace root is in sys.path
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
@@ -32,6 +35,7 @@ if str(WORKSPACE_ROOT) not in sys.path:
 ACTIVE_PYTHON_FILES: tuple[Path, ...] = (
     WORKSPACE_ROOT / "schemas" / "generated_contracts.py",
     WORKSPACE_ROOT / "schemas" / "__init__.py",
+    WORKSPACE_ROOT / "scripts" / "check-python-pep.py",
     WORKSPACE_ROOT / "scripts" / "generate-pydantic.py",
     WORKSPACE_ROOT / "scripts" / "verify-python-contracts.py",
     WORKSPACE_ROOT

@@ -29,6 +29,15 @@ jobs:
       - name: Candidate Version Consistency Check
         run: npm run check:version
 
+      - name: Node.js Toolchain Policy Check
+        run: npm run check:node-toolchain
+
+      - name: Lockfile Integrity & Pinning Check
+        run: npm run check:lockfile
+
+      - name: Security Lockfile Policy Verification Suite
+        run: npm run test:security:lockfile-policy
+
       - name: Typecheck & ESLint (Root, App, Server, Shared)
         run: npm run lint
 
@@ -92,25 +101,79 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - name: Probe Lean External Kernel Replay Tools
+      - name: Record Commit SHA
+        run: echo "CI_COMMIT_SHA=$(git rev-parse HEAD)"
+
+      - name: Probe & Execute Lean External Kernel Replay Tools
+        env:
+          REQUIRE_LEAN_REPLAY: ${{ vars.REQUIRE_LEAN_REPLAY }}
         run: |
           set -euo pipefail
-          if ! command -v lake >/dev/null 2>&1; then
-            echo "SKIPPED-ENV: Lean toolchain (lake) not installed on this runner; configure elan or self-hosted Lean runner to run external kernel replay."
-            exit 0
-          fi
-          if [ -f lakefile.lean ] || [ -f lakefile.toml ]; then
-            lake env leanchecker || echo "SKIPPED-ENV: leanchecker not installed in Lake project."
-          else
-            echo "SKIPPED-ENV: No root lakefile present; external kernel replay runs per verified Lean project artifact."
-          fi
-          for tool in SafeVerify Comparator; do
-            if command -v "$tool" >/dev/null 2>&1; then
-              echo "FOUND: $tool available on PATH."
-            else
-              echo "SKIPPED-ENV: $tool not installed on runner."
+          mkdir -p reports
+          LAKE_STATUS="skipped_env"
+          LEANCHECKER_STATUS="skipped_env"
+          SAFEVERIFY_STATUS="skipped_env"
+          COMPARATOR_STATUS="skipped_env"
+          OVERALL_STATUS="skipped_env"
+
+          if command -v lake >/dev/null 2>&1; then
+            LAKE_STATUS="found"
+            if [ -f lakefile.lean ] || [ -f lakefile.toml ]; then
+              if lake env leanchecker; then
+                LEANCHECKER_STATUS="passed"
+                OVERALL_STATUS="passed"
+              else
+                LEANCHECKER_STATUS="failed"
+                OVERALL_STATUS="failed"
+              fi
             fi
-          done
+          else
+            echo "SKIPPED-ENV: Lean toolchain (lake) not installed on this runner; configure elan or self-hosted Lean runner to run external kernel replay."
+          fi
+
+          if command -v SafeVerify >/dev/null 2>&1; then
+            SAFEVERIFY_STATUS="found"
+          else
+            echo "SKIPPED-ENV: SafeVerify not installed on runner."
+          fi
+
+          if command -v Comparator >/dev/null 2>&1; then
+            COMPARATOR_STATUS="found"
+          else
+            echo "SKIPPED-ENV: Comparator not installed on runner."
+          fi
+
+          GIT_SHA="$(git rev-parse HEAD)"
+          node -e "
+            const fs = require('node:fs');
+            fs.writeFileSync('reports/lean-external-replay-summary.json', JSON.stringify({
+              commitSha: process.argv[1],
+              timestamp: new Date().toISOString(),
+              overallStatus: process.argv[2],
+              tools: {
+                lake: process.argv[3],
+                leanchecker: process.argv[4],
+                safeVerify: process.argv[5],
+                comparator: process.argv[6],
+              },
+            }, null, 2) + '\n', 'utf8');
+          " "$GIT_SHA" "$OVERALL_STATUS" "$LAKE_STATUS" "$LEANCHECKER_STATUS" "$SAFEVERIFY_STATUS" "$COMPARATOR_STATUS"
+
+          if [ "$OVERALL_STATUS" = "failed" ]; then
+            exit 1
+          fi
+          if [ "${REQUIRE_LEAN_REPLAY:-false}" = "true" ] && [ "$OVERALL_STATUS" != "passed" ]; then
+            echo "ERROR: REQUIRE_LEAN_REPLAY=true requires lake + lakefile + leanchecker to pass."
+            exit 1
+          fi
+
+      - name: Upload Lean External Replay Report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: lean-external-replay
+          path: reports/lean-external-replay-summary.json
+          if-no-files-found: ignore
 
   python-qa:
     name: Python Contracts, Ruff Lint, Mypy Strict & Pytest Coverage
@@ -135,17 +198,36 @@ jobs:
             "ruff>=0.6.0" \
             "mypy>=1.11.0"
 
+      - name: Record Commit SHA
+        run: echo "CI_COMMIT_SHA=$(git rev-parse HEAD)"
+
       - name: Lint Python Sources (Ruff)
+        id: ruff
+        continue-on-error: true
         run: ruff check .
 
       - name: Static Type Check Python Sources (Mypy Strict)
+        id: mypy
+        continue-on-error: true
         run: mypy schemas/ server/src/services/leancert/ scripts/verify-python-contracts.py tests/phase-14/python/
 
       - name: Run Pytest Contract & Property Tests with Coverage
+        id: pytest
+        continue-on-error: true
         run: pytest --cov=schemas --cov=server/src/services/leancert --cov-report=term-missing
 
       - name: Verify Python Contract Parity Standalone Runner
+        id: parity
+        continue-on-error: true
         run: python3 scripts/verify-python-contracts.py
+
+      - name: Enforce All Python QA Gates
+        run: |
+          echo "ruff=${{ steps.ruff.outcome }} mypy=${{ steps.mypy.outcome }} pytest=${{ steps.pytest.outcome }} parity=${{ steps.parity.outcome }}"
+          test "${{ steps.ruff.outcome }}" = "success"
+          test "${{ steps.mypy.outcome }}" = "success"
+          test "${{ steps.pytest.outcome }}" = "success"
+          test "${{ steps.parity.outcome }}" = "success"
 
   release-provenance-g0:
     name: G0 Release Provenance & SBOM Gate
@@ -162,12 +244,23 @@ jobs:
           node-version: 22
           cache: 'npm'
 
-      - name: Generate CycloneDX / SPDX SBOM & Verify G0 Gate
+      - name: Generate CycloneDX / SPDX SBOM & Verify G0 Provenance
         run: |
           npm ci --ignore-scripts
           npm run sbom
-          chmod +x scripts/ci-docker-gate.sh
-          ./scripts/ci-docker-gate.sh
+          chmod +x scripts/ci-provenance-g0.sh
+          ./scripts/ci-provenance-g0.sh
+
+      - name: Upload G0 Provenance & SBOM Artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-provenance-g0
+          path: |
+            sbom.cdx.json
+            sbom.spdx.json
+            reports/g0-provenance-summary.json
+          if-no-files-found: ignore
 
   docker-integration-g1-g2:
     name: G1/G2 Docker Compose & Container Isolation Gate
@@ -182,10 +275,25 @@ jobs:
           node-version: 22
           cache: 'npm'
 
-      - name: Validate Compose Topology & Build Studio Docker Image
+      - name: Validate Compose Topology & Run Live G1/G2 Stack
+        env:
+          RUN_COMPOSE_STACK: 'true'
+          KIMINA_SERVER_IMAGE: ${{ vars.KIMINA_SERVER_IMAGE }}
         run: |
+          if [ -z "${KIMINA_SERVER_IMAGE:-}" ]; then
+            echo "ERROR: Set repository variable KIMINA_SERVER_IMAGE to a verified immutable @sha256:<64-hex> digest before running G1/G2."
+            exit 1
+          fi
           chmod +x scripts/ci-docker-gate.sh
           ./scripts/ci-docker-gate.sh
+
+      - name: Upload G1/G2 Docker Gate Report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: docker-integration-g1-g2
+          path: reports/docker-gate-summary.json
+          if-no-files-found: ignore
 
   playwright-w4-collab:
     name: W4 Real-Time Collaboration Playwright Gate
@@ -205,6 +313,9 @@ jobs:
           npm ci --ignore-scripts
           npm run build
 
+      - name: Record Commit SHA
+        run: echo "CI_COMMIT_SHA=$(git rev-parse HEAD)"
+
       - name: Run W4 Two-Browser Playwright Smoke Against Live Studio Server
         env:
           POLYGLOT_DB_DIALECT: sqlite
@@ -213,14 +324,32 @@ jobs:
           POLYGLOT_PROVENANCE_SECRET: ci-ephemeral-provenance-secret-32chars
           ENABLE_YJS_COLLABORATION: 'true'
         run: |
+          set -euo pipefail
           npx --yes playwright install chromium
-          npm start &
+          npm start >/tmp/studio-server.log 2>&1 &
           SERVER_PID=$!
-          trap "kill $SERVER_PID || true" EXIT
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          READY=false
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:3000/healthz >/dev/null 2>&1; then
+              READY=true
               break
             fi
             sleep 2
           done
+          if [ "$READY" != "true" ]; then
+            echo "ERROR: Studio server failed to become ready on /healthz within 60s."
+            cat /tmp/studio-server.log || true
+            exit 1
+          fi
           npx --yes playwright test --config=playwright.config.mjs e2e/collab-w4.spec.mjs
+
+      - name: Upload Playwright Traces & Server Log on Failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: playwright-w4-diagnostics
+          path: |
+            test-results/
+            /tmp/studio-server.log
+          if-no-files-found: ignore

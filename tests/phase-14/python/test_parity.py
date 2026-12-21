@@ -10,7 +10,7 @@ Validates bi-directional contract parity between TypeScript Zod and Pydantic v2:
 from __future__ import annotations
 
 import unittest
-from typing import Any
+from typing import TYPE_CHECKING
 
 from pydantic import TypeAdapter, ValidationError
 
@@ -21,6 +21,9 @@ from schemas.generated_contracts import (
     ProofReuseResult,
     ResultEnvelope,
 )
+
+if TYPE_CHECKING:
+    from typing import Any
 
 GOLDEN_SUCCESS_FIXTURE: dict[str, Any] = {
     "ok": True,

@@ -2131,9 +2131,9 @@ describe('Wave 10D — UI, Contexts, Navigation & Panel Branch Closure', () => {
     vi.spyOn(projectRepository, 'saveProject').mockResolvedValue(undefined);
     apiClient.setSessionBearerToken('tok-a');
 
-    vi.spyOn(leanExecutor, 'executeLean')
-      .mockResolvedValueOnce({ language: 'lean4', exitCode: 0, stdout: 'sim ok', stderr: '', durationMs: 5, verified: false, simulated: true } as never)
-      .mockResolvedValueOnce({ language: 'lean4', exitCode: 0, stdout: 'kim ok', stderr: '', durationMs: 5, verified: true, simulated: false } as never)
+    vi.spyOn(leanExecutor, 'executeLeanConsensus')
+      .mockResolvedValueOnce({ status: 'error', exitCode: 0, stdout: '', stderr: 'consensus unconfirmed', durationMs: 5, verified: false, simulated: false, executionLevel: 'consensus_unconfirmed', certification: null } as never)
+      .mockResolvedValueOnce({ status: 'success', exitCode: 0, stdout: 'consensus ok', stderr: '', durationMs: 5, verified: true, simulated: false, executionLevel: 'consensus_certified', certification: 'SEAL_KERNEL_VERIFIED_TIER5' } as never)
       .mockRejectedValueOnce(new ExecutionError('LEAN_EXECUTION_FAILED', 'Kernel error'))
       .mockRejectedValueOnce(new Error('Generic lean error'))
       .mockRejectedValueOnce('raw lean string err');

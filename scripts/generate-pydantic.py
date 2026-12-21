@@ -14,7 +14,7 @@ from pathlib import Path
 
 def generate_pydantic_models(contracts_json_path: Path, output_py_path: Path) -> None:
     """Read exported JSON schemas and emit Python 3.14 Pydantic v2 code."""
-    with open(contracts_json_path, encoding="utf-8") as f:
+    with contracts_json_path.open(encoding="utf-8") as f:
         json.load(f)
 
     lines: list[str] = [
@@ -26,7 +26,8 @@ def generate_pydantic_models(contracts_json_path: Path, output_py_path: Path) ->
         "",
         "from __future__ import annotations",
         "",
-        "from typing import Annotated, Any, Literal, Union",
+        "from typing import Annotated, Any, Literal",
+        "",
         "from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag",
         "",
         "",
@@ -80,10 +81,8 @@ def generate_pydantic_models(contracts_json_path: Path, output_py_path: Path) ->
         "",
         "# Discriminated union on 'ok'",
         "ResultEnvelope = Annotated[",
-        "    Union[",
-        "        Annotated[ResultEnvelopeSuccess, Tag(True)],",
-        "        Annotated[ResultEnvelopeFailure, Tag(False)],",
-        "    ],",
+        "    Annotated[ResultEnvelopeSuccess, Tag(True)]",
+        "    | Annotated[ResultEnvelopeFailure, Tag(False)],",
         "    Discriminator('ok'),",
         "]",
         "",
@@ -150,12 +149,12 @@ def generate_pydantic_models(contracts_json_path: Path, output_py_path: Path) ->
     ]
 
     output_py_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(output_py_path, "w", encoding="utf-8") as f:
+    with output_py_path.open("w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 
 
 def main() -> None:
-    """CLI entry point for contract generation."""
+    """Generate Pydantic contract models from the CLI entry point."""
     workspace_root = Path(__file__).resolve().parent.parent
     contracts_json = workspace_root / "schemas" / "contracts.json"
     output_py = workspace_root / "schemas" / "generated_contracts.py"
@@ -163,7 +162,7 @@ def main() -> None:
     if not contracts_json.exists():
         # Export default minimal contracts if not yet dumped
         contracts_json.parent.mkdir(parents=True, exist_ok=True)
-        with open(contracts_json, "w", encoding="utf-8") as f:
+        with contracts_json.open("w", encoding="utf-8") as f:
             json.dump({"version": "1.0.0"}, f, indent=2)
 
     generate_pydantic_models(contracts_json, output_py)

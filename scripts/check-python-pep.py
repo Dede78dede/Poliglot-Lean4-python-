@@ -22,9 +22,11 @@ import sys
 from pathlib import Path
 
 ACTIVE_FILES: tuple[str, ...] = (
+    "schemas/__init__.py",
     "schemas/generated_contracts.py",
     "scripts/generate-pydantic.py",
     "scripts/verify-python-contracts.py",
+    "server/src/services/leancert/__init__.py",
     "server/src/services/leancert/leancert_wrapper.py",
     "tests/phase-14/python/test_generated_contracts.py",
     "tests/phase-14/python/test_parity.py",
@@ -74,7 +76,8 @@ def check_file(path: Path) -> tuple[list[str], list[str]]:
                 and node.type.id == "Exception"
             ):
                 warnings.append(
-                    f"{path}:{node.lineno}: broad 'except Exception:' (narrow if possible)"
+                    f"{path}:{node.lineno}: broad 'except Exception:' "
+                    "(narrow if possible)"
                 )
 
         # 3. Dangerous eval / exec calls
@@ -83,28 +86,33 @@ def check_file(path: Path) -> tuple[list[str], list[str]]:
             and isinstance(node.func, ast.Name)
             and node.func.id in {"eval", "exec"}
         ):
-            errors.append(f"{path}:{node.lineno}: forbidden dynamic call '{node.func.id}()'")
+            errors.append(
+                f"{path}:{node.lineno}: forbidden dynamic call '{node.func.id}()'"
+            )
 
         # 4. Return & argument annotations on non-test, non-generated functions
         if (
             not is_test
             and not is_generated
-            and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
         ):
             if node.returns is None:
                 warnings.append(
-                    f"{path}:{node.lineno}: function '{node.name}' missing return annotation (PEP 484)"
+                    f"{path}:{node.lineno}: function '{node.name}' "
+                    "missing return annotation (PEP 484)"
                 )
             for arg in node.args.args:
                 if arg.arg in {"self", "cls"}:
                     continue
                 if arg.annotation is None:
                     warnings.append(
-                        f"{path}:{node.lineno}: parameter '{arg.arg}' in '{node.name}' missing type annotation"
+                        f"{path}:{node.lineno}: parameter '{arg.arg}' "
+                        f"in '{node.name}' missing type annotation"
                     )
             if not node.name.startswith("_") and ast.get_docstring(node) is None:
                 warnings.append(
-                    f"{path}:{node.lineno}: public function '{node.name}' missing docstring (PEP 257)"
+                    f"{path}:{node.lineno}: public function '{node.name}' "
+                    "missing docstring (PEP 257)"
                 )
 
     return errors, warnings

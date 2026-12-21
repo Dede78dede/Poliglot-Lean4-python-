@@ -54,6 +54,9 @@
     "audit:baseline": "tsx scripts/audit-multilayer.ts --mode=full --update-baseline",
     "sbom": "npm sbom --omit=dev --sbom-format=cyclonedx > sbom.cdx.json && npm sbom --omit=dev --sbom-format=spdx > sbom.spdx.json",
     "check:version": "tsx scripts/check-version-consistency.ts",
+    "check:node-toolchain": "tsx scripts/check-node-toolchain.ts",
+    "check:lockfile": "tsx scripts/check-lockfile.ts",
+    "test:security:lockfile-policy": "tsx scripts/test-security-lockfile-policy.ts",
     "test:phase15": "tsx scripts/verify-phase15.ts"
   },
   "dependencies": {

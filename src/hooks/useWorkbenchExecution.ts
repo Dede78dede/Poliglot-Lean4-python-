@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import { executionStore } from '../services/execution/execution-store';
 import { useStoreSelector } from '../services/stores/use-store-selector';
-import { executeLean } from '../services/lean-executor';
+import { executeLean, executeLeanConsensus } from '../services/lean-executor';
 import { ExecutionError } from '../types/execution';
 import { useAuthContext } from '../context/AuthContext';
 import { usePyodideContext } from '../context/PyodideContext';
@@ -72,6 +72,52 @@ export function useWorkbenchExecution({
 
     executionStore.startExecution('lean');
     try {
+      const res = await executeLeanConsensus({
+        language: LANGUAGES.LEAN4,
+        code: currentCode,
+        timeoutMs: 15_000,
+      });
+      executionStore.completeExecution(res, 'lean');
+    } catch (err: unknown) {
+      const executionErr =
+        err instanceof ExecutionError
+          ? err
+          : new ExecutionError(
+              'LEAN_EXECUTION_FAILED',
+              err instanceof Error ? err.message : String(err),
+            );
+      executionStore.failExecution(executionErr, 'lean');
+    }
+  }, [auth, currentCode, currentLanguage, pyodide]);
+
+  const handleExecuteSingleEngine = useCallback(async () => {
+    if (!auth.authenticated) {
+      auth.openAuthModal();
+      executionStore.failExecution(
+        new ExecutionError(
+          'INVALID_REQUEST',
+          'Autenticazione richiesta per eseguire il verificatore Lean sul server.',
+          { reason: 'AUTH_REQUIRED' },
+        ),
+        'lean',
+      );
+      return;
+    }
+
+    if (!auth.hasPermission('proof:verify')) {
+      executionStore.failExecution(
+        new ExecutionError(
+          'INVALID_REQUEST',
+          `Il ruolo attivo (${auth.activeRole ?? 'viewer'}) non dispone del permesso proof:verify.`,
+          { reason: 'FORBIDDEN_ROLE' },
+        ),
+        'lean',
+      );
+      return;
+    }
+
+    executionStore.startExecution('lean');
+    try {
       const res = await executeLean({
         language: LANGUAGES.LEAN4,
         code: currentCode,
@@ -88,7 +134,7 @@ export function useWorkbenchExecution({
             );
       executionStore.failExecution(executionErr, 'lean');
     }
-  }, [auth, currentCode, currentLanguage, pyodide]);
+  }, [auth, currentCode]);
 
   const handleCancelPython = useCallback(() => {
     setIsCancellingPython(true);
@@ -109,6 +155,7 @@ export function useWorkbenchExecution({
     isCancellingPython,
     compilerOutputText,
     handleExecute,
+    handleExecuteSingleEngine,
     handleCancelPython,
   };
 }

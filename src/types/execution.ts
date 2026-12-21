@@ -12,6 +12,13 @@ export const EXECUTION_STATUSES = [
 
 export type ExecutionStatus = (typeof EXECUTION_STATUSES)[number];
 
+export type ExecutionLevel =
+  | 'single_engine_non_certifying'
+  | 'consensus_certified'
+  | 'consensus_rejected'
+  | 'consensus_unconfirmed'
+  | 'preflight_blocked';
+
 export interface ExecutionResult {
   readonly status: ExecutionStatus;
   readonly stdout: string;
@@ -20,8 +27,13 @@ export interface ExecutionResult {
   readonly durationMs: number;
   readonly simulated?: boolean;
   readonly verified: boolean;
-  readonly executionLevel?: 'single_engine_non_certifying';
-  readonly certification?: null;
+  readonly executionLevel?: ExecutionLevel;
+  readonly certification?: string | null;
+  readonly verdict?: 'confirmed_valid' | 'confirmed_invalid' | 'unconfirmed';
+  readonly enginesConsulted?: readonly string[];
+  readonly consensusAchieved?: boolean;
+  readonly axiomPolicyCompliance?: boolean;
+  readonly reason?: string;
   readonly success?: boolean;
 }
 
@@ -29,6 +41,7 @@ export interface ExecutionRequest {
   readonly language: SupportedLanguage;
   readonly code: string;
   readonly timeoutMs: number;
+  readonly toolchain?: string;
 }
 
 export const EXECUTION_ERROR_CODES = [

@@ -33,6 +33,7 @@
 | **[sprint-5/SPRINT_5_REPORT.md](sprint-5/SPRINT_5_REPORT.md)** | Sprint 5 20-step hardening matrix, mutation testing, SBOM & provenance | HOLD AT `2.3.0-rc` |
 | **[sprint-5/release-decision-record.md](sprint-5/release-decision-record.md)** | Formal GA promotion evaluation & external gate sign-off plan | `2.3.0-rc` HELD |
 | **[release-2.3.0-ga-checklist.md](release-2.3.0-ga-checklist.md)** | Accurate GA readiness checklist vs live `G0`–`G5` + `W4` status | BLOCKED EXTERNAL CI |
+| **[release-readiness-closure-final-dossier.md](release-readiness-closure-final-dossier.md)** | Final closure dossier: verified matrix, exclusions (SonarCloud), limits & unrun tests | `2.3.0-rc` HELD |
 
 ---
 

@@ -139,8 +139,8 @@ RUN apt-get update && apt-get install -y \
 ```
 
 ### Node.js & Lake
-- **Node.js**: versione >= 20.x
-- **Lean 4 / Lake**: `elan` con toolchain `leanprover/lean4:v4.16.0` (o versione specificata in `lean-toolchain`).
+- **Node.js**: versione `>= 22.0.0` (pinning `.nvmrc` / `.node-version`: `22.23.3`, Docker `node:22-slim`).
+- **Lean 4 / Lake**: `elan` con toolchain predefinita `leanprover/lean4:v4.35.0-rc4` (`shared/config/toolchain-policy.ts`; supportate `v4.28.0`–`v4.35.0` o versione specificata in `lean-toolchain`).
 
 ---
 
@@ -235,7 +235,7 @@ Cumulative active software baseline: **67/67 active suites (`Suites 134–200`, 
 - **Epistemic Isolation**: Strict static verification enforcing that `hybrid-adjudicator.ts:264` is the exclusive certifier (`npm run arch:check-epistemic-authority` + `./scripts/seal-integrity-sweep.sh`).
 - **ProofOutcome Discriminated Union**: Complete Zod ↔ Pydantic v2 contract parity across all 6 variants (`certified`, `numeric-certificate`, `transport`, `preflight`, `unavailable`, `metadata`).
 - **Feature Flag Governance**: 62/62 registered flags assigned squad owners, fail-closed behaviors, default-off experiments, and live-clock `--strict` validation (`npm run check-flag-expiry:strict`).
-- **Supply Chain Security**: All 26 production dependencies pinned to exact versions; `npm ci --ignore-scripts` and `npm run scan:secrets` verified in CI.
+- **Supply Chain Security**: All 28 production dependencies pinned to exact versions; `npm ci --ignore-scripts`, `npm run check:node-toolchain`, `npm run check:lockfile`, `npm run test:security:lockfile-policy`, and `npm run scan:secrets` verified in CI.
 - **Bundle Discipline (`reports/bundle-post-15.json`)**: Main entry `58.66 KB gzip` ($\le 180\text{ KB}$), Initial load `208.76 KB gzip` ($\le 220\text{ KB}$), Max single chunk `58.66 KB gzip` ($\le 100\text{ KB}$), Total lazy-split client JS `447.69 KB gzip`.
 
 

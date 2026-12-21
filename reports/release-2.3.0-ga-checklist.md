@@ -1,51 +1,57 @@
-# Release `2.3.0-ga` External Readiness & Sprint 5 Consolidation Checklist
+# Release `2.3.0-ga` External Readiness & Release-Readiness Closure Checklist
 
-**Current Authorized Version**: `2.3.0-rc` (Hold Decision — `2.3.0-ga` **NOT** authorized until external CI gates pass on an immutable Git commit SHA)  
+**Current Authorized Version**: `2.3.0-rc` (Hold Decision — `2.3.0-ga` **NOT** authorized until required external CI gates pass on one immutable Git commit SHA)  
 **Target GA Release**: `2.3.0-ga`  
-**Normative Specification**: `PCS-ENG-SPEC-5S-2026-12-14-001` (Sprints 1–5)  
+**Node.js / Lean Default**: `Node >= 22.0.0` (`.nvmrc`/`.node-version`: `22.23.3`) · Lean `v4.35.0-rc4` (`shared/config/toolchain-policy.ts`)  
+**Scope Exclusion**: **SonarCloud is explicitly EXCLUDED** from this closure workstream (no config edits, suppressions, or resolution claims).  
 
 ---
 
-## 1. Local & Sandbox Verification Deliverables (`G3` / `G4` / Offline `G5`)
+## 1. Completed Local Closure Deliverables (Sprints 1–5)
 
-- [x] **Sprints 1–4 Architectural & Security Remediation**: Canonical `RouteManifest` (27 routers / 49 entries), synchronous FIPS 180-4 SHA-256 & `legacy_unverified` quarantine, deterministic Lean lexical preflight, sole server-side certifier `hybrid-adjudicator.ts`, tenant-bound tokens & single-use stream tickets, SQLite WAL + PostgreSQL RLS async `PersistenceStore`, AES-256-GCM settings V2 quarantine, Express 5 native async error handling, MCP 2026-07-28 origin/boundary separation, and configurable COOP/COEP + Pyodide Worker v2 cancellation UI.
-- [x] **Sprint 5 Release Validator, Mutation Suite & Negative Cases (`NEG-001`–`NEG-024`)**: `shared/release/release-gate-validator.ts` (`NEG-024` fail-closed gate validator), isolated differential mutation suite (`scripts/run-mutation-tests.ts`, 10/10 killed / 100%), RBAC/CORS/security-header surface & SQLite backup/restore reliability tests (`tests/e2e/sprint5-release-hardening.test.ts`).
-- [x] **Supply Chain, Secret Scan & Coverage**: Zero `high`/`critical` `npm audit` findings, zero secret leaks (`npm run scan:secrets`), zero skipped/focused tests (`npm run check:no-skips`), strict flag governance (`npm run check-flag-expiry:strict`: 50 active, 14 archived), global merged V8 coverage `>= 90%` across all 4 metrics (`lines`, `branches`, `functions`, `statements`).
+- [x] **Sprint 1 — Python QA & W4 Collaboration**: Static Ruff/Mypy findings cleared across 9 active Python files (zero suppressions); `e2e/collab-w4.spec.mjs` fixed for strict `BootstrapSchema` (removed disallowed `passcode`) and upgraded to binary Yjs sync; `tests/e2e/sprint1-w4-auth-collab-regression.test.ts` passing.
+- [x] **Sprint 2 — Split Docker G0 vs G1/G2 Gates**: `scripts/ci-provenance-g0.sh` (non-Docker G0 provenance/SBOM) separated from `scripts/ci-docker-gate.sh` (G1/G2 live stack with fail-closed `KIMINA_SERVER_IMAGE` `@sha256:` validation and zero placeholder digests/tokens); `tests/unit/sprint2-docker-gate-contracts.test.ts` passing.
+- [x] **Sprint 3 — Lean Runner Readiness & Evidence**: Bounded `elan run ... lean --stdin` smoke probe, global multi-declaration `buildAxiomAuditEnvelope` with SHA-256 digest validation, safe `EPIPE` handling, rebuilt `docker/lean-runner/server.mjs` and `docker/femev-runner/server.mjs`.
+- [x] **Sprint 4 — Consensus-First Editor Wiring**: Default Lean flow wired to authenticated `POST /api/v1/lean/consensus`; distinct badges/banners for `consensus_certified`, `consensus_rejected`, `consensus_unconfirmed`, `preflight_blocked`, and single-engine non-certifying; `arch:check-epistemic-authority` (505 files) and `seal-integrity-sweep.sh` (0 violations) passing; `lean-external-replay` CI job fails closed when `REQUIRE_LEAN_REPLAY=true`.
+- [x] **Sprint 5 — Non-Mutating Policy Scripts & Docs Sync**: Implemented `check:node-toolchain`, `check:lockfile`, and `test:security:lockfile-policy` (zero lockfile mutation, `--package-lock-only` prohibited) wired into `.github/workflows/ci.yml`; synchronized `docs/architecture/status.md`, `README.md`, `CHANGELOG.md`, and this checklist.
+- [ ] **Lockfile SRI Remediation (Pre-GA Follow-Up)**: `npm run check:lockfile` identified **130 `package-lock.json` entries missing `resolved`/`integrity`**. Regenerate `package-lock.json` cleanly on an authorized Node 22/npm host (never via blind `npm install --package-lock-only`) and pass `npm run check:lockfile -- --strict-integrity` before GA promotion.
 
 ---
 
-## 2. External Release Gate Matrix (`G0`–`G5` + `W4`)
-
-Per `PCS-ENG-SPEC-5S-2026-12-14-001` §13 and `ADR-032`, gates depending on external CI/container/browser infrastructure remain **`blocked`** in the local sandbox (`BLOCKED_EXTERNAL_INFRA`):
+## 2. External Release Gate Matrix (`G0`–`G5` + `W4` + Replay)
 
 | Gate | Scope | Automation Harness | Sandbox Status | Required for `2.3.0-ga` |
 | :--- | :--- | :--- | :---: | :---: |
-| **G0** | Immutable Git SHA + Lockfile SHA-256 + CycloneDX/SPDX SBOM | `.github/workflows/ci.yml` (`release-provenance-g0`) + `scripts/ci-docker-gate.sh` | **`blocked`** (`UNAVAILABLE_NO_GIT`; SBOM & lockfile SHA verified locally) | Yes |
-| **G1** | Docker Multi-Stage Build & Compose Topology (non-root, isolated net) | `.github/workflows/ci.yml` (`docker-integration-g1-g2`) + `docker-compose.yml` | **`blocked`** (`docker` binary unavailable in sandbox) | Yes |
-| **G2** | Live Kimina Server, `lean-runner`, & Live PostgreSQL RLS Runtime | `docker compose up` + `PG_TEST_URL` contract suite | **`blocked`** (external containers/PostgreSQL absent in sandbox) | Yes |
-| **G3** | Multi-Tenant Persistence, SQLite WAL Backup/Restore, PG RLS Contract | `tests/unit/sprint3-db-contract.test.ts`, `tests/e2e/sprint5-release-hardening.test.ts` | **`passed`** (SQLite + Memory + SQL/RLS contract; live PG pending G2) | Yes |
-| **G4** | Secrets, `npm audit`, RBAC, Epistemic Authority, Zero Client Certifier | `scan:secrets`, `audit`, `arch:check-epistemic-authority`, `sprint5-release-hardening.test.ts` | **`passed`** | Yes |
-| **G5** | Typecheck, ESLint, Python QA (`ruff`/`mypy`/`pytest`), Coverage >=90%, W4, Sonar | Local TS/Vitest/Coverage/Stdlib-Python checks + CI W4/Sonar/Ruff | **`blocked`** (TS/Vitest/Coverage passed; Playwright `W4`, `Sonar`, `ruff`/`mypy`/`pytest` absent in sandbox) | Yes |
-| **W4** | Two-Browser Isolated Chromium Yjs CRDT Convergence E2E | `e2e/collab-w4.spec.mjs` (`playwright-w4-collab`) | **`blocked`** (`playwright` & Chromium binaries absent in sandbox) | Yes |
+| **G0** | Immutable Git SHA + Lockfile SHA-256 + CycloneDX/SPDX SBOM + Node/Lockfile Policy | `.github/workflows/ci.yml` (`release-provenance-g0`) + `scripts/ci-provenance-g0.sh` | **`blocked`** (`.git` absent; 130 lockfile entries missing `resolved`/`integrity`) | Yes |
+| **G1** | Docker Multi-Stage Build & Compose Topology (non-root, isolated net) | `.github/workflows/ci.yml` (`docker-integration-g1-g2`) + `scripts/ci-docker-gate.sh` | **`blocked`** (`docker` binary unavailable) | Yes |
+| **G2** | Live Kimina Server (`@sha256:...`), `lean-runner`, & Live PostgreSQL RLS | `RUN_COMPOSE_STACK=true KIMINA_SERVER_IMAGE=... ./scripts/ci-docker-gate.sh` | **`blocked`** (Docker & immutable `KIMINA_SERVER_IMAGE` digest absent) | Yes |
+| **G3** | Multi-Tenant Persistence, SQLite WAL Backup/Restore, PG RLS Contract | `tests/unit/sprint3-db-contract.test.ts`, `tests/e2e/sprint5-release-hardening.test.ts` | **`passed`** (SQLite + Memory + contract; live PG pending G2) | Yes |
+| **G4** | Secrets, `npm audit`, RBAC, Epistemic Authority, Zero Client Certifier | `scan:secrets`, `audit`, `arch:check-epistemic-authority`, `seal-integrity-sweep.sh` | **`passed`** | Yes |
+| **G5** | Typecheck, ESLint, Policy Scripts, Python QA (`ruff`/`mypy`/`pytest`), Coverage >=90% | Local TS/Vitest/Policy/Stdlib-Python checks + CI `python-qa` | **`blocked`** (`ruff`/`mypy`/`pytest` absent locally) | Yes |
+| **W4** | Two-Browser Isolated Chromium Yjs CRDT Convergence E2E | `e2e/collab-w4.spec.mjs` (`playwright-w4-collab`) | **`blocked`** (`playwright` & Chromium absent locally) | Yes |
+| **Lean Replay** | External `elan`/`lake`/`leanchecker`/`SafeVerify`/`Comparator` | `.github/workflows/ci.yml` (`lean-external-replay`) | **`skipped_env`** / **`blocked`** locally | Optional unless `REQUIRE_LEAN_REPLAY=true` |
+| **SonarCloud** | External SonarCloud analysis | Excluded by user scope decision | **`excluded`** | No (excluded) |
 
 ---
 
 ## 3. Promotion Runbook (`2.3.0-rc` -> `2.3.0-ga`) on GitHub Actions / Docker Host
 
 ```bash
-# 1. Verify full local gate suite on clean git commit SHA
+# 1. Verify full local & supply-chain policy gates on a clean git commit SHA
 npm ci --ignore-scripts
-npm run check:version && npm run scan:secrets && npm audit --audit-level=high
+npm run check:version && npm run check:node-toolchain
+npm run check:lockfile -- --strict-integrity && npm run test:security:lockfile-policy
+npm run scan:secrets && npm audit --audit-level=high
 npm run lint && npm run check:no-skips && npm run arch:check && npm run arch:check-epistemic-authority && npm run contracts:check
-ruff check . && mypy schemas server/src/services/leancert && pytest
+ruff check . && mypy schemas/ server/src/services/leancert/ scripts/verify-python-contracts.py tests/phase-14/python/ && pytest
 
-# 2. Validate builds, bundle, V8 coverage (>= 90%), mutation suite & Python boundary parity
+# 2. Validate builds, bundle, V8 coverage (>= 90%), suites & epistemic seal sweep
 npm run build && npm run build:server && npm run build:runners && npm run bundle:measure
 npm run test:coverage && npm test && npm run test:extended && npm run test:phase15 && npm run test:mcp
-npx tsx scripts/verify-all.ts --mutation-subset
-python3 scripts/verify-python-contracts.py
+bash scripts/seal-integrity-sweep.sh
 
-# 3. Execute external PostgreSQL, Docker G1/G2 & Playwright W4 gates on CI host
-RUN_COMPOSE_STACK=true RUN_PLAYWRIGHT_W4=true ./scripts/ci-docker-gate.sh
-# Plus SonarCloud quality gate + CodeQL workflow green on the exact candidate commit SHA
+# 3. Execute G0 provenance, G1/G2 Docker stack (with verified immutable digest) & W4 Playwright
+./scripts/ci-provenance-g0.sh
+RUN_COMPOSE_STACK=true KIMINA_SERVER_IMAGE=<registry>/kimina@sha256:<64-hex> ./scripts/ci-docker-gate.sh
+npx --yes playwright test --config=playwright.config.mjs e2e/collab-w4.spec.mjs
 ```

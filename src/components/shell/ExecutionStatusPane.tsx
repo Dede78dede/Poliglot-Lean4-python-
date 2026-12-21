@@ -24,10 +24,27 @@ function renderCompletionBadge(executionState: ExecutionState): React.JSX.Elemen
     if (executionState.language === LANGUAGES.PYTHON) {
       return <Badge variant="verified">PYTHON WASM PASSED</Badge>;
     }
-    if (executionState.result.simulated) {
+    const { result } = executionState;
+    if (result.executionLevel === 'preflight_blocked') {
+      return <Badge variant="error">PREFLIGHT BLOCKED (NO ENGINES RUN)</Badge>;
+    }
+    if (
+      result.executionLevel === 'consensus_certified' &&
+      result.verified === true &&
+      result.certification === 'SEAL_KERNEL_VERIFIED_TIER5'
+    ) {
+      return <Badge variant="verified">CONSENSUS CERTIFIED (TIER-5)</Badge>;
+    }
+    if (result.executionLevel === 'consensus_rejected') {
+      return <Badge variant="error">CONSENSUS REJECTED</Badge>;
+    }
+    if (result.executionLevel === 'consensus_unconfirmed') {
+      return <Badge variant="warning">CONSENSUS UNCONFIRMED (NOT CERTIFIED)</Badge>;
+    }
+    if (result.simulated) {
       return <Badge variant="warning">{EPISTEMIC_BADGES.SIMULATED_NON_CERTIFYING}</Badge>;
     }
-    if (executionState.result.status === 'success' && executionState.result.exitCode === 0) {
+    if (result.status === 'success' && result.exitCode === 0) {
       return <Badge variant="warning">KIMINA PASSED (SINGLE ENGINE — CONSENSUS REQUIRED)</Badge>;
     }
     return <Badge variant="error">{EPISTEMIC_BADGES.UNVERIFIED}</Badge>;

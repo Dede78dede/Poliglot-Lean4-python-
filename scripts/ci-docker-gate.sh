@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# External Release Gate 2.3.0 GA — Docker, Provenance & W4 Verification Harness
-# Closes G0 (Git/Lockfile Provenance), G1/G2 (Live Container Kimina + Lake),
-# and W4 (Real-Time Collaborative WebSocket / Browser E2E).
+# External Release Gate 2.3.0 GA — G1/G2 Docker Compose & Isolation Harness
+# Validates Compose topology, builds the Studio image, and (when
+# RUN_COMPOSE_STACK=true) boots live Kimina + Lean Runner + Pantograph + Studio
+# containers and asserts real /healthz + /readyz readiness.
+# Never falls back to placeholder image digests or static auth tokens.
 # ==============================================================================
 set -euo pipefail
 
@@ -20,12 +22,32 @@ cleanup() {
 }
 trap cleanup EXIT
 
+validate_kimina_image_digest() {
+  local img="${1:-}"
+  if [ -z "$img" ]; then
+    return 1
+  fi
+  if echo "$img" | grep -qE ':latest\b'; then
+    echo "❌ KIMINA_SERVER_IMAGE must not use a floating :latest tag." >&2
+    return 2
+  fi
+  if ! echo "$img" | grep -qE '^[^[:space:]]+@sha256:[0-9a-f]{64}$'; then
+    echo "❌ KIMINA_SERVER_IMAGE must be pinned to an immutable @sha256:<64-hex> digest." >&2
+    return 3
+  fi
+  if echo "$img" | grep -qE '@sha256:0{64}$'; then
+    echo "❌ KIMINA_SERVER_IMAGE must not use an all-zero placeholder SHA-256 digest." >&2
+    return 4
+  fi
+  return 0
+}
+
 echo "========================================================"
-echo "Polyglot Code Studio — Release Gate 2.3.0 GA (G0/G1/G2/W4)"
+echo "Polyglot Code Studio — G1/G2 Docker Integration Gate"
 echo "========================================================"
 
 # ------------------------------------------------------------------------------
-# G0: Provenance, Lockfile Integrity & Production Secret Guard
+# Provenance Metadata & Compose Static Hygiene
 # ------------------------------------------------------------------------------
 GIT_SHA="UNAVAILABLE_NO_GIT"
 if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
@@ -34,14 +56,37 @@ fi
 
 LOCKFILE_SHA256="$(node -e "const c=require('node:crypto'),f=require('node:fs');console.log(c.createHash('sha256').update(f.readFileSync('package-lock.json')).digest('hex'))")"
 NODE_VERSION="$(node -v)"
+CANDIDATE_VERSION="$(node -e "const f=require('node:fs');console.log(JSON.parse(f.readFileSync('package.json','utf8')).version)")"
 
-# Verify no floating :latest tags in Docker Compose descriptors
 if grep -nE 'image:\s+\S+:latest\b' docker-compose.yml docker-compose.gateway.yml; then
-  echo "❌ G0 FAILED: Floating :latest image reference detected in compose configuration."
+  echo "❌ G1/G2 FAILED: Floating :latest image reference detected in compose configuration."
   exit 1
 fi
 
-echo "✓ G0 Provenance verified: gitSha=${GIT_SHA} node=${NODE_VERSION} lockfileSha256=${LOCKFILE_SHA256}"
+if grep -nE '@sha256:0{64}\b' docker-compose.yml docker-compose.gateway.yml; then
+  echo "❌ G1/G2 FAILED: Placeholder all-zero SHA-256 digest detected in compose configuration."
+  exit 1
+fi
+
+# ------------------------------------------------------------------------------
+# Validate Immutable Kimina Digest (Fail Closed in Live Stack Mode)
+# ------------------------------------------------------------------------------
+KIMINA_DIGEST_STATUS="missing"
+RAW_KIMINA_IMAGE="${KIMINA_SERVER_IMAGE:-}"
+if [ -n "$RAW_KIMINA_IMAGE" ]; then
+  if validate_kimina_image_digest "$RAW_KIMINA_IMAGE"; then
+    KIMINA_DIGEST_STATUS="validated_digest"
+  else
+    KIMINA_DIGEST_STATUS="invalid_digest"
+    if [ "$RUN_COMPOSE_STACK" = "true" ]; then
+      echo "❌ G1/G2 FAILED: Refusing live Compose run with invalid KIMINA_SERVER_IMAGE."
+      exit 1
+    fi
+  fi
+elif [ "$RUN_COMPOSE_STACK" = "true" ]; then
+  echo "❌ G1/G2 FAILED: KIMINA_SERVER_IMAGE must be set to a verified immutable @sha256:<64-hex> digest when RUN_COMPOSE_STACK=true."
+  exit 1
+fi
 
 # ------------------------------------------------------------------------------
 # G1/G2: Docker Image & Compose Stack Verification
@@ -50,19 +95,26 @@ DOCKER_AVAILABLE="false"
 COMPOSE_VALIDATED="false"
 KIMINA_GATE_STATUS="skipped_no_docker"
 LEAN_RUNNER_GATE_STATUS="skipped_no_docker"
+STACK_READY="false"
 
 if command -v docker >/dev/null 2>&1; then
   DOCKER_AVAILABLE="true"
   export POLYGLOT_PROVENANCE_SECRET="${POLYGLOT_PROVENANCE_SECRET:-$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")}"
   export POLYGLOT_SETTINGS_ENCRYPTION_KEY="${POLYGLOT_SETTINGS_ENCRYPTION_KEY:-$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")}"
   export CORS_ORIGINS="${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}"
-  export LEAN_RUNNER_AUTH_TOKEN="${LEAN_RUNNER_AUTH_TOKEN:-ci-lean-runner-token-2026}"
-  export KIMINA_AUTH_TOKEN="${KIMINA_AUTH_TOKEN:-ci-kimina-token-2026}"
-  export KIMINA_SERVER_IMAGE="${KIMINA_SERVER_IMAGE:-projectnumina/kimina-lean-server@sha256:0000000000000000000000000000000000000000000000000000000000000000}"
+  export LEAN_RUNNER_AUTH_TOKEN="${LEAN_RUNNER_AUTH_TOKEN:-$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")}"
+  export KIMINA_AUTH_TOKEN="${KIMINA_AUTH_TOKEN:-$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")}"
 
-  docker compose config -q
-  COMPOSE_VALIDATED="true"
-  echo "✓ Docker Compose topology validated (isolated lean-isolated-net + non-root containers)"
+  if [ "$KIMINA_DIGEST_STATUS" = "validated_digest" ]; then
+    export KIMINA_SERVER_IMAGE="$RAW_KIMINA_IMAGE"
+    docker compose config -q
+    COMPOSE_VALIDATED="true"
+    echo "✓ Docker Compose topology validated (isolated lean-isolated-net + non-root containers)"
+  else
+    KIMINA_GATE_STATUS="blocked_missing_kimina_digest"
+    LEAN_RUNNER_GATE_STATUS="blocked_missing_kimina_digest"
+    echo "ℹ KIMINA_SERVER_IMAGE not set to a verified digest — skipping live Compose config validation."
+  fi
 
   docker build -t polyglot-code-studio:ga-gate .
   echo "✓ Multi-stage Node 22 Studio container built cleanly"
@@ -71,10 +123,17 @@ if command -v docker >/dev/null 2>&1; then
     docker compose up -d studio lean-runner kimina-backend pantograph
     for attempt in $(seq 1 30); do
       if curl -fsS http://127.0.0.1:3000/readyz >/dev/null 2>&1; then
+        STACK_READY="true"
         break
       fi
       sleep 2
     done
+    if [ "$STACK_READY" != "true" ]; then
+      echo "❌ G1/G2 FAILED: Studio stack did not reach /readyz within 60s."
+      docker compose ps || true
+      docker compose logs --tail=100 || true
+      exit 1
+    fi
     curl -fsS http://127.0.0.1:3000/healthz >/dev/null
     READY_JSON="$(curl -fsS http://127.0.0.1:3000/readyz)"
     echo "$READY_JSON" | grep -q '"status":"ready"'
@@ -82,12 +141,15 @@ if command -v docker >/dev/null 2>&1; then
     LEAN_RUNNER_GATE_STATUS="passed"
     echo "✓ G1/G2 Live Compose readiness verified against Kimina & Lean runner"
   fi
+elif [ "$RUN_COMPOSE_STACK" = "true" ]; then
+  echo "❌ G1/G2 FAILED: Docker daemon unavailable while RUN_COMPOSE_STACK=true."
+  exit 1
 else
-  echo "ℹ Docker daemon unavailable locally — static G0/compose parity verified; run with RUN_COMPOSE_STACK=true in CI host."
+  echo "ℹ Docker daemon unavailable locally — static Compose hygiene verified; G1/G2 live stack requires Docker + verified KIMINA_SERVER_IMAGE."
 fi
 
 # ------------------------------------------------------------------------------
-# W4: Playwright Two-Browser Collaborative Sync Verification (Optional Live Step)
+# Optional W4 Delegate Status (Primary W4 gate runs in playwright-w4-collab job)
 # ------------------------------------------------------------------------------
 W4_STATUS="BLOCKED_EXTERNAL_INFRA"
 if [ "$RUN_PLAYWRIGHT_W4" = "true" ]; then
@@ -95,24 +157,41 @@ if [ "$RUN_PLAYWRIGHT_W4" = "true" ]; then
   W4_STATUS="playwright_passed"
 fi
 
-CANDIDATE_VERSION="$(node -e "console.log(require('./package.json').version)")"
+if [ "$RUN_COMPOSE_STACK" = "true" ] && [ "$STACK_READY" = "true" ]; then
+  OVERALL_STATUS="passed"
+elif [ "$DOCKER_AVAILABLE" != "true" ]; then
+  OVERALL_STATUS="blocked_no_docker"
+elif [ "$KIMINA_DIGEST_STATUS" != "validated_digest" ]; then
+  OVERALL_STATUS="blocked_missing_kimina_digest"
+else
+  OVERALL_STATUS="static_only"
+fi
+
+G0_STATUS="passed"
+if [ "$GIT_SHA" = "UNAVAILABLE_NO_GIT" ]; then
+  G0_STATUS="blocked_no_git"
+fi
 
 mkdir -p "$(dirname "$REPORT_PATH")"
 cat > "$REPORT_PATH" <<EOF
 {
   "releaseCandidate": "${CANDIDATE_VERSION}",
   "timestamp": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
+  "gateMode": "$([ "$RUN_COMPOSE_STACK" = "true" ] && echo "live_compose_stack" || echo "static_only")",
+  "overallStatus": "${OVERALL_STATUS}",
   "g0": {
     "gitSha": "${GIT_SHA}",
     "nodeVersion": "${NODE_VERSION}",
     "lockfileSha256": "${LOCKFILE_SHA256}",
-    "status": "$([ "$GIT_SHA" = "UNAVAILABLE_NO_GIT" ] && echo "blocked_no_git" || echo "passed")"
+    "status": "${G0_STATUS}"
   },
   "g1g2": {
     "dockerAvailable": ${DOCKER_AVAILABLE},
     "composeValidated": ${COMPOSE_VALIDATED},
+    "kiminaImageDigestStatus": "${KIMINA_DIGEST_STATUS}",
     "kimina": "${KIMINA_GATE_STATUS}",
-    "leanRunner": "${LEAN_RUNNER_GATE_STATUS}"
+    "leanRunner": "${LEAN_RUNNER_GATE_STATUS}",
+    "stackReady": ${STACK_READY}
   },
   "w4": {
     "status": "${W4_STATUS}"
@@ -120,4 +199,4 @@ cat > "$REPORT_PATH" <<EOF
 }
 EOF
 
-echo "✓ Written external gate attestation report to ${REPORT_PATH}"
+echo "✓ Written G1/G2 gate attestation report to ${REPORT_PATH} (overallStatus=${OVERALL_STATUS})"

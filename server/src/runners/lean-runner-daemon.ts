@@ -50,9 +50,29 @@ export interface LeanRunnerCommandOutput {
   readonly memoryBytes?: number;
 }
 
+export const AXIOM_AUDIT_SCHEMA_VERSION = 'polyglot.axiom-audit.v1' as const;
+const SMOKE_PROBE_TIMEOUT_MS = 10_000;
+const SMOKE_PROBE_SOURCE = [
+  'theorem __polyglot_smoke : True := trivial',
+  '#print axioms __polyglot_smoke',
+  '',
+].join('\n');
+
+export interface LeanAxiomAuditEnvelope {
+  readonly schemaVersion: typeof AXIOM_AUDIT_SCHEMA_VERSION;
+  readonly source: 'structured_kernel_output' | 'unreported';
+  readonly status: 'reported' | 'not_reported';
+  readonly declarationsAudited: number;
+  readonly observedAxioms: readonly string[];
+  readonly digestSha256: string;
+}
+
 export interface LeanRunnerSmokeResult {
   readonly ok: boolean;
   readonly availableToolchains: readonly string[];
+  readonly toolchainsAvailable?: boolean;
+  readonly smokeBuildPassed?: boolean;
+  readonly smokeProbeDurationMs?: number;
   readonly detail?: string;
 }
 
@@ -101,18 +121,91 @@ export function assertSafeSessionDirectory(sessionStoreRoot: string, sessionId: 
   return candidate;
 }
 
+export function computeAxiomAuditDigest(input: {
+  readonly schemaVersion: typeof AXIOM_AUDIT_SCHEMA_VERSION;
+  readonly status: 'reported' | 'not_reported';
+  readonly declarationsAudited: number;
+  readonly observedAxioms: readonly string[];
+}): string {
+  const canonical = JSON.stringify({
+    schemaVersion: input.schemaVersion,
+    status: input.status,
+    declarationsAudited: input.declarationsAudited,
+    observedAxioms: [...input.observedAxioms].sort(),
+  });
+  return crypto.createHash('sha256').update(canonical, 'utf8').digest('hex');
+}
+
+export function buildAxiomAuditEnvelope(output: string): LeanAxiomAuditEnvelope {
+  const observed = new Set<string>();
+  let declarationsAudited = 0;
+
+  const listRe = /depends on axioms:\s*\[([^\]]*)\]/gi;
+  let match: RegExpExecArray | null;
+  while ((match = listRe.exec(output)) !== null) {
+    declarationsAudited += 1;
+    const rawList = match[1] ?? '';
+    for (const item of rawList.split(',')) {
+      const cleaned = item.trim();
+      if (cleaned) {
+        observed.add(cleaned);
+      }
+    }
+  }
+
+  const zeroRe = /does not depend on any axioms/gi;
+  while (zeroRe.exec(output) !== null) {
+    declarationsAudited += 1;
+  }
+
+  const observedAxioms = Array.from(observed).sort();
+  const status: 'reported' | 'not_reported' =
+    declarationsAudited > 0 ? 'reported' : 'not_reported';
+  const source: 'structured_kernel_output' | 'unreported' =
+    declarationsAudited > 0 ? 'structured_kernel_output' : 'unreported';
+
+  return {
+    schemaVersion: AXIOM_AUDIT_SCHEMA_VERSION,
+    source,
+    status,
+    declarationsAudited,
+    observedAxioms,
+    digestSha256: computeAxiomAuditDigest({
+      schemaVersion: AXIOM_AUDIT_SCHEMA_VERSION,
+      status,
+      declarationsAudited,
+      observedAxioms,
+    }),
+  };
+}
+
+export function verifyAxiomAuditEnvelopeDigest(
+  envelope: LeanAxiomAuditEnvelope,
+): boolean {
+  if (envelope.schemaVersion !== AXIOM_AUDIT_SCHEMA_VERSION) {
+    return false;
+  }
+  if (!Array.isArray(envelope.observedAxioms)) {
+    return false;
+  }
+  if (!Number.isInteger(envelope.declarationsAudited) || envelope.declarationsAudited < 0) {
+    return false;
+  }
+  const expected = computeAxiomAuditDigest({
+    schemaVersion: envelope.schemaVersion,
+    status: envelope.status,
+    declarationsAudited: envelope.declarationsAudited,
+    observedAxioms: envelope.observedAxioms,
+  });
+  return envelope.digestSha256 === expected;
+}
+
 export function extractObservedAxioms(output: string): string[] | undefined {
-  const match = output.match(/depends on axioms:\s*\[([^\]]*)\]/i);
-  if (match && match[1] !== undefined) {
-    return match[1]
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
+  const envelope = buildAxiomAuditEnvelope(output);
+  if (envelope.status !== 'reported') {
+    return undefined;
   }
-  if (/does not depend on any axioms/i.test(output)) {
-    return [];
-  }
-  return undefined;
+  return [...envelope.observedAxioms];
 }
 
 export async function defaultExecuteBuild(input: LeanRunnerBuildInput): Promise<LeanRunnerCommandOutput> {
@@ -169,34 +262,117 @@ export async function defaultExecuteBuild(input: LeanRunnerBuildInput): Promise<
 }
 
 export async function defaultRunSmokeCheck(toolchains: readonly string[]): Promise<LeanRunnerSmokeResult> {
-  return new Promise<LeanRunnerSmokeResult>((resolve) => {
+  const installedLines = await new Promise<{ ok: boolean; lines: string[]; detail?: string }>((resolve) => {
     execFile(
       'elan',
       ['toolchain', 'list'],
       { timeout: 4000, maxBuffer: 256 * 1024 },
       (err, stdout, stderr) => {
         if (err) {
-          resolve({
-            ok: false,
-            availableToolchains: [],
-            detail: stderr || err.message,
-          });
+          resolve({ ok: false, lines: [], detail: stderr || err.message });
           return;
         }
-        const installedLines = stdout
+        const lines = stdout
           .split('\n')
           .map((line) => line.trim())
           .filter(Boolean);
-        const matched = toolchains.filter((tc) =>
-          installedLines.some((line) => line.includes(tc)),
-        );
-        resolve({
-          ok: matched.length > 0 || installedLines.length > 0,
-          availableToolchains: matched.length > 0 ? matched : toolchains,
-        });
+        resolve({ ok: true, lines });
       },
     );
   });
+
+  if (!installedLines.ok) {
+    return {
+      ok: false,
+      toolchainsAvailable: false,
+      smokeBuildPassed: false,
+      availableToolchains: [],
+      detail: installedLines.detail ?? 'Failed to list elan toolchains.',
+    };
+  }
+
+  const matched = toolchains.filter((tc) =>
+    installedLines.lines.some((line) => line.includes(tc)),
+  );
+
+  if (matched.length === 0) {
+    return {
+      ok: false,
+      toolchainsAvailable: false,
+      smokeBuildPassed: false,
+      availableToolchains: [],
+      detail: `None of the requested Lean toolchains (${toolchains.join(', ')}) are installed.`,
+    };
+  }
+
+  const probeToolchain = matched[0]!;
+  const elanRef = formatElanToolchain(probeToolchain);
+  const probeStart = performance.now();
+
+  const smokeProbe = await new Promise<{
+    exitCode: number;
+    stdout: string;
+    stderr: string;
+    durationMs: number;
+  }>((resolve) => {
+    const child = execFile(
+      'elan',
+      ['run', elanRef, 'lean', '--stdin'],
+      { timeout: SMOKE_PROBE_TIMEOUT_MS, maxBuffer: 256 * 1024 },
+      (err, stdout, stderr) => {
+        const durationMs = Math.max(1, Math.round(performance.now() - probeStart));
+        if (!err) {
+          resolve({ exitCode: 0, stdout, stderr, durationMs });
+          return;
+        }
+        const errWithCode = err as NodeJS.ErrnoException & { code?: number | string };
+        const numericCode =
+          typeof errWithCode.code === 'number' && Number.isInteger(errWithCode.code)
+            ? errWithCode.code
+            : 1;
+        resolve({
+          exitCode: numericCode,
+          stdout,
+          stderr: stderr || err.message,
+          durationMs,
+        });
+      },
+    );
+    if (child.stdin) {
+      child.stdin.on('error', () => {
+        // Ignore EPIPE when child exits before consuming stdin; exit handler reports failure.
+      });
+      child.stdin.write(SMOKE_PROBE_SOURCE);
+      child.stdin.end();
+    }
+  });
+
+  const audit = buildAxiomAuditEnvelope(`${smokeProbe.stdout}\n${smokeProbe.stderr}`);
+  const smokePassed =
+    smokeProbe.exitCode === 0 &&
+    audit.status === 'reported' &&
+    audit.observedAxioms.length === 0;
+
+  if (!smokePassed) {
+    return {
+      ok: false,
+      toolchainsAvailable: true,
+      smokeBuildPassed: false,
+      availableToolchains: matched,
+      smokeProbeDurationMs: smokeProbe.durationMs,
+      detail:
+        smokeProbe.stderr.trim() ||
+        `Smoke kernel probe failed for ${probeToolchain} (exitCode=${smokeProbe.exitCode}, axiomStatus=${audit.status}).`,
+    };
+  }
+
+  return {
+    ok: true,
+    toolchainsAvailable: true,
+    smokeBuildPassed: true,
+    availableToolchains: matched,
+    smokeProbeDurationMs: smokeProbe.durationMs,
+  };
 }
 
 function readJsonBody(req: IncomingMessage, maxBytes = MAX_REQUEST_BYTES): Promise<Record<string, unknown>> {
@@ -264,7 +440,8 @@ export function createLeanRunnerHandler(deps: LeanRunnerDaemonDependencies = {})
   const authToken = (deps.authToken ?? process.env['LEAN_RUNNER_AUTH_TOKEN'] ?? '').trim();
   const isProduction = deps.isProduction ?? process.env['NODE_ENV'] === 'production';
   const installedToolchains = deps.installedToolchains ?? [...AVAILABLE_LEAN_TOOLCHAINS];
-  const imageDigest = deps.imageDigest ?? process.env['LEAN_RUNNER_IMAGE_DIGEST'] ?? 'lean-runner-node22';
+  const rawImageDigest = (deps.imageDigest ?? process.env['LEAN_RUNNER_IMAGE_DIGEST'] ?? '').trim();
+  const imageDigest = rawImageDigest.length > 0 ? rawImageDigest : undefined;
   const buildTimeoutMs = deps.buildTimeoutMs ?? Number(process.env['LEAN_BUILD_TIMEOUT_MS'] ?? DEFAULT_BUILD_TIMEOUT_MS);
   const executeBuild = deps.executeBuild ?? defaultExecuteBuild;
   const runSmokeCheck = deps.runSmokeCheck ?? defaultRunSmokeCheck;
@@ -286,21 +463,36 @@ export function createLeanRunnerHandler(deps: LeanRunnerDaemonDependencies = {})
 
     if (method === 'GET' && reqUrl.pathname === '/readyz') {
       const smoke = await runSmokeCheck(installedToolchains);
-      if (smoke.ok) {
+      const toolchainsAvailable = smoke.toolchainsAvailable ?? smoke.availableToolchains.length > 0;
+      const smokeBuildPassed = smoke.smokeBuildPassed ?? smoke.ok;
+      const ready = smoke.ok && smokeBuildPassed;
+      if (ready) {
         writeJson(res, 200, {
           status: 'ready',
+          toolchainsAvailable,
           smokeBuildPassed: true,
           toolchains: smoke.availableToolchains,
           defaultToolchain: DEFAULT_LEAN_TOOLCHAIN,
           sessionStoreRoot,
           mathlibCacheAvailable: fs.existsSync(mathlibCacheDir),
-          imageDigest,
+          imageDigestConfigured: Boolean(imageDigest),
+          ...(imageDigest ? { imageDigest } : {}),
+          ...(smoke.smokeProbeDurationMs !== undefined
+            ? { smokeProbeDurationMs: smoke.smokeProbeDurationMs }
+            : {}),
           timestamp: new Date().toISOString(),
         });
       } else {
         writeJson(res, 503, {
           status: 'not_ready',
+          toolchainsAvailable,
           smokeBuildPassed: false,
+          toolchains: smoke.availableToolchains,
+          imageDigestConfigured: Boolean(imageDigest),
+          ...(imageDigest ? { imageDigest } : {}),
+          ...(smoke.smokeProbeDurationMs !== undefined
+            ? { smokeProbeDurationMs: smoke.smokeProbeDurationMs }
+            : {}),
           error: smoke.detail ?? 'Lean toolchain smoke verification failed',
           timestamp: new Date().toISOString(),
         });
@@ -377,7 +569,7 @@ export function createLeanRunnerHandler(deps: LeanRunnerDaemonDependencies = {})
         mathlibCacheDir,
       });
 
-      const observedAxioms = extractObservedAxioms(`${result.stdout}\n${result.stderr}`);
+      const axiomAuditEnvelope = buildAxiomAuditEnvelope(`${result.stdout}\n${result.stderr}`);
 
       writeJson(res, 200, {
         stdout: result.stdout,
@@ -386,9 +578,12 @@ export function createLeanRunnerHandler(deps: LeanRunnerDaemonDependencies = {})
         durationMs: result.durationMs,
         toolchain: requestedToolchain,
         toolchains: installedToolchains,
-        imageDigest,
+        ...(imageDigest ? { imageDigest } : {}),
         ...(result.memoryBytes !== undefined ? { memoryBytes: result.memoryBytes } : {}),
-        ...(observedAxioms !== undefined ? { axioms: observedAxioms } : {}),
+        axiomAuditEnvelope,
+        ...(axiomAuditEnvelope.status === 'reported'
+          ? { axioms: [...axiomAuditEnvelope.observedAxioms] }
+          : {}),
       });
       return;
     }

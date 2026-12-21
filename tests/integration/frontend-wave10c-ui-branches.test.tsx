@@ -678,13 +678,16 @@ describe('Wave 10C — UI Modals, Explorer, Tabs & App Shell Branch Coverage', (
       defaultRole: APP_ROLES.VIEWER,
       usersCount: 1,
     });
-    vi.spyOn(leanExecutor, 'executeLean').mockResolvedValue({
+    vi.spyOn(leanExecutor, 'executeLeanConsensus').mockResolvedValue({
+      status: 'success',
       stdout: 'lean verified ok',
       stderr: '',
       exitCode: 0,
       durationMs: 15,
       verified: true,
       simulated: false,
+      executionLevel: 'consensus_certified',
+      certification: 'SEAL_KERNEL_VERIFIED_TIER5',
     });
 
     const appView = render(<App />);

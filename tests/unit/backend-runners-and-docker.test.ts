@@ -232,7 +232,7 @@ describe('Sprint 1: Node 22 Runner Daemons & Container Hardening Linter', () => 
       };
       expect(okBody.exitCode).toBe(0);
       expect(okBody.toolchain).toBe('v4.35.0');
-      expect(okBody.axioms).toEqual(['propext', 'Classical.choice']);
+      expect(okBody.axioms).toEqual(['Classical.choice', 'propext']);
       expect(okBody.memoryBytes).toBe(4096);
 
       // 8. Valid build with zero axioms reported, plus build omitting memoryBytes & axioms
@@ -288,8 +288,8 @@ describe('Sprint 1: Node 22 Runner Daemons & Container Hardening Linter', () => 
       expect(extractObservedAxioms('no axiom info here')).toBeUndefined();
       expect(extractObservedAxioms('thm does not depend on any axioms')).toEqual([]);
       expect(extractObservedAxioms('thm depends on axioms: [propext, Quot.sound]')).toEqual([
-        'propext',
         'Quot.sound',
+        'propext',
       ]);
 
       // Missing elan branch
@@ -313,12 +313,16 @@ describe('Sprint 1: Node 22 Runner Daemons & Container Hardening Linter', () => 
         });
         expect(buildMissing.exitCode).toBe(1);
 
-        // Mock elan binary: success for toolchain list & build target, fallback lines, non-zero, and timeout
+        // Mock elan binary: success for toolchain list, real bounded lean --stdin smoke probe, build target, non-zero, and timeout
         fs.writeFileSync(
           elanBin,
           `#!/bin/sh
 if [ "$1" = "toolchain" ]; then
   echo "leanprover/lean4:v4.35.0 (default)"
+  exit 0
+fi
+if [ "$3" = "lean" ] && [ "$4" = "--stdin" ]; then
+  echo "'__polyglot_smoke' does not depend on any axioms"
   exit 0
 fi
 if [ "$5" = "Main" ] || [ -z "$5" ]; then
@@ -336,10 +340,15 @@ exit 3
 
         const smokeMatched = await defaultRunSmokeCheck(['v4.35.0']);
         expect(smokeMatched.ok).toBe(true);
+        expect(smokeMatched.toolchainsAvailable).toBe(true);
+        expect(smokeMatched.smokeBuildPassed).toBe(true);
         expect(smokeMatched.availableToolchains).toContain('v4.35.0');
 
-        const smokeUnmatchedButPresent = await defaultRunSmokeCheck(['v4.99.0']);
-        expect(smokeUnmatchedButPresent.ok).toBe(true);
+        const smokeUnmatched = await defaultRunSmokeCheck(['v4.99.0']);
+        expect(smokeUnmatched.ok).toBe(false);
+        expect(smokeUnmatched.toolchainsAvailable).toBe(false);
+        expect(smokeUnmatched.smokeBuildPassed).toBe(false);
+        expect(smokeUnmatched.availableToolchains).toEqual([]);
 
         const buildOk = await defaultExecuteBuild({
           sessionId: 's-ok',

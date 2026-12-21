@@ -168,7 +168,7 @@ def evaluate_claim(
 
 
 def main() -> None:
-    """CLI entrypoint for subprocess invocation from LeanCertBridge."""
+    """Execute the CLI entrypoint for subprocess invocation from LeanCertBridge."""
     if len(sys.argv) <= 1:
         print(json.dumps({"verified": False, "error": "MISSING_PAYLOAD"}))
         return

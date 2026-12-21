@@ -277,6 +277,51 @@ function makeMockFetch(cfg: MockFetchConfig = {}) {
         }
         return json({ settings: settingsStore.getSnapshot().settings, editable: true });
       }
+      if (url.includes('/api/v1/lean/consensus')) {
+        if (leanMode === 'error') {
+          return json({ error: 'LEAN_EXECUTION_FAILED', detail: 'Lean syntax crash' }, 500);
+        }
+        if (leanMode === 'verified') {
+          return json({
+            protocolVersion: 'polyglot.verification.v1',
+            requestId: rawBody.requestId || 'req-wave6',
+            verdict: 'confirmed_valid',
+            verified: true,
+            seal: 'SEAL_KERNEL_VERIFIED_TIER5',
+            axiomPolicyCompliance: true,
+            enginesConsulted: ['kimina', 'lake_runner'],
+            consensusAchieved: true,
+            reason: 'All goals accomplished',
+            diagnostics: [],
+          });
+        }
+        if (leanMode === 'unverified') {
+          return json({
+            protocolVersion: 'polyglot.verification.v1',
+            requestId: rawBody.requestId || 'req-wave6',
+            verdict: 'confirmed_invalid',
+            verified: false,
+            seal: null,
+            axiomPolicyCompliance: false,
+            enginesConsulted: ['kimina', 'lake_runner'],
+            consensusAchieved: false,
+            reason: 'warning: sorry used',
+            diagnostics: ['sorry'],
+          });
+        }
+        return json({
+          protocolVersion: 'polyglot.verification.v1',
+          requestId: rawBody.requestId || 'req-wave6',
+          verdict: 'unconfirmed',
+          verified: false,
+          seal: null,
+          axiomPolicyCompliance: false,
+          enginesConsulted: [],
+          consensusAchieved: false,
+          reason: 'Engines unavailable (unconfirmed)',
+          diagnostics: [],
+        });
+      }
       if (url.includes('/api/v1/lean/execute')) {
         if (leanMode === 'error') {
           return json({ error: 'LEAN_EXECUTION_FAILED', message: 'Lean syntax crash' }, 500);
@@ -368,17 +413,17 @@ describe('Frontend Wave 6 App Core, SettingsModal, AuthModal, NotebookPanel & CA
     await waitFor(() => expect(screen.getByText(/· ADMIN/)).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: /Chiudi finestra accesso/i }));
 
-    // Simulated Lean execution + verified + unverified + error branches
+    // Consensus Lean execution: unconfirmed, certified, rejected, and error branches
     fireEvent.click(screen.getByRole('button', { name: /Verify Proof/i }));
-    await waitFor(() => expect(screen.getByText(/simulation fallback mode/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/CONSENSUS UNCONFIRMED/i)).toBeTruthy());
 
     mockFetch.setLeanMode('verified');
     fireEvent.click(screen.getByRole('button', { name: /Verify Proof/i }));
-    await waitFor(() => expect(screen.getByText(/KIMINA PASSED/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/CONSENSUS CERTIFIED \(TIER-5\)/i)).toBeTruthy());
 
     mockFetch.setLeanMode('unverified');
     fireEvent.click(screen.getByRole('button', { name: /Verify Proof/i }));
-    await waitFor(() => expect(screen.getByText(/All goals accomplished|warning: sorry used|EXECUTION FAILED/i)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/CONSENSUS REJECTED/i)).toBeTruthy());
 
     mockFetch.setLeanMode('error');
     fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });

@@ -25,7 +25,11 @@ export function OutputPane({
   const exitCode = result?.exitCode ?? (executionError ? 1 : null);
   const durationMs = result?.durationMs;
   const isSimulated = result?.simulated ?? false;
-  const isVerified = result?.verified ?? false;
+  const executionLevel = result?.executionLevel;
+  const isConsensusCertified =
+    executionLevel === 'consensus_certified' &&
+    result?.verified === true &&
+    result?.certification === 'SEAL_KERNEL_VERIFIED_TIER5';
 
   const handleCopy = () => {
     const textToCopy = [
@@ -150,14 +154,47 @@ export function OutputPane({
         </div>
       )}
 
-      {isVerified && (
+      {isConsensusCertified && (
         <div
           role="status"
           aria-live="polite"
           className="flex items-center gap-2 px-3 py-1.5 bg-emerald-950/60 border-b border-emerald-800/80 text-emerald-300 text-xs font-sans font-medium"
         >
           <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>✓ FORMALLY VERIFIED: Proof complete without sorry or errors.</span>
+          <span>✓ CONSENSUS CERTIFIED (TIER-5): Dual-engine adjudication confirmed valid proof with compliant axioms.</span>
+        </div>
+      )}
+
+      {executionLevel === 'preflight_blocked' && (
+        <div
+          role="alert"
+          aria-live="polite"
+          className="flex items-center gap-2 px-3 py-1.5 bg-rose-950/60 border-b border-rose-800/80 text-rose-300 text-xs font-sans font-medium"
+        >
+          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+          <span>PREFLIGHT BLOCKED: Unproven obligation rejected before invoking verification engines.</span>
+        </div>
+      )}
+
+      {executionLevel === 'consensus_rejected' && (
+        <div
+          role="alert"
+          aria-live="polite"
+          className="flex items-center gap-2 px-3 py-1.5 bg-rose-950/60 border-b border-rose-800/80 text-rose-300 text-xs font-sans font-medium"
+        >
+          <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+          <span>CONSENSUS REJECTED: Proof failed dual-engine verification or axiom policy compliance.</span>
+        </div>
+      )}
+
+      {executionLevel === 'consensus_unconfirmed' && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2 px-3 py-1.5 bg-amber-950/60 border-b border-amber-800/80 text-amber-300 text-xs font-sans font-medium"
+        >
+          <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+          <span>CONSENSUS UNCONFIRMED: Dual-engine certification unavailable or inconclusive (not certified).</span>
         </div>
       )}
 

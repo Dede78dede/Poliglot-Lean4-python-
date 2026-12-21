@@ -20,6 +20,11 @@ import {
 import { ENGINE_MODES } from '../../../shared/types/verification-ui';
 import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
+import {
+  buildAxiomAuditEnvelope,
+  verifyAxiomAuditEnvelopeDigest,
+  type LeanAxiomAuditEnvelope,
+} from '../runners/lean-runner-daemon';
 
 const logger = createLogger('lean-project-runner');
 
@@ -77,6 +82,7 @@ export interface LeanBuildResultData {
   readonly toolchain?: string;
   readonly imageDigest?: string;
   readonly axioms?: readonly string[];
+  readonly axiomAuditEnvelope?: LeanAxiomAuditEnvelope;
 }
 
 export class LeanProjectRunner {
@@ -180,8 +186,16 @@ export class LeanProjectRunner {
       }
       const res = await fetch(`${this.config.runnerUrl}/readyz`, { headers, signal: controller.signal });
       if (!res.ok) return false;
-      const body = (await res.json()) as { status?: string; smokeBuildPassed?: boolean };
-      return body.status === 'ready' && body.smokeBuildPassed === true;
+      const body = (await res.json()) as {
+        status?: string;
+        smokeBuildPassed?: boolean;
+        toolchainsAvailable?: boolean;
+      };
+      return (
+        body.status === 'ready' &&
+        body.smokeBuildPassed === true &&
+        body.toolchainsAvailable !== false
+      );
     } catch {
       return false;
     } finally {
@@ -198,17 +212,26 @@ export class LeanProjectRunner {
     const explicitAxioms = result.axioms;
     let observedAxioms: string[] = [];
     let extracted = false;
+    let envelopeTampered = false;
 
-    if (Array.isArray(explicitAxioms)) {
-      observedAxioms = explicitAxioms.map((a) => a.trim()).filter(Boolean);
+    if (result.axiomAuditEnvelope !== undefined) {
+      if (!verifyAxiomAuditEnvelopeDigest(result.axiomAuditEnvelope)) {
+        envelopeTampered = true;
+      } else if (result.axiomAuditEnvelope.status === 'reported') {
+        observedAxioms = Array.from(
+          new Set(result.axiomAuditEnvelope.observedAxioms.map((a) => a.trim()).filter(Boolean)),
+        ).sort();
+        extracted = true;
+      }
+    } else if (Array.isArray(explicitAxioms)) {
+      observedAxioms = Array.from(
+        new Set(explicitAxioms.map((a) => a.trim()).filter(Boolean)),
+      ).sort();
       extracted = true;
     } else {
-      const match = output.match(/depends on axioms:\s*\[([^\]]*)\]/i);
-      if (match && match[1] !== undefined) {
-        observedAxioms = match[1].split(',').map((s) => s.trim()).filter(Boolean);
-        extracted = true;
-      } else if (/does not depend on any axioms/i.test(output)) {
-        observedAxioms = [];
+      const parsedEnvelope = buildAxiomAuditEnvelope(output);
+      if (parsedEnvelope.status === 'reported') {
+        observedAxioms = [...parsedEnvelope.observedAxioms];
         extracted = true;
       }
     }
@@ -217,25 +240,32 @@ export class LeanProjectRunner {
 
     const axiomAudit: AxiomAuditReport = result.fallback
       ? { status: 'not_run', observedAxioms: [], allowedAxioms: [...STANDARD_AXIOM_ALLOWLIST] }
-      : !extracted
+      : envelopeTampered
         ? {
-            status: 'not_run',
+            status: 'failed',
             observedAxioms: [],
             allowedAxioms: [...STANDARD_AXIOM_ALLOWLIST],
-            violations: ['Axiom audit telemetry not reported by Lake build output.'],
+            violations: ['AXIOM_AUDIT_DIGEST_MISMATCH'],
           }
-        : violations.length > 0 || hasSorry
+        : !extracted
           ? {
-              status: 'failed',
-              observedAxioms,
+              status: 'not_run',
+              observedAxioms: [],
               allowedAxioms: [...STANDARD_AXIOM_ALLOWLIST],
-              violations: [...violations, ...(hasSorry ? ['sorryAx'] : [])],
+              violations: ['Axiom audit telemetry not reported by Lake build output.'],
             }
-          : {
-              status: 'passed',
-              observedAxioms,
-              allowedAxioms: [...STANDARD_AXIOM_ALLOWLIST],
-            };
+          : violations.length > 0 || hasSorry
+            ? {
+                status: 'failed',
+                observedAxioms,
+                allowedAxioms: [...STANDARD_AXIOM_ALLOWLIST],
+                violations: [...violations, ...(hasSorry ? ['sorryAx'] : [])],
+              }
+            : {
+                status: 'passed',
+                observedAxioms,
+                allowedAxioms: [...STANDARD_AXIOM_ALLOWLIST],
+              };
 
     const diagnostics = result.stderr
       ? [{ severity: 'error' as const, message: result.stderr }]
@@ -272,6 +302,9 @@ export class LeanProjectRunner {
         ? 'inconclusive'
         : 'rejected';
 
+    const resolvedImageDigest =
+      result.imageDigest?.trim() || req.environment.lakeRunnerImageDigest?.trim() || undefined;
+
     return {
       engine: 'lake',
       contractVersion: CANONICAL_VERIFICATION_PROTOCOL,
@@ -280,7 +313,7 @@ export class LeanProjectRunner {
       sourceDigest: req.sourceDigest,
       ...(req.contextDigest !== undefined ? { contextDigest: req.contextDigest } : {}),
       ...(req.environment.manifestDigest !== undefined ? { manifestDigest: req.environment.manifestDigest } : {}),
-      imageDigest: result.imageDigest ?? req.environment.lakeRunnerImageDigest ?? 'lake-runner-live',
+      ...(resolvedImageDigest !== undefined ? { imageDigest: resolvedImageDigest } : {}),
       ...(req.targetIds !== undefined ? { targetIds: req.targetIds } : {}),
       toolchain: result.toolchain ?? req.environment.leanToolchain,
       durationMs: result.durationMs,
@@ -352,6 +385,7 @@ export class LeanProjectRunner {
         toolchain?: string;
         toolchains?: string[];
         axioms?: string[];
+        axiomAuditEnvelope?: LeanAxiomAuditEnvelope;
         imageDigest?: string;
       };
 
@@ -408,6 +442,7 @@ export class LeanProjectRunner {
         ...(json.toolchain !== undefined ? { toolchain: json.toolchain } : {}),
         ...(json.imageDigest !== undefined ? { imageDigest: json.imageDigest } : {}),
         ...(json.axioms !== undefined ? { axioms: json.axioms } : {}),
+        ...(json.axiomAuditEnvelope !== undefined ? { axiomAuditEnvelope: json.axiomAuditEnvelope } : {}),
       };
     } catch (err: unknown) {
       clearTimeout(timeout);

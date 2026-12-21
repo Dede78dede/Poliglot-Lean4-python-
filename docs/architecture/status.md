@@ -1,39 +1,36 @@
 # Polyglot Code Studio — Architectural Status Matrix
 
-**Phase**: 13.9 (Consolidation Gate before Phase 14)  
-**Date**: 2026-11-03  
-**Verified Suite Count**: 161 Suites / 235 Cumulative Sub-tests (100% Pass)  
-**Package Version**: 2.1.0  
-**Bundle Status**: PASS (Main: 154.32 KB ≤ 180 KB, Total JS: 216.08 KB ≤ 260 KB)  
+**Release Candidate**: `2.3.0-rc` (Hold Decision — `2.3.0-ga` pending external CI gates on a single final Git commit SHA)  
+**Date**: 2026-12-21  
+**Node.js Toolchain**: `>=22.0.0` (`.nvmrc` / `.node-version` pinned to `22.23.3`, Docker `node:22-slim`)  
+**Default Lean 4 Toolchain**: `v4.35.0-rc4` (`shared/config/toolchain-policy.ts`, supporting `v4.28.0`–`v4.35.0`)  
+**Production Dependencies**: 28 pinned to exact SemVer versions (`package.json`)  
+**SonarCloud**: `EXCLUDED` from this release-readiness workstream  
 
 ---
 
 ## 1. Executive Summary
 
-Phase 13.9 establishes the Pre-Phase 14 Consolidation, Security Hardening & Observability Gate. It formalizes token authentication via a local cryptographically secure Token Vault, enforces sliding-window rate limits, verifies stateless MCP 2026-07-28 compliance, validates 503 `FEATURE_DISABLED` responses across all 8 optional/experimental tools, ensures contract parity with Pydantic v2 boundary models, and delivers zero-regression coverage on critical modules.
+Release-readiness closure Sprints 1–5 harden Polyglot Code Studio `2.3.0-rc` without fabricating provenance or bypassing external gates: Python QA static hygiene and strict W4 Yjs auth/ticket flows are restored, Docker G0 provenance is split from G1/G2 live integration without placeholder digests, Lean runner readiness enforces live smoke builds and multi-declaration SHA-256 axiom audit envelopes, the editor defaults to authenticated server-side `/api/v1/lean/consensus` with `hybrid-adjudicator.ts` as sole certifying authority, and non-mutating Node/lockfile policy checks are wired into CI.
 
 ---
 
-## 2. Milestone Deliverables
+## 2. Release-Readiness Closure Sprints (1–5)
 
-| Milestone | Deliverable | Status | Verification Evidence |
-|---|---|---|---|
-| **M1** | Repository-Declared State Reconciliation | Complete | `package.json` v2.1.0, `CHANGELOG.md` SemVer 2.1.0, `scripts/measure-bundle.ts` |
-| **M2** | MCP 2026-07-28 Verification | Complete | Test Suite 156 (6 sub-tests passing 100%) |
-| **M3** | Authentication & Rate Limiting | Complete | Test Suite 157 (8 sub-tests passing 100%), `TokenVault`, `authMiddleware`, `rateLimitMiddleware` |
-| **M4** | Feature Flag Wiring & 503 Guard | Complete | Test Suite 158 (16 sub-tests passing 100%), 8 tools x off/on |
-| **M5** | Critical Module Zero-Regression | Complete | Test Suite 159 (10 sub-tests passing 100%), fixtures, mock pyodide |
-| **M6** | Python PEP 8 & Toolchain Compliance | Complete | `pyproject.toml`, `.pre-commit-config.yaml`, formatted `schemas/generated_contracts.py` |
-| **M7** | Contract Parity TS ↔ Pydantic | Complete | Test Suite 160 (4 sub-tests passing 100%), `scripts/generate-contracts.ts` |
-| **M8** | Secret Management & Observability | Complete | Test Suite 161 (5 sub-tests passing 100%), `docs/architecture/secrets-management.md` |
-| **M9** | Gap Analysis & Roadmap Documentation | Complete | `docs/architecture/phase-13.9-roadmap.md`, `reports/phase-13.9-gap-analysis.md` |
-| **M10** | Unified Consolidation Gate | Complete | `scripts/verify-all.ts` running 161 suites / 235 sub-tests at 100% |
+| Sprint | Deliverable | Local Status | External Gate Posture |
+| :--- | :--- | :---: | :--- |
+| **Sprint 1** | Python QA static fixes (9 active files), `e2e/collab-w4.spec.mjs` strict bootstrap fix, W4 auth/collab regression suite | **PASS** (stdlib/Vitest) | `ruff`, `mypy`, `pytest`, Playwright Chromium **`BLOCKED`** locally |
+| **Sprint 2** | Split `scripts/ci-provenance-g0.sh` (G0) vs `scripts/ci-docker-gate.sh` (G1/G2); removed all-zero Kimina digest & static tokens | **PASS** (contract tests) | Docker daemon, `.git`, immutable `KIMINA_SERVER_IMAGE` **`BLOCKED`** locally |
+| **Sprint 3** | Lean runner real smoke probe (`elan run ... lean --stdin`), `buildAxiomAuditEnvelope` multi-declaration SHA-256 audit, rebuilt runner bundles | **PASS** (unit/runner tests) | Live `elan`/`lean`/`lake` kernel probe **`BLOCKED`** locally |
+| **Sprint 4** | Editor, `ExecutionStatusPane`, `OutputPane`, and `multiKernelVerifier` wired to `/api/v1/lean/consensus`; `lean-external-replay` fails closed when required | **PASS** (47/47 UI/API tests + AST sweep) | Live Kimina/Lean consensus & `leanchecker`/`SafeVerify`/`Comparator` **`BLOCKED` / `SKIPPED-ENV`** |
+| **Sprint 5** | Non-mutating `check:node-toolchain`, `check:lockfile`, `test:security:lockfile-policy` scripts wired into CI; docs & checklist reconciled | **PASS** (non-mutating policy suite) | 130 `package-lock.json` entries missing `resolved`/`integrity` flagged for clean host regeneration prior to GA |
 
 ---
 
 ## 3. Epistemic Verification Invariants
 
-1. **Kernel Verification Invariant**: Only `SEAL_KERNEL_VERIFIED_TIER5` certifies formal proof correctness. Heuristic proposals (Mathesis, TreeThink, Sage, LP²) are strictly labeled and uncertified.
-2. **Zero Sorry Invariant**: Prover gates strictly enforce $T_{\text{sorry}}$ rejection of `sorry`, `admit`, `sorryAx`, or synthetic holes.
-3. **Zero Secret Leakage**: Security event logger rejects token payloads and sanitizes identifiers before logging.
-4. **CI Bypass Guard**: `X-Polyglot-Test-Secret` is structurally locked to `NODE_ENV === "test"` and `ALLOW_CI_BYPASS === "true"`.
+1. **Sole Certifying Authority**: `server/src/services/verification/hybrid-adjudicator.ts` is the exclusive authority allowed to emit `verified: true` and `SEAL_KERNEL_VERIFIED_TIER5` (verified by `npm run arch:check-epistemic-authority` and `bash scripts/seal-integrity-sweep.sh`).
+2. **Consensus-First Editor Wiring**: Default Lean execution calls `POST /api/v1/lean/consensus`. Single-engine `executeLean` and simulated runs are strictly labeled non-certifying.
+3. **Zero Sorry Invariant**: Lexical preflight rejects `sorry`/`admit` with HTTP `422` (`preflight_blocked`) before invoking engines.
+4. **Zero Secret Leakage & Non-Mutating Policy**: Security events redact sensitive payloads; `check:node-toolchain`, `check:lockfile`, and `test:security:lockfile-policy` never invoke `npm install --package-lock-only`.
+5. **CI Bypass Guard**: `X-Polyglot-Test-Secret` is restricted to `NODE_ENV === "test"` and `ALLOW_CI_BYPASS === "true"`.

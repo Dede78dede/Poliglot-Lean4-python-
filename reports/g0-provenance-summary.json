@@ -1,0 +1,25 @@
+{
+  "releaseCandidate": "2.3.0-rc",
+  "timestamp": "2026-12-21T17:24:27.271Z",
+  "g0": {
+    "gitSha": "UNAVAILABLE_NO_GIT",
+    "nodeVersion": "v22.24.0",
+    "lockfileSha256": "2d6140173b7e7354d957e4c9a62a9dce482edc4cd59e1e515549065b8941bcbf",
+    "composeTagHygiene": "passed",
+    "sbom": {
+      "cyclonedx": {
+        "path": "sbom.cdx.json",
+        "sha256": "910abd43526be83a225408406781e35ada3019a2ed0f79a0f19357ddb9995cf9",
+        "specVersion": "1.5",
+        "componentCount": 173
+      },
+      "spdx": {
+        "path": "sbom.spdx.json",
+        "sha256": "a1c9264e95035358d5fbf4c94d4691b41435cd887e64a52e10dcc9f144d17cc6",
+        "spdxVersion": "SPDX-2.3",
+        "packageCount": 174
+      }
+    },
+    "status": "blocked_no_git"
+  }
+}

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 import sys
-from typing import Any
+from typing import TYPE_CHECKING
 
 import pytest
 from hypothesis import given
@@ -34,9 +34,12 @@ from server.src.services.leancert.leancert_wrapper import (
     verify_scalar_bound,
 )
 
+if TYPE_CHECKING:
+    from typing import Any
+
 
 def test_result_envelope_success_branch() -> None:
-    """Validates that ResultEnvelope accepts valid ok: True branch."""
+    """Validate that ResultEnvelope accepts valid ok: True branch."""
     adapter: TypeAdapter[Any] = TypeAdapter(ResultEnvelope)
     payload: dict[str, Any] = {
         "ok": True,
@@ -51,7 +54,7 @@ def test_result_envelope_success_branch() -> None:
 
 
 def test_result_envelope_failure_branch() -> None:
-    """Validates ResultEnvelope accepts ok: False branch with SerializedBridgeError."""
+    """Validate ResultEnvelope accepts ok: False branch with SerializedBridgeError."""
     adapter: TypeAdapter[Any] = TypeAdapter(ResultEnvelope)
     payload: dict[str, Any] = {
         "ok": False,
@@ -72,7 +75,7 @@ def test_result_envelope_failure_branch() -> None:
 
 
 def test_extra_forbidden_raises_validation_error() -> None:
-    """Validates that extra='forbid' rejects unexpected fields."""
+    """Validate that extra='forbid' rejects unexpected fields."""
     with pytest.raises(ValidationError) as exc_info:
         LeanExecuteRequest.model_validate(
             {
@@ -85,7 +88,7 @@ def test_extra_forbidden_raises_validation_error() -> None:
 
 
 def test_frozen_semantics_prevent_mutation() -> None:
-    """Validates frozen=True prevents modifying attributes."""
+    """Validate frozen=True prevents modifying attributes."""
     req = LeanExecuteRequest(code="theorem t : True := trivial", timeoutMs=5000)
     with pytest.raises(ValidationError):
         req.code = "mutated_code"
@@ -98,7 +101,7 @@ def test_frozen_semantics_prevent_mutation() -> None:
 def test_property_lean_execute_request_roundtrip(
     code: str, timeout_ms: int
 ) -> None:
-    """Property: valid LeanExecuteRequest preserves fields and JSON roundtrip."""
+    """Verify valid LeanExecuteRequest preserves fields and JSON roundtrip."""
     req = LeanExecuteRequest(code=code, timeoutMs=timeout_ms)
     assert req.code == code
     assert req.timeoutMs == timeout_ms
@@ -117,7 +120,7 @@ def test_property_lean_execute_request_roundtrip(
 def test_property_numeric_bounds_and_scalar_check(
     lower: float, upper: float
 ) -> None:
-    """Property: NumericBounds serializes cleanly & verify_scalar_bound matches <=."""
+    """Verify NumericBounds serializes and verify_scalar_bound matches <=."""
     lo, hi = (lower, upper) if lower <= upper else (upper, lower)
     bounds = NumericBounds(lower=lo, upper=hi)
     assert bounds.lower == lo
@@ -137,7 +140,7 @@ def test_property_numeric_bounds_and_scalar_check(
 def test_property_problem_details_and_proof_outcome_discrimination(
     status: int, corr: str, detail: str
 ) -> None:
-    """Property: ProblemDetails & ProofOutcome discriminate and reject unknown keys."""
+    """Verify ProblemDetails and ProofOutcome discriminate and reject extras."""
     pd = ProblemDetails(
         type="https://polyglot.dev/errors/validation",
         title="Validation Error",
@@ -174,7 +177,7 @@ def test_property_problem_details_and_proof_outcome_discrimination(
 def test_property_result_envelope_discriminated_roundtrip(
     ok: bool, corr: str, ts: str, msg: str
 ) -> None:
-    """Property: ResultEnvelope discriminates on 'ok' and roundtrips via JSON."""
+    """Verify ResultEnvelope discriminates on 'ok' and roundtrips via JSON."""
     adapter: TypeAdapter[Any] = TypeAdapter(ResultEnvelope)
     payload: dict[str, Any] = (
         {"ok": True, "value": {"msg": msg}, "correlationId": corr, "timestamp": ts}
@@ -210,7 +213,7 @@ def test_property_result_envelope_discriminated_roundtrip(
 def test_property_proof_reuse_query_similarity_bounds(
     goal: str, toolchain: str, similarity: float
 ) -> None:
-    """Property: ProofReuseQuery enforces [0, 1] similarity bounds."""
+    """Verify ProofReuseQuery enforces [0, 1] similarity bounds."""
     query = ProofReuseQuery(
         goal=goal,
         leanToolchain=toolchain,
@@ -232,7 +235,7 @@ def test_property_proof_reuse_query_similarity_bounds(
 def test_property_numerical_certificate_deterministic_digest(
     claim: str, method: str
 ) -> None:
-    """Property: NumericalCertificate emits deterministic 64-char SHA-256."""
+    """Verify NumericalCertificate emits deterministic 64-char SHA-256."""
     parsed_method = parse_method_kind(method)
     cert_a = NumericalCertificate(claim, 0.0, 1.0, parsed_method)
     cert_b = NumericalCertificate(claim, 0.0, 1.0, parsed_method)
