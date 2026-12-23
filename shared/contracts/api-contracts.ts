@@ -206,7 +206,15 @@ export const ConsensusRequestSchema = z.object({
   requireConsensus: z.boolean().default(true),
   kiminaEvidence: z.never().optional(),
   lakeEvidence: z.never().optional(),
-}).strict();
+}).strict().superRefine((data, ctx) => {
+  if (data.code !== undefined && data.files !== undefined) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['files'],
+      message: 'Ambiguous consensus payload: supply either "code" or "files", never both.',
+    });
+  }
+});
 
 export type ConsensusRequest = z.infer<typeof ConsensusRequestSchema>;
 

@@ -52,6 +52,24 @@ function rejectForgedEvidence(req: Request, res: Response, next: NextFunction): 
   next();
 }
 
+function rejectAmbiguousConsensusPayload(req: Request, res: Response, next: NextFunction): void {
+  if (
+    req.body &&
+    typeof req.body === 'object' &&
+    !Array.isArray(req.body) &&
+    (req.body as Record<string, unknown>)['code'] !== undefined &&
+    (req.body as Record<string, unknown>)['files'] !== undefined
+  ) {
+    sendProblemCode(req, res, 'INVALID_JSON_INPUT', {
+      type: 'https://polyglot.dev/errors/ambiguous-consensus-payload',
+      title: 'Ambiguous Consensus Payload',
+      detail: 'Supply either "code" (snippet mode) or "files" (project mode), never both. Zero verification engines were invoked.',
+    });
+    return;
+  }
+  next();
+}
+
 export function createLeanRouter(proxy: KiminaClientProxy, runner?: LeanProjectRunner): Router {
   const router = Router();
   const orchestrator = new ConsensusExecutionOrchestrator(proxy, runner);
@@ -119,6 +137,7 @@ export function createLeanRouter(proxy: KiminaClientProxy, runner?: LeanProjectR
   router.post(
     '/consensus',
     rejectForgedEvidence,
+    rejectAmbiguousConsensusPayload,
     validateRequest({ body: ConsensusRequestSchema }),
     async (req: Request, res: Response): Promise<void> => {
       const { body: requestData } = getValidated<Record<string, string>, Record<string, unknown>, ConsensusRequest>(res);

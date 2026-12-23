@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-12-22T20:06:59.865Z",
+  "generatedAt": "2026-12-23T19:44:33.682Z",
   "mode": "fast",
   "overallStatus": "WARN",
   "metrics": {
     "tsFiles": 507,
-    "totalLoc": 94149,
-    "totalFns": 4362,
+    "totalLoc": 94208,
+    "totalFns": 4365,
     "filesOver400": 45,
     "filesOver650": 15,
     "fnsOver80": 219,
@@ -36,7 +36,7 @@
       "id": "L1",
       "name": "TS/TSX AST Structure & Complexity",
       "status": "WARN",
-      "durationMs": 883,
+      "durationMs": 2138,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -44,13 +44,13 @@
         "advisory": 76
       },
       "notes": [
-        "507 files (94149 LOC), 4362 fns.",
+        "507 files (94208 LOC), 4365 fns.",
         ">80L=219, >150L=87, CC>15=117, CC>25=27, emptyCatch=75 (cleanup=7, expected=68, other=0), asyncEffectNoCancel=0."
       ],
       "metrics": {
         "tsFiles": 507,
-        "totalLoc": 94149,
-        "totalFns": 4362,
+        "totalLoc": 94208,
+        "totalFns": 4365,
         "filesOver400": 45,
         "filesOver650": 15,
         "fnsOver80": 219,
@@ -71,7 +71,7 @@
       "id": "L2",
       "name": "Strict Typing & Cast Discipline",
       "status": "WARN",
-      "durationMs": 588,
+      "durationMs": 1426,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -97,7 +97,7 @@
       "id": "L3",
       "name": "Architecture & Business Separation",
       "status": "WARN",
-      "durationMs": 5161,
+      "durationMs": 11213,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -118,7 +118,7 @@
       "id": "L7",
       "name": "Governance, Security & Authority",
       "status": "PASS",
-      "durationMs": 8196,
+      "durationMs": 17567,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -173,7 +173,7 @@
     {
       "file": "server/src/runners/lean-runner-daemon.ts",
       "layer": "server",
-      "lines": 947,
+      "lines": 979,
       "maxFnLines": 122,
       "maxCC": 43,
       "casts": 0,

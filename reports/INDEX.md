@@ -36,6 +36,7 @@
 | **[release-readiness-closure-final-dossier.md](release-readiness-closure-final-dossier.md)** | Final closure dossier: Consolidation Spec v1.0.0 Sprints 1–5 + earlier Sprints A–D (historical Sprint C V8 `>=90%`, `O1` closed), exclusions (SonarCloud), limits & unrun tests | `2.3.0-rc` HELD |
 | **[ci-and-lockfile-remediation-runbook.md](ci-and-lockfile-remediation-runbook.md)** | Operator runbook: clean `package-lock.json` regeneration, GitHub Actions CI gate order, GA promotion criteria | READY FOR EXT CI |
 | **[qa-external-testing-audit-debug-handover.md](qa-external-testing-audit-debug-handover.md)** | QA/Test/Security handover: all pending external tests, scans, audits (`audit:full`, Python QA, Docker G1/G2, PG RLS, Playwright W4, Lean replay, SAST), env vars, and troubleshooting/debug guide | READY FOR QA TEAM |
+| **[final-compiled-health-and-pep-report-2026-12-23.md](final-compiled-health-and-pep-report-2026-12-23.md)** | Final compiled health test, PEP compliance (`check:py-pep` 0 errors, `ruff==0.6.9`), P0 remediation summary, `audit:fast` scorecard, and full Vitest (`99/99`, `788/788`) | `2.3.0-rc` HELD |
 
 ---
 

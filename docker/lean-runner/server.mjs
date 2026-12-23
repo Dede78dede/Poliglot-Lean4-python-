@@ -296,6 +296,36 @@ function extractObservedAxioms(output) {
   }
   return [...envelope.observedAxioms];
 }
+var LEAN_SUBPROCESS_ENV_ALLOWLIST = [
+  "PATH",
+  "HOME",
+  "TMPDIR",
+  "TEMP",
+  "TMP",
+  "ELAN_HOME",
+  "RUSTUP_HOME",
+  "CARGO_HOME",
+  "LANG",
+  "LC_ALL",
+  "LC_CTYPE",
+  "SSL_CERT_FILE",
+  "SSL_CERT_DIR"
+];
+function buildLeanSubprocessEnv(mathlibCacheDir, sourceEnv = process.env) {
+  const sanitized = {};
+  for (const key of LEAN_SUBPROCESS_ENV_ALLOWLIST) {
+    const value = sourceEnv[key];
+    if (typeof value === "string" && value.length > 0) {
+      sanitized[key] = value;
+    }
+  }
+  if (typeof mathlibCacheDir === "string" && mathlibCacheDir.length > 0) {
+    sanitized["MATHLIB_CACHE_DIR"] = mathlibCacheDir;
+  } else if (typeof sourceEnv["MATHLIB_CACHE_DIR"] === "string" && sourceEnv["MATHLIB_CACHE_DIR"].length > 0) {
+    sanitized["MATHLIB_CACHE_DIR"] = sourceEnv["MATHLIB_CACHE_DIR"];
+  }
+  return sanitized;
+}
 async function defaultExecuteBuild(input) {
   const startedAt = performance.now();
   await fsp.mkdir(input.projectDir, { recursive: true });
@@ -309,10 +339,7 @@ async function defaultExecuteBuild(input) {
         cwd: input.projectDir,
         timeout: input.timeoutMs,
         maxBuffer: MAX_OUTPUT_BYTES,
-        env: {
-          ...process.env,
-          MATHLIB_CACHE_DIR: input.mathlibCacheDir
-        }
+        env: buildLeanSubprocessEnv(input.mathlibCacheDir)
       },
       (err, stdout, stderr) => {
         const durationMs = Math.max(1, Math.round(performance.now() - startedAt));
@@ -345,7 +372,7 @@ async function defaultRunSmokeCheck(toolchains) {
     execFile(
       "elan",
       ["toolchain", "list"],
-      { timeout: 4e3, maxBuffer: 256 * 1024 },
+      { timeout: 4e3, maxBuffer: 256 * 1024, env: buildLeanSubprocessEnv() },
       (err, stdout, stderr) => {
         if (err) {
           resolve({ ok: false, lines: [], detail: stderr || err.message });
@@ -393,7 +420,7 @@ async function defaultRunSmokeCheck(toolchains) {
     const child = execFile(
       "elan",
       ["run", elanRef, "lean", "--stdin"],
-      { timeout: SMOKE_PROBE_TIMEOUT_MS, maxBuffer: 256 * 1024 },
+      { timeout: SMOKE_PROBE_TIMEOUT_MS, maxBuffer: 256 * 1024, env: buildLeanSubprocessEnv() },
       (err, stdout, stderr) => {
         const durationMs = Math.max(1, Math.round(performance.now() - probeStart));
         if (!err) {
@@ -691,6 +718,7 @@ export {
   assertSafeSessionDirectory,
   buildAxiomAuditEnvelope,
   buildIsolatedAxiomAuditEnvelope,
+  buildLeanSubprocessEnv,
   computeAxiomAuditDigest,
   createLeanRunnerHandler,
   createLeanRunnerServer,

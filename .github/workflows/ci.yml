@@ -195,7 +195,7 @@ jobs:
             "pytest-asyncio>=0.23.0" \
             "pytest-cov>=5.0.0" \
             "hypothesis>=6.100.0" \
-            "ruff>=0.6.0" \
+            "ruff==0.6.9" \
             "mypy>=1.11.0"
 
       - name: Record Commit SHA
@@ -204,7 +204,9 @@ jobs:
       - name: Lint Python Sources (Ruff)
         id: ruff
         continue-on-error: true
-        run: ruff check .
+        run: |
+          ruff --version
+          ruff check .
 
       - name: Static Type Check Python Sources (Mypy Strict)
         id: mypy
@@ -223,11 +225,20 @@ jobs:
 
       - name: Enforce All Python QA Gates
         run: |
-          echo "ruff=${{ steps.ruff.outcome }} mypy=${{ steps.mypy.outcome }} pytest=${{ steps.pytest.outcome }} parity=${{ steps.parity.outcome }}"
-          test "${{ steps.ruff.outcome }}" = "success"
-          test "${{ steps.mypy.outcome }}" = "success"
-          test "${{ steps.pytest.outcome }}" = "success"
-          test "${{ steps.parity.outcome }}" = "success"
+          RUFF_OUT="${{ steps.ruff.outcome }}"
+          MYPY_OUT="${{ steps.mypy.outcome }}"
+          PYTEST_OUT="${{ steps.pytest.outcome }}"
+          PARITY_OUT="${{ steps.parity.outcome }}"
+          echo "ruff=${RUFF_OUT} mypy=${MYPY_OUT} pytest=${PYTEST_OUT} parity=${PARITY_OUT}"
+          FAILED=0
+          if [ "${RUFF_OUT}" != "success" ]; then echo "::error title=python-qa:ruff::ruff step outcome=${RUFF_OUT}"; FAILED=1; fi
+          if [ "${MYPY_OUT}" != "success" ]; then echo "::error title=python-qa:mypy::mypy step outcome=${MYPY_OUT}"; FAILED=1; fi
+          if [ "${PYTEST_OUT}" != "success" ]; then echo "::error title=python-qa:pytest::pytest step outcome=${PYTEST_OUT}"; FAILED=1; fi
+          if [ "${PARITY_OUT}" != "success" ]; then echo "::error title=python-qa:parity::parity step outcome=${PARITY_OUT}"; FAILED=1; fi
+          if [ "${FAILED}" -ne 0 ]; then
+            echo "::error title=python-qa::One or more python-qa steps failed (note: continue-on-error hides visual failures on individual steps)."
+            exit 1
+          fi
 
   release-provenance-g0:
     name: G0 Release Provenance & SBOM Gate
