@@ -18,6 +18,10 @@ import type {
   RoadmapMilestone,
 } from '../../../shared/types/blueprint';
 import { deepCloneValue } from '../../../shared/utils/json';
+import {
+  migrateWorkspaceHashesToV2,
+  type HashMigrationReport,
+} from '../../../shared/collaboration/hash-migration';
 
 export type PersistenceDialect = 'memory' | 'sqlite' | 'postgres';
 
@@ -139,6 +143,7 @@ export interface PersistedSettingsQuarantineRecord {
 export interface PersistedWorkspaceSnapshot {
   readonly workspace: ArchonWorkspace;
   readonly version: number;
+  readonly lastMigrationReport?: HashMigrationReport;
 }
 
 export interface PersistedCollabSnapshot {
@@ -515,10 +520,14 @@ export class InMemoryPersistenceStore implements PersistenceStore {
     const tid = resolveTenantId(tenantId);
     const bucket = this.workspaces.get(tid);
     if (!bucket) return [];
-    return Array.from(bucket.values()).map((snap) => ({
-      workspace: deepClone(snap.workspace),
-      version: snap.version,
-    }));
+    return Array.from(bucket.values()).map((snap) => {
+      const migrated = migrateWorkspaceHashesToV2(deepClone(snap.workspace), { tenantId: tid });
+      return {
+        workspace: migrated.workspace,
+        version: snap.version,
+        lastMigrationReport: migrated.report,
+      };
+    });
   }
 
   public async getWorkspace(
@@ -528,7 +537,12 @@ export class InMemoryPersistenceStore implements PersistenceStore {
     const tid = resolveTenantId(tenantId);
     const hit = this.workspaces.get(tid)?.get(workspaceId);
     if (!hit) return null;
-    return { workspace: deepClone(hit.workspace), version: hit.version };
+    const migrated = migrateWorkspaceHashesToV2(deepClone(hit.workspace), { tenantId: tid });
+    return {
+      workspace: migrated.workspace,
+      version: hit.version,
+      lastMigrationReport: migrated.report,
+    };
   }
 
   public async createWorkspace(

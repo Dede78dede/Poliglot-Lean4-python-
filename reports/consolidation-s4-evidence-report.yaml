@@ -1,0 +1,51 @@
+spec_id: PCS-CONSOLIDATION-SPEC-5S-2026-12-22-001
+spec_version: "1.0.0"
+sprint: 4
+sprint_name: "MCP Operational Correctness"
+baseline_version: "2.3.0-rc"
+baseline_status: HOLD
+sonarcloud_status: EXCLUDED
+package_lock_policy: READ_ONLY_UNMODIFIED
+gate:
+  name: MCP_OPERATIONAL_CORRECTNESS_PASS
+  local_status: PASS
+  external_ci_status: BLOCKED
+requirements:
+  - id: MCP-01
+    title: "Real workspace-bound atomic autocorrect apply, diff, concurrency guard & ledger rollback"
+    status: PASS
+    evidence:
+      - "server/src/services/mcp/mcp-server.ts"
+      - "tests/unit/sprint4-mcp-operational-correctness.test.ts (tests 1-10)"
+  - id: MCP-02
+    title: "Honest proof proposal stages/methods & async ConsensusExecutionOrchestrator delegation"
+    status: PASS
+    evidence:
+      - "server/src/services/mcp/mcp-server.ts"
+      - "tests/unit/sprint4-mcp-operational-correctness.test.ts (tests 11-18)"
+      - "tests/phase-14/suite-171-epistemic-authority.test.ts"
+  - id: MCP-03
+    title: "Single-instance proposal store documented & epistemic authority preserved"
+    status: PASS
+    evidence:
+      - "docs/adr/ADR-034-mcp-proposal-transaction-lifecycle.md"
+      - "tests/e2e/sprint4-security-and-boundary.test.ts (11/11 PASS)"
+verification_runs:
+  - command: "npx vitest run tests/unit/sprint4-mcp-operational-correctness.test.ts tests/e2e/sprint4-security-and-boundary.test.ts tests/unit/src-services-wave5-gap-closure.test.ts tests/unit/src-services-core-coverage.test.ts tests/unit/wave10c-branches-closure.test.ts tests/unit/src-services-wave7-branches.test.ts"
+    result: PASS
+    tests: "64/64"
+  - command: "npm run test:mcp"
+    result: PASS
+    suite: "suite-156-mcp-compliance"
+blockers:
+  - id: BLK-LIVE-CONSENSUS-MCP
+    reason: "Live Kimina/Lake containers unavailable in sandbox; ConsensusExecutionOrchestrator tested via typed contract mock."
+    status: BLOCKED
+  - id: BLK-MCP-MULTI-INSTANCE
+    reason: "activeProposals is an in-process Map; multi-replica deployment requires shared atomic proposal store."
+    status: BLOCKED
+  - id: BLK-SONARCLOUD
+    reason: "Excluded by permanent user scope decision."
+    status: EXCLUDED
+adrs_created:
+  - "docs/adr/ADR-034-mcp-proposal-transaction-lifecycle.md"

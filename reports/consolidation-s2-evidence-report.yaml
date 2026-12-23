@@ -1,0 +1,71 @@
+specification_id: PCS-CONSOLIDATION-SPEC-5S-2026-12-22-001
+specification_version: 1.0.0
+sprint_id: S2
+sprint_name: legacy-migration
+repository: Dede78dede/Poliglot-Lean4-python-
+baseline_sha: e0f04d462aa2be7ead62e71ff18b02f58fca59b7
+implementation_commits: []
+pull_requests: []
+status: PASS
+gate_id: LEGACY_MIGRATION_PASS
+release_decision: HOLD
+sonarcloud_scope: EXCLUDED
+acceptance_criteria:
+  total: 6
+  passed: 6
+  failed: 0
+  blocked: 0
+  skipped: 0
+  details:
+    - id: MIG-01
+      summary: Automatic idempotent SHA-256 v2 migration wired into InMemory, SQLite, PostgreSQL, WorkspaceStore, and Archive restore paths
+      status: PASS
+    - id: MIG-02
+      summary: Legacy FNV hashes, digest mismatches, malformed records, and synthetic seals quarantined as legacy_unverified (axioms retain assumption) with rawRecord preserved
+      status: PASS
+    - id: MIG-03
+      summary: Non-destructive ledger_migration_boundary appended without rewriting historical entries; WorkspaceLedgerService.verifyChain is boundary-aware
+      status: PASS
+    - id: MIG-04
+      summary: WorkspaceArchiveService.restoreWorkspace migrates blueprint/dag.json in staging, writes quarantine.json, and enforces path containment
+      status: PASS
+    - id: MIG-IDEMPOTENCY
+      summary: Double-execution idempotency verified (idempotentNoOp true, zero duplicate boundaries or quarantine entries)
+      status: PASS
+    - id: MIG-NO-AUTO-PROMOTION
+      summary: Zero automatic promotion of legacy/candidate/unproven records to kernel_verified
+      status: PASS
+test_evidence:
+  - suite: tests/unit/sprint2-legacy-migration.test.ts
+    tests: 13
+    passed: 13
+    failed: 0
+    note: Covers all 13 scenarios from PCS-CONSOLIDATION-SPEC-5S-2026-12-22-001 section 4.7
+  - suite: tests/unit/sprint3-db-contract.test.ts
+    tests: 13
+    passed: 13
+    failed: 0
+security_evidence:
+  - check: WorkspaceArchiveService path containment & corrupt ZIP rejection
+    status: PASS
+  - check: Cross-tenant quarantine isolation with identical workspace/node IDs (SQLite)
+    status: PASS
+data_migration_evidence:
+  - migration: sha256_canonical_v2_and_ledger_boundary
+    version: v2
+    idempotent: true
+    rewrites_historical_ledger: false
+    preserves_raw_quarantined_records: true
+ci_runs: []
+artifacts:
+  - docs/adr/ADR-020-sha256-canonicalization-and-digest-migration.md
+  - shared/collaboration/hash-migration.ts
+  - tests/unit/sprint2-legacy-migration.test.ts
+  - reports/consolidation-s2-evidence-report.yaml
+known_residual_risks:
+  - id: RISK-S2-LIVE-PG
+    status: BLOCKED
+    detail: PostgreSQL read-path migration was verified via adapter contract simulation; live PostgreSQL instance execution remains tracked in Sprint 3 / Sprint 5 Gate G2.
+waivers: []
+reviewers: []
+closed_at: "2026-12-22T19:41:05Z"

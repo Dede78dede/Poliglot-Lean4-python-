@@ -1,0 +1,98 @@
+specification_id: PCS-CONSOLIDATION-SPEC-5S-2026-12-22-001
+specification_version: 1.0.0
+sprint_id: S1
+sprint_name: epistemic-integrity
+repository: Dede78dede/Poliglot-Lean4-python-
+baseline_sha: e0f04d462aa2be7ead62e71ff18b02f58fca59b7
+implementation_commits: []
+pull_requests: []
+status: PASS
+gate_id: EPISTEMIC_INTEGRITY_PASS
+release_decision: HOLD
+sonarcloud_scope: EXCLUDED
+acceptance_criteria:
+  total: 7
+  passed: 7
+  failed: 0
+  blocked: 0
+  skipped: 0
+  details:
+    - id: EPI-01
+      summary: Structured per-target axiom audit envelope (polyglot.axiom-audit.v2) with isolated_kernel_channel enforcement and completeness checks
+      status: PASS
+    - id: EPI-02
+      summary: Kimina/Lake comparability hardened for manifest parity, duplicate targetIds, and strict correlation mismatch rejection
+      status: PASS
+    - id: EPI-03
+      summary: Sole certifying authority verified across 505 production files via AST check and seal integrity sweep
+      status: PASS
+    - id: EPI-04
+      summary: Synthetic and client-supplied image digest fallbacks eliminated; immutable @sha256:<64-hex> enforced in production
+      status: PASS
+    - id: EPI-05
+      summary: Fail-closed multi-instance anti-replay guard requires a live connected shared AtomicReplayStore adapter, not URL string alone
+      status: PASS
+    - id: EPI-PREFLIGHT
+      summary: Lexical preflight allows sorry in comments/strings and blocks active sorry tokens
+      status: PASS
+    - id: EPI-BUILD
+      summary: Server and runner daemon bundles rebuilt cleanly (build:runners + build:server)
+      status: PASS
+test_evidence:
+  - suite: tests/unit/sprint1-epistemic-integrity.test.ts
+    tests: 22
+    passed: 22
+    failed: 0
+    note: Covers all 22 scenarios specified in PCS-CONSOLIDATION-SPEC-5S-2026-12-22-001 section 3.7
+  - suite: tests/unit/sprint3-lean-runner-hardening.test.ts
+    tests: 4
+    passed: 4
+    failed: 0
+  - suite: tests/unit/wave10c-branches-closure.test.ts
+    tests: 4
+    passed: 4
+    failed: 0
+  - suite: tests/unit/backend-wave6-gap-closure.test.ts
+    tests: 4
+    passed: 4
+    failed: 0
+  - suite: tests/unit/backend-wave7-branches.test.ts
+    tests: 4
+    passed: 4
+    failed: 0
+  - suite: npm test (Phase 14 regression including suite-166)
+    status: PASS
+  - suite: npm run test:extended (Suites 173-200 including suite-199)
+    suites_passed: 28
+    suites_total: 28
+    checks_verified: 137
+    status: PASS
+security_evidence:
+  - check: npm run arch:check-epistemic-authority
+    files_checked: 505
+    status: PASS
+    detail: Sole certifying authority is server/src/services/verification/hybrid-adjudicator.ts
+  - check: scripts/seal-integrity-sweep.sh
+    violations: 0
+    status: PASS
+  - check: npm run build:runners && npm run build:server
+    status: PASS
+data_migration_evidence: []
+ci_runs:
+  - name: local-container-verification
+    status: PASS
+    note: Remote GitHub Actions G0-G5/W4 runs remain pending for final consolidation SHA (Sprint 5)
+artifacts:
+  - docs/adr/ADR-033-structured-lean-axiom-audit-and-provenance.md
+  - tests/unit/sprint1-epistemic-integrity.test.ts
+  - reports/consolidation-s1-evidence-report.yaml
+known_residual_risks:
+  - id: RISK-S1-LIVE-DOCKER
+    status: BLOCKED
+    detail: Live Docker execution against pinned @sha256 Kimina and Lean runner images emitting isolatedAxiomAudit from a real Lean kernel plugin cannot run in this container (no Docker/Elan/Kimina runtime). Tracked in Sprint 5 Gate G2.
+  - id: RISK-S1-SHARED-NONCE-ADAPTER
+    status: BLOCKED
+    detail: Distributed Redis SET NX PX AtomicReplayStore adapter is not yet deployed; production remains fail-closed to single-instance mode until wired and integration-tested.
+waivers: []
+reviewers: []
+closed_at: "2026-12-22T19:04:15Z"

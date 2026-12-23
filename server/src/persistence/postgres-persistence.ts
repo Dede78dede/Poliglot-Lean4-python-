@@ -21,6 +21,7 @@ import type {
   LedgerEntryType,
   RoadmapMilestone,
 } from '../../../shared/types/blueprint';
+import { migrateWorkspaceHashesToV2 } from '../../../shared/collaboration/hash-migration';
 import {
   DEFAULT_WORKSPACE_VERSION_FALLBACK,
   normalizeNodeRowToBlueprintNode,
@@ -905,23 +906,26 @@ export class PostgresPersistenceStore implements PersistenceStore {
       integrityHash: lr.integrity_hash,
     }));
 
+    const hydrated: ArchonWorkspace = {
+      id: row.id,
+      name: row.name,
+      description: row.description,
+      rootPath: row.root_path,
+      toolchain: row.toolchain,
+      budget: JSON.parse(row.budget_json) as ArchonWorkspace['budget'],
+      createdAt: Number(row.created_at),
+      updatedAt: Number(row.updated_at),
+      nodes,
+      edges,
+      roadmap,
+      collaborators,
+      ledger,
+    };
+    const migrated = migrateWorkspaceHashesToV2(hydrated, { tenantId: tid });
     return {
-      workspace: {
-        id: row.id,
-        name: row.name,
-        description: row.description,
-        rootPath: row.root_path,
-        toolchain: row.toolchain,
-        budget: JSON.parse(row.budget_json) as ArchonWorkspace['budget'],
-        createdAt: Number(row.created_at),
-        updatedAt: Number(row.updated_at),
-        nodes,
-        edges,
-        roadmap,
-        collaborators,
-        ledger,
-      },
+      workspace: migrated.workspace,
       version: Number(row.version),
+      lastMigrationReport: migrated.report,
     };
   }
 

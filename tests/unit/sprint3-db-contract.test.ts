@@ -21,6 +21,7 @@ import {
   SETTINGS_MASKED_SECRET_PLACEHOLDER,
 } from '../../shared/settings/settings-types';
 import type { ArchonWorkspace } from '../../shared/types/blueprint';
+import { computeContentHash } from '../../shared/crypto/sha256';
 import {
   InMemoryPersistenceStore,
   resolveDefaultTenantId,
@@ -40,6 +41,7 @@ import {
 import { ConsensusExecutionOrchestrator } from '../../server/src/services/verification/consensus-orchestrator';
 import { KiminaClientProxy } from '../../server/src/services/kimina-client-proxy';
 import { LeanProjectRunner } from '../../server/src/services/lean-project-runner';
+import { buildIsolatedAxiomAuditEnvelope } from '../../server/src/runners/lean-runner-daemon';
 import {
   WorkspaceStore,
   computeLedgerEntryHash,
@@ -73,6 +75,8 @@ function createSampleWorkspace(id: string, now = 1_700_000_000_000): ArchonWorks
         kind: 'theorem',
         status: 'claimed',
         filePath: 'Main.lean',
+        code: 'theorem thm_main : True := trivial',
+        contentHash: computeContentHash('theorem thm_main : True := trivial'),
         dependencies: [],
         claim: {
           userId: 'user-alice',
@@ -89,6 +93,8 @@ function createSampleWorkspace(id: string, now = 1_700_000_000_000): ArchonWorks
         kind: 'lemma',
         status: 'claimed',
         filePath: 'Main.lean',
+        code: 'lemma thm_expired : True := trivial',
+        contentHash: computeContentHash('lemma thm_expired : True := trivial'),
         dependencies: ['thm-main'],
         claim: {
           userId: 'user-bob',
@@ -1365,6 +1371,8 @@ describe('Sprint 3 PersistenceStore Contract Matrix', () => {
     try {
       const vaultFile = path.join(dir, 'tokens.json');
       fs.writeFileSync(vaultFile, '{bad-json', 'utf-8');
+      expect(() => new TokenVault(vaultFile)).toThrow(/TOKEN_VAULT_CORRUPTED/);
+      expect(fs.readdirSync(dir).some((f) => f.startsWith('tokens.json.corrupt-'))).toBe(true);
       const syncVault = new TokenVault(vaultFile);
       expect(syncVault.hasAsyncPersistence()).toBe(false);
       expect(syncVault.getPersistence()).toBeUndefined();
@@ -1558,6 +1566,8 @@ describe('Sprint 3 PersistenceStore Contract Matrix', () => {
           kind: 'theorem',
           status: 'claimed',
           filePath: 'Main.lean',
+          code: 'theorem thm_kv : True := trivial',
+          contentHash: computeContentHash('theorem thm_kv : True := trivial'),
           dependencies: [],
           claim: {
             userId: 'u1',
@@ -1738,14 +1748,43 @@ describe('Sprint 3 PersistenceStore Contract Matrix', () => {
       defaultTenantId: 't-m',
       orchestrator: consensusOrch,
     });
+    const mockKiminaDigest = 'ghcr.io/polyglot/kimina@sha256:4a7f2c9e1b8d3056f4e2a9c7d8b1035f6e8a4c2d9b7f1e3a5c8d0b2f4e6a9c13';
+    const mockLakeDigest = 'ghcr.io/polyglot/lean-runner@sha256:9c3e5a7b2d4f6081a3c5e7b9d1f3057a9c2e4b6d8f0a1c3e5b7d9f2a4c6e8b04';
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const urlStr = String(input);
       if (urlStr.includes('/api/check')) {
         const body = JSON.parse(String(init?.body ?? '{}')) as { id?: string };
-        return new Response(JSON.stringify({ id: body.id ?? '1', exitCode: 0, axioms: ['propext'], messages: [] }), { status: 200 });
+        return new Response(
+          JSON.stringify({ id: body.id ?? '1', exitCode: 0, axioms: ['propext'], messages: [], imageDigest: mockKiminaDigest }),
+          { status: 200 },
+        );
       }
+      const reqBody = JSON.parse(String(init?.body ?? '{}')) as {
+        requestId?: string;
+        sourceDigest?: string;
+        manifestDigest?: string;
+        expectedTargets?: string[];
+      };
+      const axiomAuditEnvelope = buildIsolatedAxiomAuditEnvelope(
+        (reqBody.expectedTargets ?? ['nd1']).map((t) => ({ target: t, status: 'audited' as const, axioms: ['propext'] })),
+        {
+          expectedTargets: reqBody.expectedTargets ?? ['nd1'],
+          ...(reqBody.requestId ? { requestId: reqBody.requestId } : {}),
+          ...(reqBody.sourceDigest ? { sourceDigest: reqBody.sourceDigest } : {}),
+          ...(reqBody.manifestDigest ? { manifestDigest: reqBody.manifestDigest } : {}),
+          toolchain: 'leanprover/lean4:v4.35.0-rc4',
+          runnerImageDigest: mockLakeDigest,
+        },
+      );
       return new Response(
-        JSON.stringify({ stdout: 'depends on axioms: [propext]', stderr: '', exitCode: 0, toolchain: 'leanprover/lean4:v4.35.0-rc4' }),
+        JSON.stringify({
+          stdout: 'ok',
+          stderr: '',
+          exitCode: 0,
+          toolchain: 'leanprover/lean4:v4.35.0-rc4',
+          imageDigest: mockLakeDigest,
+          axiomAuditEnvelope,
+        }),
         { status: 200 },
       );
     });
@@ -1926,6 +1965,8 @@ describe('Sprint 3 PersistenceStore Contract Matrix', () => {
           kind: 'theorem',
           status: 'kernel_verified',
           filePath: 'Main.lean',
+          code: 'theorem thm_kv_claimed : True := trivial',
+          contentHash: computeContentHash('theorem thm_kv_claimed : True := trivial'),
           dependencies: [],
           claim: {
             userId: 'u1',

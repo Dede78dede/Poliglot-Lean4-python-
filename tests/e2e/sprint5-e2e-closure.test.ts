@@ -743,11 +743,18 @@ describe('Sprint 5 E2E Closure: Auth Gate, Server Gemini Proxy, Persistence & Pr
       }),
     ).toThrow(/LEAN_RUNNER_AUTH_TOKEN/);
 
-    // Invalid hex in .settings.key falls back & overwrites cleanly in non-prod
+    // Invalid hex in .settings.key fails closed without overwriting the existing keyfile (PER-05)
     const badKeyDir = path.join(tmpDir, 'bad-keyfile');
     fs.mkdirSync(badKeyDir, { recursive: true });
-    fs.writeFileSync(path.join(badKeyDir, '.settings.key'), 'not-hex', 'utf8');
-    const storagePath = path.join(badKeyDir, 'settings.json');
+    const badKeyPath = path.join(badKeyDir, '.settings.key');
+    fs.writeFileSync(badKeyPath, 'not-hex', 'utf8');
+    const badStoragePath = path.join(badKeyDir, 'settings.json');
+    expect(() => encryptSettingsPayload(DEFAULT_SETTINGS, badStoragePath)).toThrow(/SETTINGS_KEYFILE_CORRUPTED/);
+    expect(fs.readFileSync(badKeyPath, 'utf8')).toBe('not-hex');
+
+    const cleanKeyDir = path.join(tmpDir, 'clean-keyfile');
+    fs.mkdirSync(cleanKeyDir, { recursive: true });
+    const storagePath = path.join(cleanKeyDir, 'settings.json');
     const enc = encryptSettingsPayload(DEFAULT_SETTINGS, storagePath);
     expect(decryptSettingsPayload(JSON.parse(enc), storagePath)?.appearance.theme).toBe(
       DEFAULT_SETTINGS.appearance.theme,

@@ -153,13 +153,11 @@ Aligned with the official "Are we PEP 783 yet?" ecosystem tracker:
 
 ---
 
-## 18. Frontend Production Bundle Budget Warning (Phase 11.0.2 / 11.1)
+## 18. Frontend Production Bundle Budgets (`reports/bundle-post-15.json`, `2.3.0-rc`)
 
-- **Current Bundle Size**: 388.09 KB JS gzipped (via Vite 8.3.4 production build).
-- **Enforced Budget**: 385.0 KB (350.0 KB Phase 9.5 baseline + 10% maximum margin).
-- **Variance**: +3.09 KB (+0.8% over soft ceiling).
-- **Root Cause Rationale**: Accumulation of rich interactive workbench surfaces delivered across 4 consecutive feature sprints (Phase 10.10 MCP Gateway/Skills, Sprint 11.0.1 IDE Shell/DiffViewer/File Manager, Sprint 11.0.2 LLM Chat/Settings Modal/Scaffolding, and Sprint 11.0.2 Audit extensions).
-- **Resolution Path (Phase 11.2)**: Conduct detailed module profiling using `vite-bundle-visualizer` in Phase 11.2. The primary code-splitting candidate is `@enjoys/context-engine` and Monaco worker chunks, which will be migrated to dynamic `import()` to restore the bundle comfortably below 350 KB.
+- **Current Measured Budgets**: Main entry **`5.85 KB` gzip** (`<= 180 KB`), O1 Max single chunk **`55.65 KB` gzip** (`<= 100 KB`, closed after splitting `shared-core` into `shared-foundation`, `studio-services`, and `studio-shell`), O2 Initial load **`217.53 KB` gzip** (`<= 220 KB`), O3 Accounting delta **`0.01 KB`** (`<= 0.5 KB`).
+- **Retired Legacy Advisory**: Total lazy-split JS is **`386.89 KB` gzip** (`1357.49 KB` raw) across 22 chunks (`CSS 17.02 KB`, `HTML 1.66 KB`). The legacy Phase 11 `388.09 KB vs 385.0 KB` ceiling and full-workspace `<= 290 KB` limit are retired advisories (`enforcement: retired-full-workspace`).
+- **Status**: **`PASS`** with 1 documented legacy advisory warning in `reports/bundle-post-15.json`.
 
 ---
 
@@ -196,14 +194,16 @@ Aligned with the official "Are we PEP 783 yet?" ecosystem tracker:
   - CVE-2026-24772 affects OpenProject's specific deployment, not upstream Hocuspocus. Strict token auth and origin allowlists are enforced.
   - Pinned `y-monaco@0.1.6` is encapsulated within `MonacoYjsAdapter` and lazy-loaded via `ENABLE_YJS_COLLABORATION`.
 
-## 21. In-Container Sandbox Verification Boundaries (`2.3.0-rc`)
+## 21. In-Container Sandbox Verification Boundaries & Single-Instance Limits (`2.3.0-rc`)
 
-- **Lean 4 / Kimina / Lake Absence**: External `elan`, `lake`, and `kimina-backend` containers are not installed inside the standalone Node sandbox. Server endpoints fail closed into declared syntactic fallback (`verified: false`, `fallback: true`) and never synthesize `SEAL_KERNEL_VERIFIED_TIER5`.
-- **Python Environment Scope**: Python 3 stdlib and contract parity checks run natively; optional CI dev packages (`mypy`, `ruff`, `pytest`, `pydantic`, `hypothesis`) execute in the `python-qa` CI job (`.github/workflows/ci.yml`).
+- **Missing Sandbox Binaries**: Inside the standalone container only `node` (`v22.24.0`), `npm`, and `python3` are present. Missing binaries: `ruff`, `mypy`, `pytest`, `docker`, `lake`, `lean` (plus `playwright`/Chromium and `.git` metadata). Server endpoints fail closed into declared non-certifying fallback (`verified: false`, `fallback: true`) and never synthesize `SEAL_KERNEL_VERIFIED_TIER5`.
+- **Single-Instance Fail-Closed Limits**: Nonce anti-replay storage, Yjs collaborative room pub/sub fanout, and MCP `activeProposals` transactional state currently operate in single-instance fail-closed mode until shared distributed adapters (e.g., Redis/PostgreSQL-backed pub/sub & proposal locks) are provisioned and verified.
+- **Lockfile SRI Read-Only Posture**: `package-lock.json` contains **130 entries missing `resolved`/`integrity`** (`npm run check:lockfile -- --strict-integrity` exits `1`). The lockfile is kept strictly read-only here until clean regeneration on an authorized Node 22/npm host (never via `npm install --package-lock-only`).
+- **Python Environment Scope**: Python 3 stdlib and contract parity checks run natively (`scripts/check-python-pep.py`, `scripts/verify-python-contracts.py`); `ruff`, `mypy`, `pytest`, `pydantic`, and `hypothesis` execute in the `python-qa` CI job (`.github/workflows/ci.yml`).
 - **Pyodide Worker v2 & Cross-Origin Isolation**: OPFS `FileSystemSyncAccessHandle` caching, SHA-256 asset verification, and `VITE_PYODIDE_INDEX_URL` overrides are active in `pyodide.worker.ts`; cooperative `SharedArrayBuffer` SIGINT interrupts require `POLYGLOT_ENABLE_CROSS_ORIGIN_ISOLATION=true` (`COOP: same-origin` + `COEP: credentialless`), otherwise cancellation falls back safely to worker termination and respawn.
-- **UI & Live HTTP Certification**: Without external Chromium/Playwright binaries in container memory ceilings (4 GB RAM), live UI workflows are verified via integrated JSDOM + Testing Library suites (`>= 90%` global V8 coverage) combined with live HTTP/JSON smoke and E2E probes against Express 5 / Vite on port `3000`.
-- **Deferred Remote Waves (`W1`–`W3`)**: Optional OTLP telemetry collectors, LeanBeam JSON-RPC broker, Mathesis GPU inference, and TreeThink services remain default-off (`false`) until external endpoints are provisioned.
+- **UI & Live HTTP Certification**: Without external Chromium/Playwright binaries in container memory ceilings (4 GB RAM), live UI workflows are verified via integrated JSDOM + Testing Library suites combined with live HTTP/JSON smoke and E2E probes against Express 5 / Vite on port `3000`.
+- **Deferred Remote Waves (`W1`–`W3`) & Excluded Scope**: Optional OTLP telemetry collectors, LeanBeam JSON-RPC broker, Mathesis GPU inference, and TreeThink services remain default-off (`false`) until external endpoints are provisioned. **SonarCloud is `EXCLUDED`** by scope decision.
 
 ---
 
-*Last verified: 2026-12-10*
+*Last verified: 2026-12-23*

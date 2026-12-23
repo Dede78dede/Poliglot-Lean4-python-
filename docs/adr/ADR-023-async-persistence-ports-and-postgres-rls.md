@@ -16,3 +16,9 @@ Earlier persistence adapters relied on synchronous filesystem helpers or in-memo
 ## Consequences
 - Self-hosted SQLite and cloud PostgreSQL share one contract verified by cross-dialect contract suites.
 - Ciphertext or corrupt legacy V1 settings quarantine safely for explicit Admin recovery via `/api/v1/settings/recover`.
+
+## Sprint 3 Consolidation Hardening (`PCS-CONSOLIDATION-SPEC-5S-2026-12-22-001`)
+- `TokenVault.loadFromStorage()` quarantines corrupt `tokens.json` files (`*.corrupt-<ts>`) and throws `TOKEN_VAULT_CORRUPTED` instead of wiping credentials; `saveToStorage()` writes atomically (`mode: 0o600`) and propagates I/O errors.
+- `getMasterSecretSeed()` in `server/src/routes/settings.ts` fails closed with `SETTINGS_KEYFILE_CORRUPTED` when an existing `.settings.key` file is unreadable or fails 64-hex validation instead of silently generating a replacement key.
+- Live PostgreSQL RLS integration remains `BLOCKED` pending an external PostgreSQL 15+ instance (`DATABASE_URL`).
+

@@ -50,13 +50,82 @@ export class WorkspaceLedgerService {
     return { updatedWs, entry: fullEntry };
   }
 
-  public verifyChain(ws: ArchonWorkspace | undefined): { valid: boolean; brokenSeq?: number; error?: string } {
+  public verifyChain(ws: ArchonWorkspace | undefined): {
+    valid: boolean;
+    brokenSeq?: number;
+    error?: string;
+    hasMigrationBoundary?: boolean;
+    legacyPreBoundaryValid?: boolean;
+  } {
     if (!ws) {
       return { valid: false, error: 'WORKSPACE_NOT_FOUND' };
     }
     const ledger = ws.ledger;
     if (ledger.length === 0) {
       return { valid: true };
+    }
+
+    let boundaryIdx = -1;
+    for (let i = ledger.length - 1; i >= 0; i--) {
+      if (ledger[i]?.type === 'ledger_migration_boundary') {
+        boundaryIdx = i;
+        break;
+      }
+    }
+
+    if (boundaryIdx >= 0) {
+      const boundary = ledger[boundaryIdx];
+      let legacyValid = true;
+      for (let i = 0; i < boundaryIdx; i++) {
+        const entry = ledger[i];
+        if (!entry) continue;
+        const preCheck = this.checkEntryIntegrity(entry, i > 0 ? ledger[i - 1] : undefined);
+        if (!preCheck.valid) {
+          legacyValid = false;
+          break;
+        }
+      }
+      if (boundary) {
+        if (
+          !isValidCanonicalSha256Digest(boundary.integrityHash) ||
+          isRepeated8HexPseudoSha256(boundary.integrityHash)
+        ) {
+          return {
+            valid: false,
+            brokenSeq: boundary.seq,
+            error: 'WEAK_OR_LEGACY_INTEGRITY_HASH',
+            hasMigrationBoundary: true,
+            legacyPreBoundaryValid: legacyValid,
+          };
+        }
+        const prevEntry = boundaryIdx > 0 ? ledger[boundaryIdx - 1] : undefined;
+        if (prevEntry && boundary.prevHash !== prevEntry.integrityHash) {
+          return {
+            valid: false,
+            brokenSeq: boundary.seq,
+            error: 'PREV_HASH_MISMATCH',
+            hasMigrationBoundary: true,
+            legacyPreBoundaryValid: legacyValid,
+          };
+        }
+      }
+      for (let i = boundaryIdx + 1; i < ledger.length; i++) {
+        const entry = ledger[i];
+        if (!entry) continue;
+        const postCheck = this.checkEntryIntegrity(entry, ledger[i - 1]);
+        if (!postCheck.valid) {
+          return {
+            ...postCheck,
+            hasMigrationBoundary: true,
+            legacyPreBoundaryValid: legacyValid,
+          };
+        }
+      }
+      return {
+        valid: true,
+        hasMigrationBoundary: true,
+        legacyPreBoundaryValid: legacyValid,
+      };
     }
 
     for (let i = 0; i < ledger.length; i++) {

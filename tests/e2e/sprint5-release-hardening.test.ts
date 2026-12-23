@@ -26,6 +26,7 @@ import { checkEpistemicAuthority } from '../../scripts/check-epistemic-authority
 import { runArchitectureCheck } from '../../scripts/arch-check';
 import { scanSecrets } from '../../scripts/scan-secrets';
 import { evaluateReleaseDecision, type GateExecutionRecord, type SprintEvidenceReport } from '../../shared/release/release-gate-validator';
+import { computeContentHash } from '../../shared/crypto/sha256';
 
 const tempDirs: string[] = [];
 
@@ -234,9 +235,11 @@ describe('Sprint 5 S5.3 Performance, Concurrency, Backup & Recovery', () => {
             filePath: 'Main.lean',
             statement: 'theorem thm_one : 1 = 1 := by rfl',
             proofCode: 'theorem thm_one : 1 = 1 := by rfl',
+            code: 'theorem thm_one : 1 = 1 := by rfl',
             status: 'unproven',
             dependsOn: [],
-            contentDigest: 'sha256-0000000000000000000000000000000000000000000000000000000000000000',
+            contentHash: computeContentHash('theorem thm_one : 1 = 1 := by rfl'),
+            contentDigest: computeContentHash('theorem thm_one : 1 = 1 := by rfl'),
             canonicalizationVersion: 'v2',
           },
         ],

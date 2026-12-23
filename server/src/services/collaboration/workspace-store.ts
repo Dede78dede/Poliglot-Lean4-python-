@@ -37,6 +37,11 @@ import {
   type PersistedWorkspaceSnapshot,
   type PersistenceStore,
 } from '../../persistence/persistence-types';
+import {
+  migrateWorkspaceHashesToV2,
+  type HashMigrationReport,
+  type QuarantinedNodeRecord,
+} from '../../../../shared/collaboration/hash-migration';
 
 export {
   DEFAULT_CLAIM_TTL_MS,
@@ -61,6 +66,8 @@ export class WorkspaceStore {
   private readonly persistence?: PersistenceStore;
   private readonly defaultTenantId: string;
   private readonly seededTenants = new Set<string>();
+  private readonly migrationReports = new Map<string, HashMigrationReport>();
+  private readonly quarantineRecords = new Map<string, QuarantinedNodeRecord[]>();
 
   constructor(options?: WorkspaceStoreOptions) {
     const ttl =
@@ -77,16 +84,63 @@ export class WorkspaceStore {
 
     if (!this.persistence) {
       const { workspace, presences } = buildDefaultWorkspace();
-      this.workspaces.set(workspace.id, workspace);
+      const migrated = this.applyMigrationAndRecord(workspace, this.defaultTenantId);
+      this.workspaces.set(migrated.id, migrated);
       const presMap = new Map<string, CollaboratorPresence>();
       presences.forEach((p) => presMap.set(p.userId, p));
-      this.activePresences.set(workspace.id, presMap);
+      this.activePresences.set(migrated.id, presMap);
 
       if (options?.autoRecoverCrash !== false) {
         // Reconcile only genuinely expired claims while preserving unexpired leases
         this.reconcileExpiredClaims();
       }
     }
+  }
+
+  private recordMigrationReport(workspaceId: string, tenantId: string, report: HashMigrationReport): void {
+    const key = `${tenantId}::${workspaceId}`;
+    this.migrationReports.set(key, report);
+    if (report.quarantinedNodes.length > 0) {
+      const existing = this.quarantineRecords.get(key) ?? [];
+      const seenNodeHashes = new Set(existing.map((r) => `${r.nodeId}:${r.previousHash}`));
+      const fresh = report.quarantinedNodes.filter(
+        (r) => !seenNodeHashes.has(`${r.nodeId}:${r.previousHash}`),
+      );
+      if (fresh.length > 0) {
+        this.quarantineRecords.set(key, [...existing, ...fresh]);
+      }
+    }
+  }
+
+  private applyMigrationAndRecord(ws: ArchonWorkspace, tenantId: string): ArchonWorkspace {
+    const { workspace, report } = migrateWorkspaceHashesToV2(ws, { tenantId });
+    this.recordMigrationReport(ws.id, tenantId, report);
+    return workspace;
+  }
+
+  public getLastMigrationReport(
+    workspaceId: string,
+    tenantId = this.defaultTenantId,
+  ): HashMigrationReport | undefined {
+    return this.migrationReports.get(`${resolveTenantId(tenantId)}::${workspaceId}`);
+  }
+
+  public getQuarantineRecords(
+    workspaceId?: string,
+    tenantId = this.defaultTenantId,
+  ): readonly QuarantinedNodeRecord[] {
+    const tid = resolveTenantId(tenantId);
+    if (workspaceId) {
+      return [...(this.quarantineRecords.get(`${tid}::${workspaceId}`) ?? [])];
+    }
+    const prefix = `${tid}::`;
+    const out: QuarantinedNodeRecord[] = [];
+    for (const [k, recs] of this.quarantineRecords.entries()) {
+      if (k.startsWith(prefix)) {
+        out.push(...recs);
+      }
+    }
+    return out;
   }
 
   public hasAsyncPersistence(): boolean {
@@ -110,7 +164,8 @@ export class WorkspaceStore {
     const existing = await this.persistence.listWorkspaces(tid);
     if (existing.length === 0) {
       const { workspace } = buildDefaultWorkspace();
-      await this.persistence.createWorkspace(tid, workspace);
+      const migrated = this.applyMigrationAndRecord(workspace, tid);
+      await this.persistence.createWorkspace(tid, migrated);
     }
     this.seededTenants.add(tid);
   }
@@ -134,17 +189,25 @@ export class WorkspaceStore {
 
   public listWorkspaces(): WorkspaceSummary[] {
     this.assertStandaloneMode();
-    return Array.from(this.workspaces.values()).map((ws) =>
-      buildWorkspaceSummary(ws, this.activePresences.get(ws.id)?.size || ws.collaborators.length),
-    );
+    return Array.from(this.workspaces.values()).map((ws) => {
+      const migrated = this.applyMigrationAndRecord(ws, this.defaultTenantId);
+      if (migrated !== ws) {
+        this.workspaces.set(ws.id, migrated);
+      }
+      return buildWorkspaceSummary(migrated, this.activePresences.get(ws.id)?.size || migrated.collaborators.length);
+    });
   }
 
   public getWorkspace(id: string): ArchonWorkspace | undefined {
     this.assertStandaloneMode();
     const ws = this.workspaces.get(id);
     if (!ws) return undefined;
+    const migrated = this.applyMigrationAndRecord(ws, this.defaultTenantId);
+    if (migrated !== ws) {
+      this.workspaces.set(id, migrated);
+    }
     const presMap = this.activePresences.get(id);
-    return { ...ws, collaborators: presMap ? Array.from(presMap.values()) : ws.collaborators };
+    return { ...migrated, collaborators: presMap ? Array.from(presMap.values()) : migrated.collaborators };
   }
 
   public getNode(workspaceId: string, nodeId: string): BlueprintNode | undefined {
@@ -289,7 +352,15 @@ export class WorkspaceStore {
     await this.ensureDefaultTenantSeededAsync(tid);
     await this.persistence.reconcileExpiredClaims(tid, undefined, Date.now());
     const snaps = await this.persistence.listWorkspaces(tid);
-    return snaps.map((s) => buildWorkspaceSummary(s.workspace, s.workspace.collaborators.length));
+    return snaps.map((s) => {
+      if (s.lastMigrationReport) {
+        this.recordMigrationReport(s.workspace.id, tid, s.lastMigrationReport);
+      }
+      const migrated = s.lastMigrationReport
+        ? s.workspace
+        : this.applyMigrationAndRecord(s.workspace, tid);
+      return buildWorkspaceSummary(migrated, migrated.collaborators.length);
+    });
   }
 
   public async getWorkspaceWithVersionAsync(
@@ -303,7 +374,14 @@ export class WorkspaceStore {
     const tid = resolveTenantId(tenantId);
     await this.ensureDefaultTenantSeededAsync(tid);
     await this.persistence.reconcileExpiredClaims(tid, id, Date.now());
-    return this.persistence.getWorkspace(tid, id);
+    const snap = await this.persistence.getWorkspace(tid, id);
+    if (!snap) return null;
+    if (snap.lastMigrationReport) {
+      this.recordMigrationReport(snap.workspace.id, tid, snap.lastMigrationReport);
+      return snap;
+    }
+    const migrated = this.applyMigrationAndRecord(snap.workspace, tid);
+    return { workspace: migrated, version: snap.version };
   }
 
   public async getWorkspaceAsync(

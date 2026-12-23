@@ -27,6 +27,7 @@ import {
 } from '../../server/src/services/kimina-client-proxy';
 import { KiminaSimulator } from '../../server/src/services/kimina-simulator';
 import { LeanProjectRunner, ToolchainNotInstalledError, LakeProcessExecutionError } from '../../server/src/services/lean-project-runner';
+import { buildIsolatedAxiomAuditEnvelope } from '../../server/src/runners/lean-runner-daemon';
 import { SessionManager, resolveSessionStoreRoot } from '../../server/src/services/session-manager';
 import { ConsensusExecutionOrchestrator } from '../../server/src/services/verification/consensus-orchestrator';
 import {
@@ -667,12 +668,11 @@ describe('Backend Services Coverage Suite', () => {
       const okCheck = await realProxy.verify('theorem t : True := trivial', 1000);
       expect(okCheck.verified).toBe(true);
 
-      // Verify 404 fallback to /verify batch endpoint + correlation mismatch + invalid schema
+      // Verify 404 fallback to /verify batch endpoint enforces strict correlation ID match (EPI-03)
       vi.spyOn(globalThis, 'fetch')
         .mockResolvedValueOnce(new Response('not found', { status: 404 }))
         .mockResolvedValueOnce(new Response(JSON.stringify({ results: [{ custom_id: 'other', response: { messages: [], sorries: [{ line: 1 }] } }] }), { status: 200 }));
-      const batchRes = await realProxy.verify('theorem t : True := trivial', 1000);
-      expect(batchRes.verified).toBe(false);
+      await expect(realProxy.verify('theorem t : True := trivial', 1000)).rejects.toThrow(KiminaCorrelationMismatchError);
 
       vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response('err', { status: 500 }));
       await expect(realProxy.verify('x', 1000)).rejects.toThrow(/HTTP 500/);
@@ -741,13 +741,37 @@ describe('Backend Services Coverage Suite', () => {
           requireConsensus: true,
         };
 
+        const kDigest = `kimina@sha256:${'a1b2c3d4'.repeat(8)}`;
+        const lDigest = `lake@sha256:${'e5f60718'.repeat(8)}`;
         vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
           const urlStr = String(input);
           if (urlStr.includes('/api/check')) {
             const body = JSON.parse(String(init?.body));
-            return new Response(JSON.stringify({ id: body.id, exitCode: 0, axioms: ['propext'], messages: [] }), { status: 200 });
+            return new Response(
+              JSON.stringify({ id: body.id, exitCode: 0, axioms: ['propext'], imageDigest: kDigest, messages: [] }),
+              { status: 200 },
+            );
           }
-          return new Response(JSON.stringify({ stdout: 'depends on axioms: [propext]', stderr: '', exitCode: 0, toolchain: 'v4.35.0-rc4' }), { status: 200 });
+          return new Response(
+            JSON.stringify({
+              stdout: 'depends on axioms: [propext]',
+              stderr: '',
+              exitCode: 0,
+              toolchain: 'v4.35.0-rc4',
+              imageDigest: lDigest,
+              axiomAuditEnvelope: buildIsolatedAxiomAuditEnvelope(
+                [{ target: 'c', status: 'audited', axioms: ['propext'] }],
+                {
+                  requestId: reqV1.requestId,
+                  sourceDigest: reqV1.sourceDigest,
+                  toolchain: 'v4.35.0-rc4',
+                  runnerImageDigest: lDigest,
+                  expectedTargets: ['c'],
+                },
+              ),
+            }),
+            { status: 200 },
+          );
         });
         const consResult = await orchestrator.executeConsensus({
           verificationReq: reqV1,

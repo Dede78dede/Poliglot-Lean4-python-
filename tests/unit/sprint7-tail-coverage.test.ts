@@ -872,13 +872,18 @@ describe('Sprint 7 Tail Branch Coverage (Contracts, SHA-256, Error Handler, Brid
             { status: 200 },
           );
         })
-        // 2. Batch shape with single legacy item + messages + axioms + imageDigest
-        .mockResolvedValueOnce(
-          new Response(
+        // 2. Batch shape with single legacy item + messages + axioms + imageDigest (echoing correlation ID)
+        .mockImplementationOnce(async (_url, init) => {
+          const parsed = JSON.parse(String(init?.body ?? '{}')) as {
+            id?: string;
+            codes?: Array<{ custom_id?: string; id?: string }>;
+          };
+          const sentId = parsed.id ?? parsed.codes?.[0]?.custom_id ?? parsed.codes?.[0]?.id ?? 'legacy-1';
+          return new Response(
             JSON.stringify({
               results: [
                 {
-                  id: 'legacy-1',
+                  id: sentId,
                   error: null,
                   imageDigest: 'sha256:img-batch',
                   response: {
@@ -890,8 +895,8 @@ describe('Sprint 7 Tail Branch Coverage (Contracts, SHA-256, Error Handler, Brid
               ],
             }),
             { status: 200 },
-          ),
-        )
+          );
+        })
         // 3. Batch shape with empty results -> itemResult undefined fallback
         .mockResolvedValueOnce(new Response(JSON.stringify({ results: [] }), { status: 200 }));
 

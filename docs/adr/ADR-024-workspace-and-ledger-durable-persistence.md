@@ -15,3 +15,10 @@ Storing collaborative workspaces, node claims, and verification ledgers exclusiv
 
 ## Consequences
 - Node claims, leases, Yjs CRDT snapshots, and tamper-evident ledger chains survive clean restarts and SQLite binary backup/restore workflows.
+
+## Sprint 3 Consolidation Hardening (`PCS-CONSOLIDATION-SPEC-5S-2026-12-22-001`)
+- `HocuspocusServer.hydrateRoomAsync()` performs DB-first, single-flight room hydration before WebSocket upgrade (`attachUpgradeHandler()` returns HTTP `503` if persistence fails or snapshot is corrupt — never silently opening an empty room or stale local file).
+- `persistSnapshotAsync()` serializes writes per room via `flushChain` with monotonic versioning, atomic local file writes (`mode: 0o600`), explicit error propagation, metrics (`getPersistenceMetrics()`), and `flushAll()`/`shutdown()` drain support.
+- WebSocket Origin validation dynamically reads `CORS_ORIGINS` (stripping trailing slashes and rejecting wildcard `*` in production).
+- Single-instance room boundary: distributed multi-replica Yjs pub/sub remains `BLOCKED` until a shared room adapter is wired and tested.
+

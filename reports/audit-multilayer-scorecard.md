@@ -1,46 +1,43 @@
 # Multilayer Audit Scorecard
 
-- **Generated**: 2026-12-20T17:04:39.085Z
-- **Mode**: `full`
+- **Generated**: 2026-12-22T20:06:59.865Z
+- **Mode**: `fast`
 - **Overall Status**: **WARN**
-- **Findings**: critical=0, high=0, medium=130, advisory=120
+- **Findings**: critical=0, high=0, medium=129, advisory=119
 
 ## Layer Summary
 
 | Layer | Status | Time | Critical | High | Medium | Advisory | Key Notes |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| L1 TS/TSX AST Structure & Complexity | **WARN** | 1304ms | 0 | 0 | 130 | 76 | 503 files (91344 LOC), 4250 fns. >80L=211, >150L=87, CC>15=107, CC>25=28, emptyCatch=76 (cleanup=7, expected=69, other=0), asyncEffectNoCancel=0. |
-| L2 Strict Typing & Cast Discipline | **WARN** | 870ms | 0 | 0 | 0 | 35 | any=0, asUnknownAs=0, nonNull=31, tsIgnore=0, eslintDisable=2 (0 unjustified), console=0, rawRegExp=0. |
-| L3 Architecture & Business Separation | **WARN** | 6178ms | 0 | 0 | 0 | 9 | Zero dependency-cruiser or layer-boundary violations. Cross-layer imports: 0; fat routes: 7; fat hooks: 2. |
-| L4 Compiled Artifacts (Client + Server) | **PASS** | 56ms | 0 | 0 | 0 | 0 | Client dist/: 20 JS chunks, O1=94.3KB, O2=190.58KB, total=359.82KB gzip. Server dist-server/ artifact verified. |
-| L5 Python PEP, Ruff & Mypy | **SKIPPED-ENV** | 114ms | 0 | 0 | 0 | 0 | Checked 7 Python files: 0 error(s), 0 warning(s). SKIPPED-ENV optional tools not installed: ruff, mypy, pytest. |
-| L6 Tests, Contracts & Scripts | **PASS** | 3321ms | 0 | 0 | 0 | 0 | Zero-skip policy passed. Contract parity (Zod <-> Pydantic <-> OpenAPI) passed. Inventory: 228 test files, 33 automation scripts. Coverage snapshot: stmts=96.2% branch=90.14% fn=94.76% lines=97.23%. |
-| L7 Governance, Security & Authority | **PASS** | 9317ms | 0 | 0 | 0 | 0 | Secret scan passed. Feature flag expiry passed. Version consistency passed. AST Epistemic authority passed. |
+| L1 TS/TSX AST Structure & Complexity | **WARN** | 883ms | 0 | 0 | 129 | 76 | 507 files (94149 LOC), 4362 fns. >80L=219, >150L=87, CC>15=117, CC>25=27, emptyCatch=75 (cleanup=7, expected=68, other=0), asyncEffectNoCancel=0. |
+| L2 Strict Typing & Cast Discipline | **WARN** | 588ms | 0 | 0 | 0 | 34 | any=0, asUnknownAs=0, nonNull=30, tsIgnore=0, eslintDisable=2 (0 unjustified), console=0, rawRegExp=0. |
+| L3 Architecture & Business Separation | **WARN** | 5161ms | 0 | 0 | 0 | 9 | Zero dependency-cruiser or layer-boundary violations. Cross-layer imports: 0; fat routes: 7; fat hooks: 2. |
+| L7 Governance, Security & Authority | **PASS** | 8196ms | 0 | 0 | 0 | 0 | Secret scan passed. Feature flag expiry passed. Version consistency passed. AST Epistemic authority passed. |
 
 ## Core Metrics & Ratchet Deltas
 
 | Metric | Current | Delta vs Baseline |
 | --- | ---: | ---: |
-| `tsFiles` | 503 | 0 |
-| `totalLoc` | 91344 | 0 |
-| `totalFns` | 4250 | 0 |
-| `filesOver400` | 44 | 0 |
+| `tsFiles` | 507 | +4 |
+| `totalLoc` | 94149 | +2805 |
+| `totalFns` | 4362 | +112 |
+| `filesOver400` | 45 | +1 |
 | `filesOver650` | 15 | 0 |
-| `fnsOver80` | 211 | 0 |
+| `fnsOver80` | 219 | +8 |
 | `fnsOver150` | 87 | 0 |
-| `fnsCcOver15` | 107 | 0 |
-| `fnsCcOver25` | 28 | 0 |
-| `fnsParamsOver5` | 16 | 0 |
-| `fnsParamsOver7` | 0 | 0 |
-| `emptyCatchBlocks` | 76 | 0 |
+| `fnsCcOver15` | 117 | +10 |
+| `fnsCcOver25` | 27 | -1 |
+| `fnsParamsOver5` | 18 | +2 |
+| `fnsParamsOver7` | 1 | +1 |
+| `emptyCatchBlocks` | 75 | -1 |
 | `emptyCatchUndocumented` | 0 | 0 |
 | `emptyCatchCleanup` | 7 | 0 |
-| `emptyCatchExpected` | 69 | 0 |
+| `emptyCatchExpected` | 68 | -1 |
 | `emptyCatchSwallowed` | 0 | 0 |
 | `asyncUseEffectNoCleanup` | 0 | 0 |
 | `anyNodes` | 0 | 0 |
 | `asUnknownAs` | 0 | 0 |
-| `nonNullAssertions` | 31 | 0 |
+| `nonNullAssertions` | 30 | -1 |
 | `tsIgnoreCount` | 0 | 0 |
 | `eslintDisableTotal` | 2 | 0 |
 | `unjustifiedEslintDisable` | 0 | 0 |
@@ -48,21 +45,18 @@
 | `unsafeDynamicRegExp` | 0 | 0 |
 | `tsconfigParityGaps` | 2 | 0 |
 | `crossLayerImports` | 0 | 0 |
-| `maxChunkGzipKb` | 94.3 | 0 |
-| `initLoadGzipKb` | 190.58 | 0 |
-| `clientBundleLeaks` | 0 | 0 |
 
 ## Top 10 Risk Hotspots
 
 | File | Layer | LOC | Max Fn | Max CC | Double Casts | `!` | Empty Catch | Risk |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `src/services/lean-executor.ts` | client | 292 | 171 | 31 | 0 | 0 | 3 | 111.7 |
 | `src/workers/pyodide-opfs-cache.ts` | client | 532 | 56 | 13 | 0 | 0 | 9 | 106.4 |
 | `src/components/chat/ChatPanel.tsx` | client | 770 | 349 | 26 | 0 | 0 | 0 | 104.4 |
+| `server/src/runners/lean-runner-daemon.ts` | server | 947 | 122 | 43 | 0 | 0 | 0 | 104.3 |
 | `src/components/debug/DebugModeDrawer.tsx` | client | 500 | 400 | 18 | 0 | 0 | 1 | 104 |
 | `src/components/project/FileExplorer.tsx` | client | 492 | 472 | 16 | 0 | 0 | 0 | 102.8 |
+| `src/components/OutputPane.tsx` | client | 243 | 233 | 33 | 0 | 0 | 0 | 100.9 |
 | `src/hooks/useAutoCorrection.ts` | client | 480 | 379 | 11 | 0 | 1 | 2 | 98.9 |
 | `shared/blueprint/blueprint-stub-generator.ts` | shared | 298 | 170 | 36 | 0 | 0 | 0 | 97.5 |
 | `src/components/TopBar.tsx` | client | 402 | 353 | 22 | 0 | 0 | 0 | 96.9 |
-| `server/src/runners/lean-runner-daemon.ts` | server | 442 | 145 | 37 | 0 | 0 | 0 | 95.8 |
-| `shared/notebook/persistent-notebook-kernel.ts` | shared | 494 | 145 | 35 | 0 | 1 | 0 | 95.8 |
-| `src/components/femev/TranslationPanel.tsx` | client | 312 | 274 | 27 | 0 | 0 | 0 | 95.1 |

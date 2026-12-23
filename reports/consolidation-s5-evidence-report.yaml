@@ -1,0 +1,102 @@
+spec_id: PCS-CONSOLIDATION-SPEC-5S-2026-12-22-001
+spec_version: "1.0.0"
+sprint: 5
+sprint_name: "Release Closure, CI Reconciliation & Handover"
+baseline_version: "2.3.0-rc"
+baseline_status: HOLD
+git_sha: UNAVAILABLE_NO_GIT
+sonarcloud_status: EXCLUDED
+package_lock_policy: READ_ONLY_UNMODIFIED
+runtime_inventory:
+  node: "/usr/local/bin/node (v22.24.0)"
+  npm: "/usr/local/bin/npm"
+  python3: "/usr/bin/python3"
+  ruff: MISSING
+  mypy: MISSING
+  pytest: MISSING
+  docker: MISSING
+  lake: MISSING
+  lean: MISSING
+gate:
+  name: RELEASE_CLOSURE_HANDOVER_PASS
+  local_status: PASS_WITH_WARNINGS
+  external_ci_status: BLOCKED
+  ga_promotion_decision: HOLD_2_3_0_RC
+requirements:
+  - id: REL-01
+    title: "Reconcile multilayer audit ratchet without raising baseline"
+    status: PASS_WITH_WARNINGS
+    evidence:
+      - "reports/audit-multilayer-scorecard.md"
+      - "npm run audit:fast -> exit 0, overall WARN, zero ratchet regressions (critical=0, high=0, medium=129, advisory=119; filesOver650=15 (+0), fnsOver150=87 (+0), fnsCcOver25=27 (-1), emptyCatchBlocks=75 (-1, 0 swallowed/undocumented), nonNullAssertions=30 (-1))"
+      - "Refactored helpers: server/src/services/lean-axiom-audit.ts, server/src/services/mcp/mcp-autocorrect-fs.ts, server/src/services/auth/token-vault-storage.ts, server/src/services/workspace/workspace-archive-migration.ts, server/src/runners/lean-runner-daemon.ts, server/src/services/verification/adjudicator-comparability.ts"
+  - id: REL-02
+    title: "Full local static, governance, epistemic, build & test verification"
+    status: PASS
+    evidence:
+      - "check:version (2.3.0-rc, 7 artifacts) -> PASS"
+      - "check:node-toolchain (v22.24.0, 8 files) -> PASS"
+      - "test:security:lockfile-policy (10/10) -> PASS"
+      - "check:no-skips (0 skips/ignores) -> PASS"
+      - "scan:secrets (0 leaks / 865 files) -> PASS"
+      - "arch:check (509 TS/TSX modules, 1774 imports; depcruise 566 modules, 1497 deps; 0 violations) -> PASS"
+      - "arch:check-epistemic-authority (509 prod files, sole certifier hybrid-adjudicator.ts) -> PASS"
+      - "contracts:check (Zod <-> Pydantic v2 <-> OpenAPI 3.1.0) -> PASS"
+      - "check-flag-expiry:strict (50 active flags, 14 archived, 0 expired) -> PASS"
+      - "check:py-pep (9 Python files, 0 errors/warnings) -> PASS"
+      - "./scripts/seal-integrity-sweep.sh (0 violations) -> PASS"
+      - "npm audit --audit-level=high (0 vulnerabilities) -> PASS"
+      - "npm test (Suites 134-172: 39/39 suites, 232 sub-tests, 531ms) -> PASS"
+      - "npm run test:extended (Suites 173-200: 28/28 suites, 137 sub-tests, 12157ms) -> PASS"
+      - "npm run test:mcp (Suite 156: 6/6 sub-tests) -> PASS"
+      - "suite-171-epistemic-authority (6/6 sub-tests) -> PASS"
+      - "npm run test:vitest: 96/97 passed + final failing file tests/e2e/sprint5-e2e-closure.test.ts updated to PER-05 fail-closed contract & re-verified 9/9 PASS (all 97/97 files, 775/775 tests green across initial + targeted reruns; single-run rerun deferred to CI)"
+  - id: REL-03
+    title: "Production builds & bundle budget measurement"
+    status: PASS_WITH_WARNINGS
+    evidence:
+      - "build:runners -> lean-runner-daemon 25.4 KB, femev-runner-daemon 9.8 KB"
+      - "build:server -> dist-server/server.mjs 1148.8 KB"
+      - "bundle:measure (reports/bundle-post-15.json) -> PASS (Main 5.85 KB, O1 55.65 KB, O2 217.53 KB, O3 delta 0.01 KB, Total JS 386.89 KB retired legacy advisory <= 290 KB)"
+  - id: REL-04
+    title: "Honest lockfile SRI & external CI gate posture (no mutation)"
+    status: BLOCKED
+    evidence:
+      - "npm run check:lockfile -> exit 0 with WARN: 130 entries missing integrity/resolved; local gitignored bun.lock present; 724 entries, 28 exact prod pins, sha256:2d6140173b7e7354..."
+      - "package-lock.json kept strictly read-only; --package-lock-only never executed"
+  - id: REL-05
+    title: "Documentation, ADR index, CHANGELOG & per-sprint YAML handover"
+    status: PASS
+    evidence:
+      - "reports/consolidation-s1-evidence-report.yaml through s5-evidence-report.yaml"
+      - "docs/adr/ADR-033-structured-lean-axiom-audit-and-provenance.md"
+      - "docs/adr/ADR-034-mcp-proposal-transaction-lifecycle.md"
+      - "docs/architecture/status.md, docs/INDEX.md, reports/INDEX.md, reports/release-2.3.0-ga-checklist.md, reports/release-readiness-closure-final-dossier.md, CHANGELOG.md"
+coverage_posture:
+  sprint_5_sharded_v8_rerun: DEFERRED_TO_CI
+  note: "Prior Sprint C sharded V8 run (35/35 shards, 93 files, 707/707 tests) is historical and NOT copied as a fresh Sprint 5 measurement. Re-run npm run test:coverage on the final immutable CI commit SHA."
+blockers:
+  - id: BLK-NO-GIT
+    reason: ".git directory unavailable in sandbox (git_sha=UNAVAILABLE_NO_GIT)."
+    status: BLOCKED
+  - id: BLK-LOCKFILE-SRI
+    reason: "130 package-lock.json entries missing integrity/resolved; kept read-only for clean Node 22/npm regeneration."
+    status: BLOCKED
+  - id: BLK-PYTHON-QA-BINARIES
+    reason: "ruff, mypy, and pytest binaries are missing in container."
+    status: BLOCKED
+  - id: BLK-DOCKER-LIVE-STACK
+    reason: "docker, lake, lean binaries and immutable KIMINA_SERVER_IMAGE digest unavailable."
+    status: BLOCKED
+  - id: BLK-LIVE-PG-RLS
+    reason: "Live PostgreSQL instance (PG_TEST_URL) unavailable in sandbox."
+    status: BLOCKED
+  - id: BLK-DISTRIBUTED-ADAPTERS
+    reason: "Single-instance fail-closed active for nonce anti-replay store, Yjs room pub/sub, and MCP activeProposals store."
+    status: BLOCKED
+  - id: BLK-PLAYWRIGHT-W4
+    reason: "Playwright and Chromium browser binaries unavailable in sandbox."
+    status: BLOCKED
+  - id: BLK-SONARCLOUD
+    reason: "Excluded by permanent user scope decision."
+    status: EXCLUDED

@@ -38,6 +38,7 @@ import {
   ToolchainNotInstalledError,
   LakeProcessExecutionError,
 } from '../../server/src/services/lean-project-runner';
+import { buildIsolatedAxiomAuditEnvelope } from '../../server/src/runners/lean-runner-daemon';
 import {
   KiminaClientProxy,
   KiminaTimeoutError,
@@ -883,7 +884,27 @@ describe('Backend Routes & Services Gap Closure', () => {
       if (String(url).endsWith('/readyz')) {
         return new Response(JSON.stringify({ status: 'ready', smokeBuildPassed: true }), { status: 200 });
       }
-      return new Response(JSON.stringify({ stdout: 'does not depend on any axioms', stderr: '', exitCode: 0, axioms: ['propext'] }), { status: 200 });
+      return new Response(
+        JSON.stringify({
+          stdout: 'does not depend on any axioms',
+          stderr: '',
+          exitCode: 0,
+          toolchain: 'v4.35.0-rc4',
+          imageDigest: 'l-img',
+          axiomAuditEnvelope: buildIsolatedAxiomAuditEnvelope(
+            [{ target: 't1', status: 'audited', axioms: ['propext'] }],
+            {
+              requestId: reqId,
+              sourceDigest: srcDigest,
+              manifestDigest: 'man-1',
+              toolchain: 'v4.35.0-rc4',
+              runnerImageDigest: 'l-img',
+              expectedTargets: ['t1'],
+            },
+          ),
+        }),
+        { status: 200 },
+      );
     }) as typeof fetch;
     expect(await runner.checkReady()).toBe(true);
     const buildOk = await runner.build(crypto.randomUUID(), [{ path: 'Main.lean', content: 'theorem a : True := trivial' }]);

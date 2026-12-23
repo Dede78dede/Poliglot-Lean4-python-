@@ -1035,7 +1035,8 @@ describe('Wave 4 Bucket B: src Services, Workers & Stores Coverage', () => {
     const p1 = await autoTool.handler({ filePath: 'a.py', code: 'import os, sys' });
     expect(p1.requiresConfirmation).toBe(true);
     const p2 = await autoTool.handler({ filePath: 'a.py', code: 'import os, sys', confirmationToken: p1.proposalToken });
-    expect(p2.success).toBe(true);
+    expect(p2.success).toBe(false);
+    expect((p2.data as { committed?: boolean } | undefined)?.committed).toBe(false);
     expect((await autoTool.handler({ filePath: 'a.py', code: '', confirmationToken: 'expired' })).success).toBe(false);
 
     const proveTool = FULL_MCP_SERVER_TOOLS.find((t) => t.name === 'polyglot_propose_proof')!;

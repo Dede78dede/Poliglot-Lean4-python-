@@ -74,6 +74,10 @@ export interface AxiomAuditReport {
   readonly observedAxioms: readonly string[];
   readonly allowedAxioms: readonly string[];
   readonly violations?: readonly string[];
+  readonly expectedTargets?: readonly string[];
+  readonly auditedTargets?: readonly string[];
+  readonly missingTargets?: readonly string[];
+  readonly duplicateTargets?: readonly string[];
 }
 
 export interface EngineEvidence {
@@ -149,8 +153,9 @@ export function evaluateComparability(
 export function auditAxioms(
   report: AxiomAuditReport | undefined,
   allowlist: readonly string[] = STANDARD_AXIOM_ALLOWLIST,
+  expectedTargetIds?: readonly string[],
 ): { passed: boolean; violations: string[] } {
-  return auditAxiomsCore(report, allowlist);
+  return auditAxiomsCore(report, allowlist, expectedTargetIds);
 }
 
 function unconfirmedResult(
@@ -262,8 +267,8 @@ export function adjudicateHybridConsensus(
     });
   }
 
-  const kiminaAxioms = auditAxioms(kimina.axiomAudit);
-  const lakeAxioms = auditAxioms(lake.axiomAudit);
+  const kiminaAxioms = auditAxioms(kimina.axiomAudit, STANDARD_AXIOM_ALLOWLIST, req.targetIds);
+  const lakeAxioms = auditAxioms(lake.axiomAudit, STANDARD_AXIOM_ALLOWLIST, req.targetIds);
   const axiomPassed = kiminaAxioms.passed && lakeAxioms.passed;
   const allViolations = [...kiminaAxioms.violations, ...lakeAxioms.violations];
 

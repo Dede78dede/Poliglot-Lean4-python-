@@ -5,7 +5,7 @@
  * and NEVER mints verification verdicts or Tier-5 seals.
  */
 
-import { isValidSha256Digest, normalizeSha256 } from './server-provenance';
+import { isImmutableImageDigest, isValidSha256Digest, normalizeSha256 } from './server-provenance';
 import type {
   AxiomAuditReport,
   ComparabilityEvaluation,
@@ -54,7 +54,7 @@ function checkDigests(
   }
 }
 
-function checkEnvironmentAndTargets(
+function checkToolchainAndManifest(
   req: VerificationRequestV1,
   kimina: EngineEvidence,
   lake: EngineEvidence,
@@ -71,28 +71,61 @@ function checkEnvironmentAndTargets(
     );
   }
 
-  if (
-    req.environment.manifestDigest &&
-    (kimina.manifestDigest !== req.environment.manifestDigest ||
-      lake.manifestDigest !== req.environment.manifestDigest)
-  ) {
-    reasons.push('Manifest digest mismatch between request and engine evidence');
+  if (req.environment.manifestDigest) {
+    if (
+      kimina.manifestDigest !== req.environment.manifestDigest ||
+      lake.manifestDigest !== req.environment.manifestDigest
+    ) {
+      reasons.push('Manifest digest mismatch between request and engine evidence');
+    }
+  } else if (kimina.manifestDigest !== lake.manifestDigest) {
+    reasons.push(
+      `Manifest digest mismatch: Kimina (${kimina.manifestDigest ?? 'missing'}) vs Lake (${lake.manifestDigest ?? 'missing'})`,
+    );
   }
+}
 
+function checkImageDigests(
+  req: VerificationRequestV1,
+  kimina: EngineEvidence,
+  lake: EngineEvidence,
+  reasons: string[],
+): void {
   if (req.environment.kiminaImageDigest && kimina.imageDigest !== req.environment.kiminaImageDigest) {
     reasons.push('Kimina runner image digest mismatch');
   }
-
   if (req.environment.lakeRunnerImageDigest && lake.imageDigest !== req.environment.lakeRunnerImageDigest) {
     reasons.push('Lake runner image digest mismatch');
   }
+  if (process.env['NODE_ENV'] === 'production') {
+    if (!isImmutableImageDigest(kimina.imageDigest)) {
+      reasons.push(`Kimina image digest must be an immutable @sha256:<64-hex> reference in production (got "${kimina.imageDigest ?? 'missing'}")`);
+    }
+    if (!isImmutableImageDigest(lake.imageDigest)) {
+      reasons.push(`Lake runner image digest must be an immutable @sha256:<64-hex> reference in production (got "${lake.imageDigest ?? 'missing'}")`);
+    }
+  }
+}
 
-  if (req.targetIds && req.targetIds.length > 0) {
-    const reqSorted = [...req.targetIds].sort().join(',');
-    const kSorted = kimina.targetIds ? [...kimina.targetIds].sort().join(',') : '';
-    const lSorted = lake.targetIds ? [...lake.targetIds].sort().join(',') : '';
-    if (kSorted !== reqSorted || lSorted !== reqSorted) {
-      reasons.push(`Target IDs mismatch: expected [${reqSorted}], Kimina [${kSorted}], Lake [${lSorted}]`);
+function checkTargetIds(
+  req: VerificationRequestV1,
+  kimina: EngineEvidence,
+  lake: EngineEvidence,
+  reasons: string[],
+): void {
+  if (req.targetIds !== undefined) {
+    const trimmedReq = req.targetIds.map((t) => t.trim()).filter(Boolean);
+    const uniqueReq = Array.from(new Set(trimmedReq));
+    if (trimmedReq.length !== uniqueReq.length) {
+      reasons.push('Duplicate target IDs in verification request');
+    }
+    if (trimmedReq.length > 0) {
+      const reqSorted = [...uniqueReq].sort().join(',');
+      const kSorted = kimina.targetIds ? [...kimina.targetIds].sort().join(',') : '';
+      const lSorted = lake.targetIds ? [...lake.targetIds].sort().join(',') : '';
+      if (kSorted !== reqSorted || lSorted !== reqSorted) {
+        reasons.push(`Target IDs mismatch: expected [${reqSorted}], Kimina [${kSorted}], Lake [${lSorted}]`);
+      }
     }
   } else if (kimina.targetIds && lake.targetIds) {
     const kSorted = [...kimina.targetIds].sort().join(',');
@@ -101,6 +134,17 @@ function checkEnvironmentAndTargets(
       reasons.push(`Target IDs mismatch: Kimina [${kSorted}] vs Lake [${lSorted}]`);
     }
   }
+}
+
+function checkEnvironmentAndTargets(
+  req: VerificationRequestV1,
+  kimina: EngineEvidence,
+  lake: EngineEvidence,
+  reasons: string[],
+): void {
+  checkToolchainAndManifest(req, kimina, lake, reasons);
+  checkImageDigests(req, kimina, lake, reasons);
+  checkTargetIds(req, kimina, lake, reasons);
 }
 
 export function checkComparabilityCore(
@@ -142,6 +186,7 @@ export function checkComparabilityCore(
 export function auditAxiomsCore(
   report: AxiomAuditReport | undefined,
   allowlist: readonly string[],
+  expectedTargetIds?: readonly string[],
 ): { passed: boolean; violations: string[] } {
   if (!report || typeof report !== 'object' || !Array.isArray(report.observedAxioms)) {
     return { passed: false, violations: ['Axiom audit telemetry was missing or malformed'] };
@@ -155,7 +200,7 @@ export function auditAxiomsCore(
     return { passed: false, violations: existing };
   }
 
-  if (report.status === 'not_run' || report.status === 'not_applicable') {
+  if (report.status !== 'passed') {
     return { passed: false, violations: ['Axiom audit was not performed or not applicable'] };
   }
 
@@ -163,8 +208,37 @@ export function auditAxiomsCore(
   const violations: string[] = [];
 
   for (const ax of report.observedAxioms) {
-    if (!allowedSet.has(ax)) {
+    if (ax === 'sorryAx' || !allowedSet.has(ax)) {
       violations.push(ax);
+    }
+  }
+
+  if (report.missingTargets && report.missingTargets.length > 0) {
+    violations.push(`AXIOM_AUDIT_MISSING_TARGETS:${report.missingTargets.join(',')}`);
+  }
+  if (report.duplicateTargets && report.duplicateTargets.length > 0) {
+    violations.push(`AXIOM_AUDIT_DUPLICATE_TARGETS:${report.duplicateTargets.join(',')}`);
+  }
+
+  const hasExplicitExpected = expectedTargetIds !== undefined || report.expectedTargets !== undefined;
+  if (hasExplicitExpected) {
+    const rawExpected = expectedTargetIds ?? report.expectedTargets ?? [];
+    const expectedList = rawExpected.map((t) => t.trim()).filter(Boolean);
+    const uniqueExpected = Array.from(new Set(expectedList)).sort();
+    if (uniqueExpected.length === 0) {
+      violations.push('AXIOM_AUDIT_ZERO_TARGETS');
+    } else if (expectedList.length !== uniqueExpected.length) {
+      violations.push('AXIOM_AUDIT_DUPLICATE_EXPECTED_TARGETS');
+    }
+    if (report.auditedTargets !== undefined) {
+      const uniqueAudited = new Set(report.auditedTargets.map((t) => t.trim()).filter(Boolean));
+      const missing = uniqueExpected.filter((t) => !uniqueAudited.has(t));
+      if (missing.length > 0) {
+        violations.push(`AXIOM_AUDIT_MISSING_TARGETS:${missing.join(',')}`);
+      }
+      if (report.auditedTargets.length !== uniqueAudited.size) {
+        violations.push('AXIOM_AUDIT_DUPLICATE_AUDITED_TARGETS');
+      }
     }
   }
 

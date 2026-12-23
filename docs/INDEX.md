@@ -1,6 +1,6 @@
 # Polyglot Code Studio — Architectural Documentation Index
 
-**Milestone**: Phase 15 (`2.3.0-rc` Release Candidate)  
+**Milestone**: `2.3.0-rc` Release Candidate (`HOLD`, updated `2026-12-23`, SonarCloud `EXCLUDED`)  
 **System Architecture**: Dual-Runtime IDE & Formal Verification Studio (Python 3.14 + Lean 4)
 
 ---
@@ -28,13 +28,15 @@
 | **[ADR-0027](adr/ADR-0027-leancert-authority-model.md)** | LeanCert Certified Numerical Authority | Accepted | Numerical interval verification |
 | **[ADR-0031](adr/ADR-0031-cross-layer-automation.md)** | Cross-Layer Pre-Check Automation | Accepted | FEMEV pre-check before proof |
 | **[ADR-032](adr/ADR-032-release-gate-semantics-and-evidence-provenance.md)** | Release Gate Semantics & Evidence Provenance | Accepted | G0–G5 gates, `NEG-024`, honest RC hold rules |
+| **[ADR-033](adr/ADR-033-structured-lean-axiom-audit-and-provenance.md)** | Structured Lean Axiom Audit & Provenance | Accepted | `isolated_kernel_channel` envelope, correlation, provenance |
+| **[ADR-034](adr/ADR-034-mcp-proposal-transaction-lifecycle.md)** | MCP Proposal Transaction Lifecycle | Accepted | Workspace-bound atomic patch, rollback, single-instance store |
 
 ---
 
 ## 2. Architecture Specifications (`docs/architecture/`)
 
 - **[Codebase Map](architecture/codebase-map.md)**: Honest classification of live vs dormant paths, epistemic authority, and layout.
-- **[Architectural Status Matrix](architecture/status.md)**: Release-readiness closure Sprints 1–5 & A–D and epistemic invariants.
+- **[Architectural Status Matrix](architecture/status.md)**: Consolidation Spec v1.0.0 Sprints 1–5, earlier Sprints 1–5 & A–D, and epistemic invariants.
 - **[Feature Flags](architecture/feature-flags.md)**: Governance, fail-closed behavior, `50` active flags + `14` archived module entries.
 - **[CI/CD & Supply Chain](architecture/ci-cd.md)**: Pipeline security, exact dependency pinning, and `--ignore-scripts`.
 - **[Fallback Contracts](architecture/fallback-contracts.md)**: 4-tier degradation strategy and RFC 9457 error mappings.
@@ -48,8 +50,9 @@
 
 - **[Limitations](limitations.md)**: Known constraints and operational boundaries (including container sandbox scope).
 - **[Deployment](deployment-self-hosted.md)**: Containerized and standalone deployment guides.
-- **[Tech Debt Dashboard](tech-debt-dashboard.md)**: Active debt metrics, V8 >= 90% coverage (`35/35` shards), and remediation status.
+- **[Tech Debt Dashboard](tech-debt-dashboard.md)**: Live `audit:fast` ratchet metrics (`507` TS files / `94149` LOC), `97/97` Vitest files, and historical Sprint C V8 coverage (`35/35` shards, `2026-12-21`).
 - **[Final Closure Dossier](../reports/release-readiness-closure-final-dossier.md)**: Verified `2.3.0-rc` matrix, limits, exclusions (SonarCloud), and unrun checks.
 - **[GA Readiness Checklist](../reports/release-2.3.0-ga-checklist.md)**: Live `G0`–`G5` + `W4` external gate checklist.
 - **[CI & Lockfile Remediation Runbook](../reports/ci-and-lockfile-remediation-runbook.md)**: Clean `package-lock.json` regeneration and GitHub Actions promotion flow.
+- **[QA External Testing, Audit & Debug Handover](../reports/qa-external-testing-audit-debug-handover.md)**: Operational playbook for all external tests, scans, audits, and troubleshooting blocked/deferred in the container.
 - **[Phase 15 Sign-Off](../reports/phase-15-activation-signoff.md)**: Release candidate verification matrix and gate disposition.

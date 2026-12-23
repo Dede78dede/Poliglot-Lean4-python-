@@ -1,6 +1,6 @@
 # Feature Flag Governance & Audit Report (Phase 15 Pre-Flight 14.9.9)
 
-**Date**: 2026-11-08 (re-verified live `2026-12-21`: `50/50` active, `14` archived module entries, `0` expired, `50/50` exact `.env.example` parity)  
+**Date**: 2026-11-08 (re-verified live `2026-12-23`: `50/50` active, `14` archived module entries, `0` expired, `50/50` exact `.env.example` parity, `50/50` inventory rows matched against `shared/flags/feature-flag-registry.ts`)  
 **Total Registered Flags**: 50  
 **Flags with Assigned Owner**: 50 / 50 (100%)  
 **Flags with Explicit behaviorWhenOff**: 50 / 50 (100%)  
@@ -12,10 +12,10 @@
 ## 1. Governance Policy (Pre-Flight 14.9.9 Invariant)
 
 Every feature flag in Polyglot Code Studio adheres to the 4 governance pillars:
-1. **Explicit Ownership**: Every flag is assigned to a responsible functional squad (`formal-team`, `ui-team`, `tooling-team`, `protocol-team`, `infra-team`, `ai-team`, `search-team`, `arch-team`, `product-team`).
+1. **Explicit Ownership**: Every flag is assigned to a responsible functional squad (`squad-runtime`, `squad-tooling`, `squad-experiment`, `squad-core`).
 2. **Deterministic Off-Behavior**: When disabled, flags must explicitly state `behaviorWhenOff` (`503` for gated APIs/bridges, `404` for hidden resources, `noop` for non-breaking fallbacks).
-3. **90-Day Expiry & Review Rule**: No feature flag may remain active indefinitely without review. Once a feature is stabilized, the flag must be physically removed from codebase.
-4. **CI Enforcement**: `npm run check-flag-expiry:strict` strictly fails build if any expired flag is untracked in `CHANGELOG.md`.
+3. **90-Day Expiry & Review Rule**: No feature flag may remain active indefinitely without review (new non-grandfathered flags obey the ADR-019 180-day maximum TTL). Once a feature is stabilized, the flag must be physically removed from codebase.
+4. **CI Enforcement**: `npm run check-flag-expiry:strict` strictly fails build if any flag is expired, missing metadata, exceeds ADR-019 TTL, or sets an `experiment` flag to `true` by default.
 
 ---
 

@@ -628,7 +628,9 @@ describe('Src Core Services Coverage Suite (Wave 2A)', () => {
 
       const propAuto = await toolMap.get('polyglot_apply_autocorrect')!.handler({ filePath: 'a.py', code: 'import os, sys' });
       expect(propAuto.requiresConfirmation).toBe(true);
-      expect((await toolMap.get('polyglot_apply_autocorrect')!.handler({ confirmationToken: propAuto.proposalToken })).success).toBe(true);
+      const unboundAuto = await toolMap.get('polyglot_apply_autocorrect')!.handler({ confirmationToken: propAuto.proposalToken });
+      expect(unboundAuto.success).toBe(false);
+      expect((unboundAuto.data as { committed: boolean }).committed).toBe(false);
       expect((await toolMap.get('polyglot_apply_autocorrect')!.handler({ confirmationToken: 'invalid' })).success).toBe(false);
 
       const propProof = await toolMap.get('polyglot_propose_proof')!.handler({ theoremName: 't1', goal: '1 = 1' });

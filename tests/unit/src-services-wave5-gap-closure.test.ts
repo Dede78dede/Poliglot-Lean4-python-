@@ -274,7 +274,9 @@ describe('Src Services & Workers Wave 5 Gap Closure', () => {
     const prop1 = await callTool('polyglot_apply_autocorrect', { filePath: 'a.py', code: 'import os, sys' });
     expect(prop1.proposalToken).toBeTruthy();
     expect((await callTool('polyglot_apply_autocorrect', { confirmationToken: 'bad' })).success).toBe(false);
-    expect((await callTool('polyglot_apply_autocorrect', { confirmationToken: prop1.proposalToken })).success).toBe(true);
+    const unboundCommit = await callTool('polyglot_apply_autocorrect', { confirmationToken: prop1.proposalToken });
+    expect(unboundCommit.success).toBe(false);
+    expect((unboundCommit.data as { committed: boolean }).committed).toBe(false);
 
     // Suggest tactic
     expect((await callTool('polyglot_suggest_tactic', { goal: 'bad\0goal; $(evil)' })).success).toBe(false);

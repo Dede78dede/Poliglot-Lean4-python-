@@ -1,6 +1,6 @@
 # Polyglot Code Studio `2.3.0-rc` — Dossier Finale di Chiusura Release-Readiness
 
-**Data verifica**: `2026-12-21T21:32Z` *(Checkpoint finale di salvataggio)*  
+**Data verifica**: `2026-12-23` *(Checkpoint consolidato finale — storico Sprint C V8 `2026-12-21`, Consolidation Spec v1.0.0 Sprint 1–5 `2026-12-22`)*  
 **Versione autorizzata**: **`2.3.0-rc` (HOLD — promozione a `2.3.0-ga` NON autorizzata)**  
 **Commit baseline dichiarato**: `c54c945fc29eebe029915f5531bef3ffd277adb6` (directory `.git` assente nel sandbox → `gitSha: UNAVAILABLE_NO_GIT`)  
 **Runtime verificato**: `node v22.24.0`, `npm 10.9.9`, `python3 3.11.2`  
@@ -49,6 +49,18 @@
 - **Sprint D — Runbook CI/lockfile e aggiornamento dossier finale (`DONE`)**:
   - Pubblicato [`reports/ci-and-lockfile-remediation-runbook.md`](ci-and-lockfile-remediation-runbook.md) con procedura di rigenerazione pulita di `package-lock.json`, ordine di esecuzione CI su un unico SHA e criteri di promozione `2.3.0-rc` → `2.3.0-ga`.
   - Aggiornati `reports/release-2.3.0-ga-checklist.md`, `reports/INDEX.md` e questo dossier finale mantenendo `2.3.0-rc` in **`HOLD`**.
+
+### 2.3 Consolidation Spec v1.0.0 (`PCS-CONSOLIDATION-SPEC-5S-2026-12-22-001` — Sprint 1–5, `2026-12-22`)
+- **Sprint 1 (`EPI-01`–`EPI-05`)**: Envelope `isolated_kernel_channel` con binding completo, correlazione stretta Kimina e provenance server-side; `ADR-033`, `reports/consolidation-s1-evidence-report.yaml`, `sprint1-epistemic-integrity.test.ts` (`22/22` PASS).
+- **Sprint 2 (`MIG-01`–`MIG-04`)**: Quarantena fail-closed `legacy_unverified` per hash FNV/certificati sintetici, migrazione archivio staging e boundary ledger v2; `ADR-020` aggiornato, `reports/consolidation-s2-evidence-report.yaml`, `sprint2-legacy-migration.test.ts` (`13/13` PASS).
+- **Sprint 3 (`PER-01`–`PER-05`)**: Recovery Yjs DB-first single-flight, flush serializzati con versioning monotonico, `CORS_ORIGINS` dinamico fail-closed, quarantena corrotta per `TokenVault` e fail-closed `.settings.key`; `ADR-023`/`ADR-024` aggiornati, `reports/consolidation-s3-evidence-report.yaml`, `sprint3-persistence-and-yjs-recovery.test.ts` (`15/15` PASS).
+- **Sprint 4 (`MCP-01`–`MCP-03`)**: Patch atomica workspace-bound con controllo concorrenza e rollback ledger per `polyglot_apply_autocorrect`; delega asincrona a `ConsensusExecutionOrchestrator` per `polyglot_propose_proof`; `ADR-034`, `reports/consolidation-s4-evidence-report.yaml`, `sprint4-mcp-operational-correctness.test.ts` (`18/18` PASS).
+- **Sprint 5 (`REL-01`–`REL-05`)**: Rifattorizzazione mirata di helper (`lean-axiom-audit.ts`, `mcp-autocorrect-fs.ts`, `token-vault-storage.ts`, `workspace-archive-migration.ts`, `lean-runner-daemon.ts`, `adjudicator-comparability.ts`) che azzera le regressioni ratchet di **`npm run audit:fast`** (**exit `0`, WARN, baseline invariato**: `filesOver650=15`, `fnsOver150=87`, `fnsCcOver25=27`, `emptyCatchBlocks=75`, `nonNullAssertions=30`, `critical=0`, `high=0`, `medium=129`, `advisory=119`).
+  - Verifiche locali fresche: `check:version`, `check:node-toolchain`, `test:security:lockfile-policy` (`10/10`), `check:no-skips`, `scan:secrets` (`0` leak / `865` file), `arch:check` (`509` moduli TS/TSX, `depcruise` `566` moduli), `arch:check-epistemic-authority` (`509` file), `contracts:check`, `check-flag-expiry:strict` (`50` flag, `0` scaduti), `check:py-pep` (`9` file), `./scripts/seal-integrity-sweep.sh` (`0` violazioni), `npm audit --audit-level=high` (`0` vulnerabilità).
+  - Test freschi: `npm test` (`39/39` suite, `232` sub-test), `npm run test:extended` (`28/28` suite, `137` sub-test), `npm run test:mcp` (`6/6`), `suite-171` (`6/6`), Vitest completo (`96/97` file al primo passaggio + `tests/e2e/sprint5-e2e-closure.test.ts` riallineato e ripassato `9/9` PASS → tutti i `97/97` file / `775/775` test verdi; riepilogo completo in [`reports/consolidation-s5-evidence-report.yaml`](consolidation-s5-evidence-report.yaml)).
+  - Build fresche: `build:runners` (`lean-runner` `25.4 KB`, `femev-runner` `9.8 KB`), `build:server` (`1148.8 KB`), `bundle:measure` (`PASS`, Main `5.85 KB`, O1 `55.65 KB`, O2 `217.53 KB`, O3 delta `0.01 KB`, Total JS `386.89 KB` advisory legacy).
+  - **Nota onestà coverage**: i numeri V8 `35/35` shard citati nella Sezione 2.2/3.3 appartengono allo Sprint C precedente (`2026-12-21`) e **non** vengono rivendicati come riesecuzione fresca dello Sprint 5; eseguire `npm run test:coverage` sullo SHA CI finale immutabile.
+  - **Binari mancanti nel container**: `ruff`, `mypy`, `pytest`, `docker`, `lake`, `lean` (presenti solo `node`, `npm`, `python3`). **`package-lock.json`** mantenuto read-only (`130` voci prive di `integrity`/`resolved`). **`2.3.0-rc` resta su `HOLD`**, **SonarCloud resta `EXCLUDED`**.
 
 ---
 
@@ -159,12 +171,12 @@
 
 ---
 
-## 7. Checkpoint Finale di Salvataggio (`2026-12-21T21:32Z`)
+## 7. Checkpoint Finale di Consolidamento e Salvataggio (`2026-12-23`)
 
-- **Metadati**: `metadata.json`, `index.html` (`<title>`, `description`, `og:title`, `og:description`) e `package.json` (`description`) risultano perfettamente allineati (`Polyglot Code Studio`, `2.3.0-rc`).
-- **Feature Flag**: `50/50` flag attivi con parità esatta su `.env.example` (`0` mancanti, `0` extra, `0` mismatch), `14` moduli archiviati, `0` scaduti (`check-flag-expiry:strict`).
-- **Docstring, JSDoc e Type Hints**: `11/11` file Python completi (docstring di modulo e funzioni pubbliche + type hint PEP 484); `0` occorrenze di `TODO`/`FIXME`/`@ts-ignore`/`@ts-nocheck`/`@ts-expect-error`/`: any`/`as any` nel codice di produzione TS/JS; aggiunto header JSDoc mancante a `server/src/services/lean-project-runner.ts`.
-- **Documentazione Riallineata**: `README.md`, `CHANGELOG.md`, `docs/architecture/status.md`, `docs/architecture/feature-flags.md` (fix path registro e `useSyncExternalStore`), `docs/tech-debt-dashboard.md`, `docs/INDEX.md`, `reports/feature-flag-audit.md`, `reports/release-2.3.0-ga-checklist.md`, `reports/INDEX.md` e questo dossier finale.
+- **Metadati**: `metadata.json`, `index.html` (`<title>`, `description`, `og:title`, `og:description`) e `package.json` (`version: 2.3.0-rc`, `description`) risultano perfettamente allineati (`Polyglot Code Studio`).
+- **Feature Flag**: `50/50` flag attivi con parità esatta su `.env.example` (`0` mancanti, `0` extra, `0` mismatch) e `50/50` corrispondenza esatta con la tabella in `reports/feature-flag-audit.md`, `14` moduli archiviati, `0` scaduti (`check-flag-expiry:strict`). Corretti i nomi squad nella prosa del report (`squad-runtime`, `squad-tooling`, `squad-experiment`, `squad-core`).
+- **Igiene Repository**: root pulita (nessun file `.tmp`/`.bak`/`.orig`/`.log`/`~`/`.DS_Store`), `data/tokens.json` vuoto (`[]`) e ignorato in `.gitignore`, `bun.lock` gitignored, `0` occorrenze di `TODO`/`FIXME`/`HACK`/`XXX` in `src/`, `server/`, `shared/`. `package-lock.json` mantenuto strettamente **read-only** (`130` voci prive di `integrity`/`resolved`).
+- **Documentazione & Path Riallineati (`2026-12-23`)**: aggiornati `README.md` (fix path `server/src/services/auth/auth-security-events.ts`, conteggi `509`/`97`/`775`, nota coverage storica), `docs/architecture/secrets-management.md` (fix path `server/src/...`), `docs/architecture/codebase-map.md` (`ADR-0001`–`ADR-034`, helper Sprint 5), `docs/architecture/status.md` (tabella completa Sprint 1–5 Consolidation Spec v1.0.0), `docs/architecture/feature-flags.md`, `docs/tech-debt-dashboard.md` (metriche `audit:fast` `507` file / `94149` LOC), `docs/limitations.md` (bundle `reports/bundle-post-15.json`, limiti single-instance fail-closed, binari mancanti), `docs/INDEX.md`, `reports/feature-flag-audit.md`, `reports/release-2.3.0-ga-checklist.md`, `reports/INDEX.md`, `CHANGELOG.md` e questo dossier finale.
 - **Postura di Rilascio**: **`2.3.0-rc` in `HOLD`** fino alla rigenerazione pulita di `package-lock.json` (`--strict-integrity`) e al passaggio dei gate CI esterni su un unico commit SHA immutabile (**SonarCloud `EXCLUDED`**).
 
 ---

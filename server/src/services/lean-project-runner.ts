@@ -22,19 +22,14 @@ import { evaluateFormalVerification } from './verification-formula';
 import { assertPathContained } from './verification/server-provenance';
 import {
   CANONICAL_VERIFICATION_PROTOCOL,
-  STANDARD_AXIOM_ALLOWLIST,
-  type AxiomAuditReport,
   type EngineEvidence,
   type VerificationRequestV1,
 } from './verification/hybrid-adjudicator';
 import { ENGINE_MODES } from '../../../shared/types/verification-ui';
 import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
-import {
-  buildAxiomAuditEnvelope,
-  verifyAxiomAuditEnvelopeDigest,
-  type LeanAxiomAuditEnvelope,
-} from '../runners/lean-runner-daemon';
+import { type LeanAxiomAuditEnvelope } from '../runners/lean-runner-daemon';
+import { evaluateLeanAxiomAudit } from './lean-axiom-audit';
 
 const logger = createLogger('lean-project-runner');
 
@@ -95,6 +90,13 @@ export interface LeanBuildResultData {
   readonly axiomAuditEnvelope?: LeanAxiomAuditEnvelope;
 }
 
+export interface LeanBuildContext {
+  readonly requestId?: string;
+  readonly sourceDigest?: string;
+  readonly manifestDigest?: string;
+  readonly expectedTargets?: readonly string[];
+}
+
 export class LeanProjectRunner {
   private readonly config: LeanRunnerConfig;
 
@@ -106,6 +108,7 @@ export class LeanProjectRunner {
   async build(
     sessionId: string,
     files: readonly LeanProjectFile[],
+    buildContext?: LeanBuildContext,
   ): Promise<LeanBuildResultData> {
     assertRealRunnerModeInProduction(this.config.mode);
     if (files.length > MAX_PROJECT_FILES) {
@@ -161,13 +164,13 @@ export class LeanProjectRunner {
     const runnerMode = this.config.mode;
     switch (runnerMode) {
       case ENGINE_MODES.REAL:
-        result = await this.buildReal(sessionId, files, resolvedToolchain);
+        result = await this.buildReal(sessionId, files, resolvedToolchain, buildContext);
         break;
       case ENGINE_MODES.SIMULATOR:
         result = this.buildWithParser(files);
         break;
       case ENGINE_MODES.AUTO:
-        result = await this.buildAuto(sessionId, files, resolvedToolchain);
+        result = await this.buildAuto(sessionId, files, resolvedToolchain, buildContext);
         break;
       default: {
         const exhaustive: never = runnerMode;
@@ -219,117 +222,62 @@ export class LeanProjectRunner {
   ): Omit<EngineEvidence, 'provenance'> {
     const output = `${result.stdout}\n${result.stderr}`;
     const hasSorry = /uses 'sorry'|sorryAx/i.test(output);
-    const explicitAxioms = result.axioms;
-    let observedAxioms: string[] = [];
-    let extracted = false;
-    let envelopeTampered = false;
-
-    if (result.axiomAuditEnvelope !== undefined) {
-      if (!verifyAxiomAuditEnvelopeDigest(result.axiomAuditEnvelope)) {
-        envelopeTampered = true;
-      } else if (result.axiomAuditEnvelope.status === 'reported') {
-        observedAxioms = Array.from(
-          new Set(result.axiomAuditEnvelope.observedAxioms.map((a) => a.trim()).filter(Boolean)),
-        ).sort();
-        extracted = true;
-      }
-    } else if (Array.isArray(explicitAxioms)) {
-      observedAxioms = Array.from(
-        new Set(explicitAxioms.map((a) => a.trim()).filter(Boolean)),
-      ).sort();
-      extracted = true;
-    } else {
-      const parsedEnvelope = buildAxiomAuditEnvelope(output);
-      if (parsedEnvelope.status === 'reported') {
-        observedAxioms = [...parsedEnvelope.observedAxioms];
-        extracted = true;
-      }
-    }
-
-    const violations = observedAxioms.filter((ax) => !STANDARD_AXIOM_ALLOWLIST.includes(ax));
-
-    const axiomAudit: AxiomAuditReport = result.fallback
-      ? { status: 'not_run', observedAxioms: [], allowedAxioms: [...STANDARD_AXIOM_ALLOWLIST] }
-      : envelopeTampered
-        ? {
-            status: 'failed',
-            observedAxioms: [],
-            allowedAxioms: [...STANDARD_AXIOM_ALLOWLIST],
-            violations: ['AXIOM_AUDIT_DIGEST_MISMATCH'],
-          }
-        : !extracted
-          ? {
-              status: 'not_run',
-              observedAxioms: [],
-              allowedAxioms: [...STANDARD_AXIOM_ALLOWLIST],
-              violations: ['Axiom audit telemetry not reported by Lake build output.'],
-            }
-          : violations.length > 0 || hasSorry
-            ? {
-                status: 'failed',
-                observedAxioms,
-                allowedAxioms: [...STANDARD_AXIOM_ALLOWLIST],
-                violations: [...violations, ...(hasSorry ? ['sorryAx'] : [])],
-              }
-            : {
-                status: 'passed',
-                observedAxioms,
-                allowedAxioms: [...STANDARD_AXIOM_ALLOWLIST],
-              };
-
+    const serverLakeImage = process.env['LEAN_RUNNER_IMAGE_DIGEST']?.trim() || undefined;
+    const reportedImageDigest = result.imageDigest?.trim() || undefined;
+    const imageDigestConflict = Boolean(
+      reportedImageDigest && serverLakeImage && reportedImageDigest !== serverLakeImage,
+    );
+    const resolvedImageDigest = reportedImageDigest ?? serverLakeImage;
+    const axiomAudit = evaluateLeanAxiomAudit(req, result, output, hasSorry, resolvedImageDigest);
     const diagnostics = result.stderr
       ? [{ severity: 'error' as const, message: result.stderr }]
       : [];
-
-    if (result.fallback) {
-      return {
-        engine: 'simulator',
-        contractVersion: CANONICAL_VERIFICATION_PROTOCOL,
-        outcome: 'simulated',
-        requestId: req.requestId,
-        sourceDigest: req.sourceDigest,
-        ...(req.contextDigest !== undefined ? { contextDigest: req.contextDigest } : {}),
-        ...(req.environment.manifestDigest !== undefined ? { manifestDigest: req.environment.manifestDigest } : {}),
-        ...(req.targetIds !== undefined ? { targetIds: req.targetIds } : {}),
-        toolchain: result.toolchain ?? req.environment.leanToolchain,
-        durationMs: result.durationMs,
-        exitCode: result.exitCode,
-        diagnostics,
-        axiomAudit,
-        error: result.fallbackNotice ?? 'Lake runner fell back to parser; real kernel execution unavailable.',
-      };
-    }
-
-    const passed =
-      result.exitCode === 0 &&
-      result.verified &&
-      !hasSorry &&
-      axiomAudit.status === 'passed';
-
-    const outcome = passed
-      ? 'accepted'
-      : result.exitCode === 0 && !result.verified
-        ? 'inconclusive'
-        : 'rejected';
-
-    const resolvedImageDigest =
-      result.imageDigest?.trim() || req.environment.lakeRunnerImageDigest?.trim() || undefined;
-
-    return {
-      engine: 'lake',
+    const baseFields = {
       contractVersion: CANONICAL_VERIFICATION_PROTOCOL,
-      outcome,
       requestId: req.requestId,
       sourceDigest: req.sourceDigest,
       ...(req.contextDigest !== undefined ? { contextDigest: req.contextDigest } : {}),
       ...(req.environment.manifestDigest !== undefined ? { manifestDigest: req.environment.manifestDigest } : {}),
-      ...(resolvedImageDigest !== undefined ? { imageDigest: resolvedImageDigest } : {}),
       ...(req.targetIds !== undefined ? { targetIds: req.targetIds } : {}),
       toolchain: result.toolchain ?? req.environment.leanToolchain,
       durationMs: result.durationMs,
       exitCode: result.exitCode,
       diagnostics,
       axiomAudit,
+    };
+
+    if (result.fallback) {
+      return {
+        engine: 'simulator',
+        outcome: 'simulated',
+        ...baseFields,
+        error: result.fallbackNotice ?? 'Lake runner fell back to parser; real kernel execution unavailable.',
+      };
+    }
+
+    if (imageDigestConflict) {
+      return {
+        engine: 'lake',
+        outcome: 'inconclusive',
+        ...baseFields,
+        ...(reportedImageDigest !== undefined ? { imageDigest: reportedImageDigest } : {}),
+        error: `Lake runner reported image digest (${reportedImageDigest}) does not match server-configured LEAN_RUNNER_IMAGE_DIGEST (${serverLakeImage}).`,
+      };
+    }
+
+    const passed =
+      result.exitCode === 0 && result.verified && !hasSorry && axiomAudit.status === 'passed';
+    const outcome = passed
+      ? 'accepted'
+      : result.exitCode === 0 && !result.verified
+        ? 'inconclusive'
+        : 'rejected';
+
+    return {
+      engine: 'lake',
+      outcome,
+      ...baseFields,
+      ...(resolvedImageDigest !== undefined ? { imageDigest: resolvedImageDigest } : {}),
       error: passed ? null : result.stderr || 'Lake build did not pass formal verification and axiom audit.',
     };
   }
@@ -338,9 +286,10 @@ export class LeanProjectRunner {
     sessionId: string,
     files: readonly LeanProjectFile[],
     toolchain: string,
+    buildContext?: LeanBuildContext,
   ): Promise<LeanBuildResultData> {
     try {
-      return await this.buildReal(sessionId, files, toolchain);
+      return await this.buildReal(sessionId, files, toolchain, buildContext);
     } catch (err: unknown) {
       logger.warn('Lake runner unreachable; falling back to syntax validator (forbidden in production)', undefined, {
         runnerUrl: this.config.runnerUrl,
@@ -354,6 +303,7 @@ export class LeanProjectRunner {
     sessionId: string,
     files: readonly LeanProjectFile[],
     toolchain: string,
+    buildContext?: LeanBuildContext,
   ): Promise<LeanBuildResultData> {
     const startTime = performance.now();
     const controller = new AbortController();
@@ -375,6 +325,10 @@ export class LeanProjectRunner {
           sessionId,
           target: 'default',
           toolchain,
+          ...(buildContext?.requestId !== undefined ? { requestId: buildContext.requestId } : {}),
+          ...(buildContext?.sourceDigest !== undefined ? { sourceDigest: buildContext.sourceDigest } : {}),
+          ...(buildContext?.manifestDigest !== undefined ? { manifestDigest: buildContext.manifestDigest } : {}),
+          ...(buildContext?.expectedTargets !== undefined ? { expectedTargets: buildContext.expectedTargets } : {}),
         }),
         signal: controller.signal,
       });

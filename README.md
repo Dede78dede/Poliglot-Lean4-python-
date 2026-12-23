@@ -149,9 +149,10 @@ RUN apt-get update && apt-get install -y \
 Polyglot Code Studio executes two dynamic verification runners (counting live executed suites and assertions with zero hardcoded pass totals):
 - **Primary Verification Suite (`npm test`, Suites 134–172)**: 39 active suites / 232 dynamically observed sub-test checks covering React architecture, contracts, error registries, bundle budgets, and core verification pipelines.
 - **Extended Verification Suite (`npm run test:extended`, Suites 173–200)**: 28 active suites / 137 dynamically observed sub-test checks covering single-certifier epistemic authority, negative seal containment, rate limiting, recursive redaction, and Phase 15 Waves W1–W4.
-- **Phase 15 Hardening Suites (`npm run test:phase15`, Suites 201–204)**: 4 active suites / 21 dynamically observed sub-test checks (plus 6/6 MCP compliance checks in `npm run test:mcp`).
-- **Vitest Sharded V8 Coverage (`npm run test:coverage`)**: 93 test files across 35 shards covering 505 source files (**Statements `96.15%`**, **Branches `90.00%`**, **Functions `94.78%`**, **Lines `97.17%`**; `12/12` critical security modules `>= 90%`).
-Cumulative active software baseline: **71/71 active suites (`Suites 134–204`, 390 observed sub-test checks, 100% pass rate) + 6/6 MCP checks**.
+- **Phase 15 Hardening Suites (`npm run test:phase15`, Suites 201–204)**: 4 active suites / 21 dynamically observed sub-test checks (plus 6/6 MCP compliance checks in `npm run test:mcp` and 6/6 epistemic authority checks in Suite 171).
+- **Vitest Suite (`PCS-CONSOLIDATION-SPEC-5S-2026-12-22-001` Sprint 5)**: `97/97` test files (`775/775` tests green across initial `96/97` + targeted `sprint5-e2e-closure.test.ts` `9/9` rerun; single-run rerun deferred to CI).
+- **Vitest Sharded V8 Coverage *(Historical Sprint C, `2026-12-21`)* (`npm run test:coverage`)**: 93 test files across 35 shards (**Statements `96.15%`**, **Branches `90.00%`**, **Functions `94.78%`**, **Lines `97.17%`**; `12/12` critical security modules `>= 90%`). Re-run `npm run test:coverage` on the final immutable CI commit SHA.
+- **Multilayer Audit Ratchet (`npm run audit:fast`)**: exit `0` (`WARN`, `critical=0`, `high=0`, zero ratchet regressions against unchanged baseline across `507` TS files / `94149` LOC / `4362` fns; `reports/audit-multilayer-scorecard.md`).
 
 ---
 
@@ -174,10 +175,10 @@ Cumulative active software baseline: **71/71 active suites (`Suites 134–204`, 
 | Cross-Artifact MiniSearch | ready | MiniSearch across 5 corpora | Sub-millisecond latency (< 1ms) |
 | Token Vault & Bearer Auth | ready | Opaque 32-byte base64 TokenVault | CI bypass strictly test-only |
 | API Rate Limiting | ready | In-memory sliding window (100 rpm) | 429 Retry-After + RFC headers |
-| Security Observability | ready | Standalone security-events emitter | Recursive redaction at log sink |
-| MCP 2026-07-28 Server | ready | Stateless JSON-RPC at /mcp | Dedicated 30 rpm rate limit |
-| Kimina Client Proxy | ready | Real HTTP client proxy | Mode: real/auto/simulator (live kernel requires external Kimina container) |
-| Lean Project Runner | ready | Lake process build executor | Dynamic toolchain resolution (live build requires external Lake runner) |
+| Security Observability | ready | `server/src/services/auth/auth-security-events.ts` | Recursive redaction at log sink |
+| MCP 2026-07-28 Server | ready | Stateless JSON-RPC at `/mcp` + workspace-bound atomic autocorrect & consensus delegation (`ADR-034`) | Dedicated 30 rpm rate limit; single-instance `activeProposals` store |
+| Kimina Client Proxy | ready | Real HTTP client proxy + strict correlation & provenance (`ADR-033`) | Mode: real/auto/simulator (live kernel requires external Kimina container) |
+| Lean Project Runner | ready | Lake process build executor + `isolated_kernel_channel` axiom audit envelope | Dynamic toolchain resolution (live build requires external Lake runner) |
 | Local Re-implementation Bridges | local | Pastalean, Lungo, LeanCert, LeanScreen, LeanFlow, CRAMF, Nerodia, NumPySpec, ProvePy | Local heuristics / zero fetch calls |
 | LeanBeam Bridge (W2) | implemented (default-off) | HTTP JSON-RPC + AbortController timeout (`speculativelyTested: true`) | Gated by ENABLE_LEAN_BEAM=false (non-certifying) |
 | Mathesis Integration (W3) | implemented (default-off) | HTTP+Zod autoformalization + LeanScorer | Gated by ENABLE_MATHESIS=false (heuristic) |
@@ -185,7 +186,7 @@ Cumulative active software baseline: **71/71 active suites (`Suites 134–204`, 
 | TreeThink Inference (W3) | implemented (default-off) | Bounded tree search + budget exhaustion | Gated by ENABLE_TREETHINK=false (non-certifying) |
 | OpenTelemetry Browser (W1) | implemented (default-off) | W3C traceparent + attribute redaction + OTLP | Gated by ENABLE_OTEL_BROWSER=false |
 | OpenTelemetry Node (W1) | implemented (default-off) | Conditional Express AsyncLocalStorage trace middleware | Gated by ENABLE_OTEL_NODE=false |
-| Yjs Collaborative Editing (W4) | implemented (default-off) | Live `/collab` WS (`Y.Doc` + `y-protocols`) + Editor drawer UI | Gated by ENABLE_YJS_COLLABORATION=false; fail-closed auth |
+| Yjs Collaborative Editing (W4) | implemented (default-off) | Live `/collab` WS (`Y.Doc` + `y-protocols`), DB-first recovery, serialized flushes, dynamic `CORS_ORIGINS` | Gated by ENABLE_YJS_COLLABORATION=false; fail-closed auth; single-instance pub/sub |
 | Paperproof Visualizer | partial | Playback service | Gated by ENABLE_PAPERPROOF_PLAYBACK (off) |
 
 ---
@@ -214,7 +215,7 @@ Cumulative active software baseline: **71/71 active suites (`Suites 134–204`, 
 - **CI Test Bypass Guard**: Header `X-Polyglot-Test-Secret` is accepted **exclusively** when `process.env.NODE_ENV === "test"`, `process.env.ALLOW_CI_BYPASS === "true"`, and `process.env.POLYGLOT_CI_TEST_SECRET` matches in constant time. Any bypass attempt in `production` immediately yields HTTP 401 and emits a `bypass_attempt` security event.
 - **Zero-Secret Distribution**: Copy `.env.example` to `.env` locally (or configure secrets in your hosting platform's Secrets panel) and run `npm run scan:secrets` before publishing. Use the built-in **Setup Guide** inside *API & Secret Management* to generate strong internal secrets locally and access official provider consoles.
 - **Rate Limiting**: In-memory sliding-window limiter enforcing 100 requests/minute on standard endpoints and 30 requests/minute on `/mcp`. Exhaustion emits HTTP 429 with `Retry-After`.
-- **Security Observability**: All security denials (401, 403, 429, bypass attempts) are logged via `src/services/auth/security-events.ts` without printing raw secret keys or tokens.
+- **Security Observability**: All security denials (401, 403, 429, bypass attempts) are logged via `server/src/services/auth/auth-security-events.ts` without printing raw secret keys or tokens.
 
 ---
 
@@ -233,9 +234,10 @@ Cumulative active software baseline: **71/71 active suites (`Suites 134–204`, 
 ## 13. Release Candidate `2.3.0-rc` Hardening & Readiness
 
 - **Release Candidate**: `2.3.0-rc` (GA promotion to `2.3.0-ga` **held** pending clean `package-lock.json` regeneration passing `--strict-integrity` and external CI gates `G0`–`G5`/`W4` on one immutable Git commit SHA; see `reports/ci-and-lockfile-remediation-runbook.md`). **SonarCloud is `EXCLUDED`**.
-- **Epistemic Isolation**: Strict static verification enforcing that `server/src/services/verification/hybrid-adjudicator.ts` is the exclusive certifier (`npm run arch:check-epistemic-authority` + `./scripts/seal-integrity-sweep.sh`).
+- **Consolidation Spec v1.0.0 (`PCS-CONSOLIDATION-SPEC-5S-2026-12-22-001`)**: Sprints 1–5 closed locally with `ADR-033`, `ADR-034`, `reports/consolidation-s1..s5-evidence-report.yaml`, and `npm run audit:fast` exit `0` (`WARN`, zero ratchet regressions, unchanged baseline).
+- **Epistemic Isolation**: Strict static verification enforcing that `server/src/services/verification/hybrid-adjudicator.ts` is the exclusive certifier (`npm run arch:check-epistemic-authority` across `509` production files, `arch:check` across `509` TS/TSX modules / `565` `depcruise` modules, and `bash scripts/seal-integrity-sweep.sh` with `0` violations).
 - **ProofOutcome Discriminated Union**: Complete Zod ↔ Pydantic v2 contract parity across all 6 variants (`certified`, `numeric-certificate`, `transport`, `preflight`, `unavailable`, `metadata`).
-- **Feature Flag Governance**: `50/50` active flags (`50/50` exact parity with `.env.example`) + `14` archived module entries, assigned squad owners, fail-closed behaviors, default-off experiments, and live-clock `--strict` validation (`npm run check-flag-expiry:strict`).
+- **Feature Flag Governance**: `50/50` active flags (`50/50` exact parity with `.env.example` and `reports/feature-flag-audit.md`) + `14` archived module entries, assigned squad owners (`squad-runtime`, `squad-tooling`, `squad-experiment`, `squad-core`), fail-closed behaviors, default-off experiments, and live-clock `--strict` validation (`npm run check-flag-expiry:strict`).
 - **Supply Chain Security**: All 28 production dependencies pinned to exact versions; `npm ci --ignore-scripts`, `npm run check:node-toolchain`, `npm run check:lockfile` (`130` entries missing `integrity`/`resolved` kept read-only until authorized regeneration), `npm run test:security:lockfile-policy`, and `npm run scan:secrets` verified.
 - **Bundle Discipline (`reports/bundle-post-15.json`)**: Main entry `5.85 KB gzip` ($\le 180\text{ KB}$), Initial load `217.53 KB gzip` ($\le 220\text{ KB}$), Max single chunk `55.65 KB gzip` ($\le 100\text{ KB}$, `O1` closed), O3 Delta `0.01 KB`, Total lazy-split client JS `386.89 KB gzip` (retired legacy `<= 290 KB` full-workspace advisory).
 

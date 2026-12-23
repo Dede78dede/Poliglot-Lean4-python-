@@ -1,8 +1,8 @@
 # Secrets Management, Authentication & Security Observability Architecture
 
-**Phase**: 13.9 (Consolidation Gate)  
+**Phase**: 13.9 (Hardened through Consolidation Spec v1.0.0, `2.3.0-rc`)  
 **Status**: ACTIVE  
-**Updated**: 2026-11-03  
+**Updated**: 2026-12-23  
 
 ---
 
@@ -20,7 +20,7 @@ Polyglot Code Studio exposes REST, Server-Sent Events (SSE), and Model Context P
 
 ## 2. Token Vault Architecture
 
-Tokens are managed via `TokenVault` (`src/services/auth/token-vault.ts`) backed by `data/tokens.json`.
+Tokens are managed via `TokenVault` (`server/src/services/auth/token-vault.ts`, storage/quarantine helper `server/src/services/auth/token-vault-storage.ts`) backed by `data/tokens.json`.
 
 ### On-Disk Representation
 Raw tokens are generated as 32-byte cryptographically secure random values (`base64url`). The Token Vault stores only the cryptographic SHA-256 hash alongside metadata:
@@ -50,7 +50,7 @@ Raw tokens are generated as 32-byte cryptographically secure random values (`bas
 
 ## 3. Authentication Middleware
 
-Implemented in `src/middleware/auth.ts`:
+Implemented in `server/src/middleware/auth.ts`:
 
 - **Bearer Token**: `Authorization: Bearer <token>`
 - **SSE Fallback**: `GET /api/v1/.../build-stream?token=<token>` (for browser EventSource connections where custom request headers cannot be set).
@@ -61,7 +61,7 @@ Implemented in `src/middleware/auth.ts`:
 
 ## 4. Sliding-Window Rate Limiting
 
-Implemented in `src/middleware/rate-limit.ts`:
+Implemented in `server/src/middleware/rate-limit.ts`:
 
 | Endpoint Group | Window | Capacity | Strategy | Action on Exceeded |
 |---|---|---|---|---|
@@ -77,7 +77,7 @@ RFC Headers emitted on every request:
 
 ## 5. Security Observability & Audit Trail
 
-Implemented in `src/services/auth/security-events.ts`:
+Implemented in `server/src/services/auth/auth-security-events.ts`:
 
 Structured security events are captured in-memory and logged via `StructuredLogger`:
 - `auth_denied`: Invalid, revoked, or missing token.

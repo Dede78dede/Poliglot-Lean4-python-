@@ -9,20 +9,27 @@
  *   with zero silent fallback to JSON files when DB persistence is configured.
  */
 
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
-import fs from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { securityEvents } from './auth-security-events';
 import { APP_ROLES, isValidAppRole, type AppRole } from '../../../../shared/auth/roles';
 import {
   DEFAULT_TENANT_ID,
-  TENANT_ID_REGEX,
   resolveDefaultTenantId,
   resolveTenantId,
   type PersistedStreamTicketRecord,
   type PersistenceStore,
   type StreamTicketChannel,
 } from '../../persistence/persistence-types';
+import {
+  evaluateStoredTokenRecord,
+  extractTenantHintFromPrefixedSecret,
+  readTokenVaultFileOrQuarantine,
+  writeTokenVaultFileAtomic,
+  type EvaluatableTokenRecord,
+} from './token-vault-storage';
+
+export { extractTenantHintFromPrefixedSecret };
 
 const TOKEN_PREFIX = 'pgt.';
 const TICKET_PREFIX = 'pgtk.';
@@ -92,31 +99,6 @@ export interface TokenVaultOptions {
   readonly defaultTenantId?: string;
 }
 
-export function extractTenantHintFromPrefixedSecret(
-  rawSecret: string,
-  prefix: string,
-): string | undefined {
-  if (!rawSecret || typeof rawSecret !== 'string') {
-    return undefined;
-  }
-  const trimmed = rawSecret.trim();
-  if (!trimmed.startsWith(prefix)) {
-    return undefined;
-  }
-  const rest = trimmed.slice(prefix.length);
-  const dotIdx = rest.indexOf('.');
-  if (dotIdx <= 0) {
-    return undefined;
-  }
-  const encodedTenant = rest.slice(0, dotIdx);
-  try {
-    const decoded = Buffer.from(encodedTenant, 'base64url').toString('utf8');
-    return TENANT_ID_REGEX.test(decoded) ? decoded : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 export function extractTokenTenantHint(rawToken: string): string | undefined {
   return extractTenantHintFromPrefixedSecret(rawToken, TOKEN_PREFIX);
 }
@@ -177,42 +159,21 @@ export class TokenVault {
   }
 
   private loadFromStorage(): void {
-    try {
-      if (fs.existsSync(this.storagePath)) {
-        const data = fs.readFileSync(this.storagePath, 'utf-8');
-        const list = JSON.parse(data) as StoredTokenRecord[];
-        this.tokens.clear();
-        if (Array.isArray(list)) {
-          for (const item of list) {
-            if (item && typeof item.id === 'string' && typeof item.tokenHash === 'string') {
-              this.tokens.set(item.id, {
-                ...item,
-                tenantId: item.tenantId ?? this.defaultTenantId,
-              });
-            }
-          }
-        }
-        this.ensureEnvBootstrapToken();
-      } else {
-        this.initDefaultStorage();
-      }
-    } catch {
+    const loaded = readTokenVaultFileOrQuarantine<StoredTokenRecord>(
+      this.storagePath,
+      this.defaultTenantId,
+    );
+    if (!loaded) {
       this.initDefaultStorage();
+      return;
     }
+    this.tokens = loaded;
+    this.ensureEnvBootstrapToken();
   }
 
   private saveToStorage(): void {
     if (this.persistence) return;
-    try {
-      const dir = path.dirname(this.storagePath);
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-      }
-      const list = Array.from(this.tokens.values());
-      fs.writeFileSync(this.storagePath, JSON.stringify(list, null, 2), 'utf-8');
-    } catch {
-      // Best-effort in read-only / test environments
-    }
+    writeTokenVaultFileAtomic(this.storagePath, this.tokens);
   }
 
   private static readonly MIN_BOOTSTRAP_TOKEN_CHARS = 16;
@@ -357,60 +318,11 @@ export class TokenVault {
   }
 
   private evaluateStoredRecord(
-    record: {
-      id: string;
-      tenantId?: string;
-      tokenHash: string;
-      userId?: string;
-      role?: unknown;
-      baseRole?: unknown;
-      authType?: 'session' | 'api-key';
-      expiresAt?: string;
-      revokedAt?: string;
-    },
+    record: EvaluatableTokenRecord,
     testHashBuffer: Buffer,
     now: number,
   ): TokenValidationResult | null {
-    if (record.revokedAt) return null;
-
-    const recordBuffer = Buffer.from(record.tokenHash, 'hex');
-    if (testHashBuffer.length !== recordBuffer.length || !timingSafeEqual(testHashBuffer, recordBuffer)) {
-      return null;
-    }
-
-    const tenantId = resolveTenantId(record.tenantId ?? this.defaultTenantId);
-
-    if (record.expiresAt && Number.isFinite(Date.parse(record.expiresAt)) && now > Date.parse(record.expiresAt)) {
-      return {
-        valid: false,
-        tokenId: record.id,
-        userId: record.userId,
-        tenantId,
-        expired: true,
-      };
-    }
-
-    // Fail closed if persisted role is missing or corrupted — never fall back to ADMIN
-    if (!isValidAppRole(record.role)) {
-      return {
-        valid: false,
-        tokenId: record.id,
-        userId: record.userId,
-        tenantId,
-      };
-    }
-
-    const baseRole = isValidAppRole(record.baseRole) ? record.baseRole : record.role;
-    return {
-      valid: true,
-      tokenId: record.id,
-      userId: record.userId ?? record.id,
-      role: record.role,
-      baseRole,
-      tenantId,
-      authType: record.authType ?? 'api-key',
-      expiresAt: record.expiresAt,
-    };
+    return evaluateStoredTokenRecord(record, testHashBuffer, now, this.defaultTenantId);
   }
 
   public validateToken(rawToken: string): TokenValidationResult {

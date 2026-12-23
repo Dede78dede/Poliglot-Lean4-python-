@@ -21,6 +21,7 @@ import type {
   LedgerEntryType,
   RoadmapMilestone,
 } from '../../../shared/types/blueprint';
+import { migrateWorkspaceHashesToV2 } from '../../../shared/collaboration/hash-migration';
 import {
   DEFAULT_TENANT_ID,
   DEFAULT_WORKSPACE_VERSION_FALLBACK,
@@ -1118,9 +1119,11 @@ export class SqlitePersistenceStore implements PersistenceStore {
       ledger,
     };
 
+    const migrated = migrateWorkspaceHashesToV2(workspace, { tenantId: tid });
     return {
-      workspace,
+      workspace: migrated.workspace,
       version: Number(row.version),
+      lastMigrationReport: migrated.report,
     };
   }
 

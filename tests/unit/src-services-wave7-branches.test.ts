@@ -221,7 +221,8 @@ describe('Wave 7B: Core src/services Branch & Function Coverage', () => {
       const acP2 = await getTool('polyglot_apply_autocorrect').handler({
         confirmationToken: acP1.proposalToken,
       });
-      expect((acP2.data as { committed: boolean }).committed).toBe(true);
+      expect(acP2.success).toBe(false);
+      expect((acP2.data as { committed: boolean }).committed).toBe(false);
 
       // 9. polyglot_suggest_tactic invalid & valid
       expect((await getTool('polyglot_suggest_tactic').handler({ goal: '(unclosed' })).success).toBe(false);

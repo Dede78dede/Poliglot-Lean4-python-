@@ -22,6 +22,13 @@ import { validateZipEntries, ZIP_LIMITS, type ZipValidationEntry } from '../../.
 import { formatElanToolchain, TOOLCHAIN_VERSIONS } from '../../../../shared/config/toolchain-policy';
 import { BridgeError } from '../../../../shared/errors/bridge-error';
 import { StructuredLogger } from '../../../../shared/logging/logger';
+import { type HashMigrationReport } from '../../../../shared/collaboration/hash-migration';
+import {
+  applyStagedArchiveEntries,
+  stageAndMigrateArchiveBlueprint,
+  stageAndVerifyArchiveEntries,
+  throwForInvalidArchiveInspection,
+} from './workspace-archive-migration';
 
 export class WorkspaceArchiveService {
   private readonly logger = new StructuredLogger('WorkspaceArchiveService');
@@ -313,45 +320,25 @@ export class WorkspaceArchiveService {
     archiveData: Uint8Array,
     targetWorkspaceRoot = '/workspaces',
     correlationId = `ws-restore-${Date.now()}`
-  ): WorkspaceRestoreResult {
+  ): WorkspaceRestoreResult & { migrationReport?: HashMigrationReport } {
     const dryRun = options.dryRun !== false;
     const conflictPolicy = options.conflictPolicy || 'fail';
 
     const inspection = this.inspectArchive(archiveData, correlationId);
     if (!inspection.valid || !inspection.manifest) {
-      if (inspection.errors.some((e) => e.includes('newer than supported'))) {
-        throw new BridgeError('WORKSPACE_ARCHIVE_SCHEMA_TOO_NEW', correlationId, {
-          errors: inspection.errors,
-        });
-      }
-      if (inspection.errors.some((e) => e.includes('Checksum mismatch'))) {
-        throw new BridgeError('WORKSPACE_ARCHIVE_CHECKSUM_MISMATCH', correlationId, {
-          errors: inspection.errors,
-        });
-      }
-      throw new BridgeError('WORKSPACE_ARCHIVE_INVALID', correlationId, {
-        errors: inspection.errors,
-      });
+      throwForInvalidArchiveInspection(inspection.errors, correlationId);
     }
 
     const manifest = inspection.manifest;
     const workspaceId = options.targetWorkspaceId || manifest.workspaceId;
     const destDir = path.resolve(targetWorkspaceRoot, workspaceId);
-
     const unzipped = fflate.unzipSync(archiveData);
 
-    const conflicts: string[] = [];
     const vfsPrefix = 'vfs/';
-
-    for (const archiveFilePath of Object.keys(unzipped)) {
-      if (archiveFilePath.startsWith(vfsPrefix)) {
-        const relPath = archiveFilePath.slice(vfsPrefix.length);
-        const targetPath = path.resolve(destDir, relPath);
-        if (fs.existsSync(targetPath)) {
-          conflicts.push(relPath);
-        }
-      }
-    }
+    const conflicts = Object.keys(unzipped)
+      .filter((p) => p.startsWith(vfsPrefix))
+      .map((p) => p.slice(vfsPrefix.length))
+      .filter((relPath) => fs.existsSync(path.resolve(destDir, relPath)));
 
     if (conflicts.length > 0 && conflictPolicy === 'fail') {
       throw new BridgeError('WORKSPACE_RESTORE_CONFLICT', correlationId, {
@@ -378,71 +365,36 @@ export class WorkspaceArchiveService {
     }
 
     const stagingDir = path.resolve(targetWorkspaceRoot, `${workspaceId}.restore-staging-${Date.now()}`);
-    if (!fs.existsSync(stagingDir)) {
-      fs.mkdirSync(stagingDir, { recursive: true });
-    }
+    fs.mkdirSync(stagingDir, { recursive: true });
 
     try {
-      let restoredCount = 0;
-      for (const archiveFilePath of Object.keys(unzipped)) {
-        if (archiveFilePath.startsWith(vfsPrefix)) {
-          const entryData = unzipped[archiveFilePath];
-          if (!entryData) continue;
-          const relPath = archiveFilePath.slice(vfsPrefix.length);
-          const stagingFile = path.resolve(stagingDir, relPath);
-          const parentDir = path.dirname(stagingFile);
-          if (!fs.existsSync(parentDir)) {
-            fs.mkdirSync(parentDir, { recursive: true });
-          }
-          fs.writeFileSync(stagingFile, entryData);
-          restoredCount++;
-        }
-      }
-
-      for (const entry of manifest.files) {
-        if (entry.path.startsWith(vfsPrefix)) {
-          const relPath = entry.path.slice(vfsPrefix.length);
-          const stagingFile = path.resolve(stagingDir, relPath);
-          const stagingData = fs.readFileSync(stagingFile);
-          const actualSha = this.computeSha256(stagingData);
-          if (actualSha !== entry.sha256) {
-            throw new BridgeError('WORKSPACE_ARCHIVE_CHECKSUM_MISMATCH', correlationId, {
-              path: relPath,
-              expected: entry.sha256,
-              actual: actualSha,
-            });
-          }
-        }
-      }
-
-      if (!fs.existsSync(destDir)) {
-        fs.mkdirSync(destDir, { recursive: true });
-      }
-
-      for (const archiveFilePath of Object.keys(unzipped)) {
-        if (archiveFilePath.startsWith(vfsPrefix)) {
-          const relPath = archiveFilePath.slice(vfsPrefix.length);
-          const stagingFile = path.resolve(stagingDir, relPath);
-          const destFile = path.resolve(destDir, relPath);
-          const destParent = path.dirname(destFile);
-          if (!fs.existsSync(destParent)) {
-            fs.mkdirSync(destParent, { recursive: true });
-          }
-
-          if (fs.existsSync(destFile) && conflictPolicy === 'rename') {
-            fs.renameSync(destFile, `${destFile}.bak`);
-          }
-
-          fs.copyFileSync(stagingFile, destFile);
-        }
-      }
-
+      const restoredCount = stageAndVerifyArchiveEntries(
+        unzipped,
+        manifest.files,
+        stagingDir,
+        (data) => this.computeSha256(data),
+        correlationId,
+      );
+      const migrationReport = stageAndMigrateArchiveBlueprint(
+        unzipped['blueprint/dag.json'],
+        workspaceId,
+        destDir,
+        stagingDir,
+        correlationId,
+      );
+      applyStagedArchiveEntries(unzipped, stagingDir, destDir, conflictPolicy, correlationId);
       fs.rmSync(stagingDir, { recursive: true, force: true });
 
       this.logger.info('Workspace restore applied cleanly', correlationId, {
         workspaceId,
         restoredFilesCount: restoredCount,
         conflictsCount: conflicts.length,
+        ...(migrationReport
+          ? {
+              migratedNodesCount: migrationReport.migratedNodesCount,
+              quarantinedNodesCount: migrationReport.quarantinedNodesCount,
+            }
+          : {}),
       });
 
       return {
@@ -453,6 +405,7 @@ export class WorkspaceArchiveService {
         restoredFilesCount: restoredCount,
         conflicts,
         warnings: [],
+        ...(migrationReport ? { migrationReport } : {}),
       };
     } catch (err) {
       if (fs.existsSync(stagingDir)) {

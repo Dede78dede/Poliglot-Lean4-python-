@@ -136,15 +136,22 @@ function getMasterSecretSeed(storagePath = SETTINGS_STORAGE_PATH): string {
 
   const { keyPath } = resolveKeyfilePath(storagePath);
 
-  try {
-    if (fs.existsSync(keyPath)) {
-      const hex = fs.readFileSync(keyPath, 'utf-8').trim();
-      if (/^[0-9a-f]{64}$/i.test(hex)) {
-        return hex;
-      }
+  if (fs.existsSync(keyPath)) {
+    let hex: string;
+    try {
+      hex = fs.readFileSync(keyPath, 'utf-8').trim();
+    } catch (err) {
+      throw new Error(
+        `SETTINGS_KEYFILE_CORRUPTED: Existing settings keyfile ${keyPath} is unreadable (${err instanceof Error ? err.message : String(err)}).`,
+        { cause: err },
+      );
     }
-  } catch {
-    // Fallback to generating a fresh local keyfile if existing file is corrupt or unreadable
+    if (/^[0-9a-f]{64}$/i.test(hex)) {
+      return hex;
+    }
+    throw new Error(
+      `SETTINGS_KEYFILE_CORRUPTED: Existing settings keyfile ${keyPath} does not contain a valid 64-hex key.`,
+    );
   }
 
   const fallbackCached = fallbackEphemeralSeedMap.get(keyPath);

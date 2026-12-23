@@ -1,71 +1,68 @@
 {
-  "generatedAt": "2026-12-20T17:04:39.085Z",
-  "mode": "full",
+  "generatedAt": "2026-12-22T20:06:59.865Z",
+  "mode": "fast",
   "overallStatus": "WARN",
   "metrics": {
-    "tsFiles": 503,
-    "totalLoc": 91344,
-    "totalFns": 4250,
-    "filesOver400": 44,
+    "tsFiles": 507,
+    "totalLoc": 94149,
+    "totalFns": 4362,
+    "filesOver400": 45,
     "filesOver650": 15,
-    "fnsOver80": 211,
+    "fnsOver80": 219,
     "fnsOver150": 87,
-    "fnsCcOver15": 107,
-    "fnsCcOver25": 28,
-    "fnsParamsOver5": 16,
-    "fnsParamsOver7": 0,
-    "emptyCatchBlocks": 76,
+    "fnsCcOver15": 117,
+    "fnsCcOver25": 27,
+    "fnsParamsOver5": 18,
+    "fnsParamsOver7": 1,
+    "emptyCatchBlocks": 75,
     "emptyCatchUndocumented": 0,
     "emptyCatchCleanup": 7,
-    "emptyCatchExpected": 69,
+    "emptyCatchExpected": 68,
     "emptyCatchSwallowed": 0,
     "asyncUseEffectNoCleanup": 0,
     "anyNodes": 0,
     "asUnknownAs": 0,
-    "nonNullAssertions": 31,
+    "nonNullAssertions": 30,
     "tsIgnoreCount": 0,
     "eslintDisableTotal": 2,
     "unjustifiedEslintDisable": 0,
     "consoleCalls": 0,
     "unsafeDynamicRegExp": 0,
     "tsconfigParityGaps": 2,
-    "crossLayerImports": 0,
-    "maxChunkGzipKb": 94.3,
-    "initLoadGzipKb": 190.58,
-    "clientBundleLeaks": 0
+    "crossLayerImports": 0
   },
   "layers": [
     {
       "id": "L1",
       "name": "TS/TSX AST Structure & Complexity",
       "status": "WARN",
-      "durationMs": 1304,
+      "durationMs": 883,
       "counts": {
         "critical": 0,
         "high": 0,
-        "medium": 130,
+        "medium": 129,
         "advisory": 76
       },
       "notes": [
-        "503 files (91344 LOC), 4250 fns.",
-        ">80L=211, >150L=87, CC>15=107, CC>25=28, emptyCatch=76 (cleanup=7, expected=69, other=0), asyncEffectNoCancel=0."
+        "507 files (94149 LOC), 4362 fns.",
+        ">80L=219, >150L=87, CC>15=117, CC>25=27, emptyCatch=75 (cleanup=7, expected=68, other=0), asyncEffectNoCancel=0."
       ],
       "metrics": {
-        "tsFiles": 503,
-        "totalLoc": 91344,
-        "totalFns": 4250,
-        "filesOver400": 44,
+        "tsFiles": 507,
+        "totalLoc": 94149,
+        "totalFns": 4362,
+        "filesOver400": 45,
         "filesOver650": 15,
-        "fnsOver80": 211,
+        "fnsOver80": 219,
         "fnsOver150": 87,
-        "fnsCcOver15": 107,
-        "fnsCcOver25": 28,
-        "fnsParamsOver5": 16,
-        "fnsParamsOver7": 0,
-        "emptyCatchBlocks": 76,
+        "fnsCcOver15": 117,
+        "fnsCcOver25": 27,
+        "fnsParamsOver5": 18,
+        "fnsParamsOver7": 1,
+        "emptyCatchBlocks": 75,
         "emptyCatchUndocumented": 0,
         "emptyCatchCleanup": 7,
-        "emptyCatchExpected": 69,
+        "emptyCatchExpected": 68,
         "emptyCatchSwallowed": 0,
         "asyncUseEffectNoCleanup": 0
       }
@@ -74,20 +71,20 @@
       "id": "L2",
       "name": "Strict Typing & Cast Discipline",
       "status": "WARN",
-      "durationMs": 870,
+      "durationMs": 588,
       "counts": {
         "critical": 0,
         "high": 0,
         "medium": 0,
-        "advisory": 35
+        "advisory": 34
       },
       "notes": [
-        "any=0, asUnknownAs=0, nonNull=31, tsIgnore=0, eslintDisable=2 (0 unjustified), console=0, rawRegExp=0."
+        "any=0, asUnknownAs=0, nonNull=30, tsIgnore=0, eslintDisable=2 (0 unjustified), console=0, rawRegExp=0."
       ],
       "metrics": {
         "anyNodes": 0,
         "asUnknownAs": 0,
-        "nonNullAssertions": 31,
+        "nonNullAssertions": 30,
         "tsIgnoreCount": 0,
         "eslintDisableTotal": 2,
         "unjustifiedEslintDisable": 0,
@@ -100,7 +97,7 @@
       "id": "L3",
       "name": "Architecture & Business Separation",
       "status": "WARN",
-      "durationMs": 6178,
+      "durationMs": 5161,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -118,80 +115,10 @@
       }
     },
     {
-      "id": "L4",
-      "name": "Compiled Artifacts (Client + Server)",
-      "status": "PASS",
-      "durationMs": 56,
-      "counts": {
-        "critical": 0,
-        "high": 0,
-        "medium": 0,
-        "advisory": 0
-      },
-      "notes": [
-        "Client dist/: 20 JS chunks, O1=94.3KB, O2=190.58KB, total=359.82KB gzip.",
-        "Server dist-server/ artifact verified."
-      ],
-      "metrics": {
-        "chunkCount": 20,
-        "maxChunkGzipKb": 94.3,
-        "initLoadGzipKb": 190.58,
-        "totalJsGzipKb": 359.82,
-        "clientBundleLeaks": 0,
-        "serverCompiled": true
-      }
-    },
-    {
-      "id": "L5",
-      "name": "Python PEP, Ruff & Mypy",
-      "status": "SKIPPED-ENV",
-      "durationMs": 114,
-      "counts": {
-        "critical": 0,
-        "high": 0,
-        "medium": 0,
-        "advisory": 0
-      },
-      "notes": [
-        "Checked 7 Python files: 0 error(s), 0 warning(s).",
-        "SKIPPED-ENV optional tools not installed: ruff, mypy, pytest."
-      ],
-      "metrics": {
-        "pepErrors": 0,
-        "pythonAvailable": true,
-        "ruffAvailable": false,
-        "mypyAvailable": false,
-        "pytestAvailable": false
-      }
-    },
-    {
-      "id": "L6",
-      "name": "Tests, Contracts & Scripts",
-      "status": "PASS",
-      "durationMs": 3321,
-      "counts": {
-        "critical": 0,
-        "high": 0,
-        "medium": 0,
-        "advisory": 0
-      },
-      "notes": [
-        "Zero-skip policy passed.",
-        "Contract parity (Zod <-> Pydantic <-> OpenAPI) passed.",
-        "Inventory: 228 test files, 33 automation scripts.",
-        "Coverage snapshot: stmts=96.2% branch=90.14% fn=94.76% lines=97.23%."
-      ],
-      "metrics": {
-        "testFilesCount": 228,
-        "scriptFilesCount": 33,
-        "coverageLinesPct": 97.23
-      }
-    },
-    {
       "id": "L7",
       "name": "Governance, Security & Authority",
       "status": "PASS",
-      "durationMs": 9317,
+      "durationMs": 8196,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -210,6 +137,17 @@
     }
   ],
   "topHotspots": [
+    {
+      "file": "src/services/lean-executor.ts",
+      "layer": "client",
+      "lines": 292,
+      "maxFnLines": 171,
+      "maxCC": 31,
+      "casts": 0,
+      "nonNull": 0,
+      "emptyCatch": 3,
+      "riskScore": 111.7
+    },
     {
       "file": "src/workers/pyodide-opfs-cache.ts",
       "layer": "client",
@@ -233,6 +171,17 @@
       "riskScore": 104.4
     },
     {
+      "file": "server/src/runners/lean-runner-daemon.ts",
+      "layer": "server",
+      "lines": 947,
+      "maxFnLines": 122,
+      "maxCC": 43,
+      "casts": 0,
+      "nonNull": 0,
+      "emptyCatch": 0,
+      "riskScore": 104.3
+    },
+    {
       "file": "src/components/debug/DebugModeDrawer.tsx",
       "layer": "client",
       "lines": 500,
@@ -253,6 +202,17 @@
       "nonNull": 0,
       "emptyCatch": 0,
       "riskScore": 102.8
+    },
+    {
+      "file": "src/components/OutputPane.tsx",
+      "layer": "client",
+      "lines": 243,
+      "maxFnLines": 233,
+      "maxCC": 33,
+      "casts": 0,
+      "nonNull": 0,
+      "emptyCatch": 0,
+      "riskScore": 100.9
     },
     {
       "file": "src/hooks/useAutoCorrection.ts",
@@ -286,45 +246,12 @@
       "nonNull": 0,
       "emptyCatch": 0,
       "riskScore": 96.9
-    },
-    {
-      "file": "server/src/runners/lean-runner-daemon.ts",
-      "layer": "server",
-      "lines": 442,
-      "maxFnLines": 145,
-      "maxCC": 37,
-      "casts": 0,
-      "nonNull": 0,
-      "emptyCatch": 0,
-      "riskScore": 95.8
-    },
-    {
-      "file": "shared/notebook/persistent-notebook-kernel.ts",
-      "layer": "shared",
-      "lines": 494,
-      "maxFnLines": 145,
-      "maxCC": 35,
-      "casts": 0,
-      "nonNull": 1,
-      "emptyCatch": 0,
-      "riskScore": 95.8
-    },
-    {
-      "file": "src/components/femev/TranslationPanel.tsx",
-      "layer": "client",
-      "lines": 312,
-      "maxFnLines": 274,
-      "maxCC": 27,
-      "casts": 0,
-      "nonNull": 0,
-      "emptyCatch": 0,
-      "riskScore": 95.1
     }
   ],
   "findingsCount": {
     "critical": 0,
     "high": 0,
-    "medium": 130,
-    "advisory": 120
+    "medium": 129,
+    "advisory": 119
   }
 }

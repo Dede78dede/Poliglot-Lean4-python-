@@ -9,6 +9,53 @@ export const PROVENANCE_MAX_AGE_MS = 5 * 60_000;
 export const PROVENANCE_MAX_CLOCK_SKEW_MS = 30_000;
 export const MIN_PRODUCTION_SECRET_CHARS = 32;
 export const SHA256_DIGEST_REGEX = /^(?:sha256[-:])?[a-f0-9]{64}$/i;
+export const IMMUTABLE_IMAGE_DIGEST_REGEX = /^[^@\s]+@sha256:([a-f0-9]{64})$/i;
+
+const SYNTHETIC_IMAGE_DIGEST_SET = new Set([
+  'unknown-image',
+  'kimina-live',
+  'kimina-server-v1',
+  'lake-server-v1',
+  'lake-runner-live',
+  'simulator',
+]);
+
+/**
+ * Validates that a container image reference is pinned to a real immutable `@sha256:<64-hex>` digest.
+ * Rejects mutable tags, empty strings, synthetic labels, all-zero digests, and pseudo-SHA repeats.
+ */
+export function isImmutableImageDigest(digest: string | undefined): boolean {
+  if (typeof digest !== 'string') return false;
+  const trimmed = digest.trim();
+  if (!trimmed || SYNTHETIC_IMAGE_DIGEST_SET.has(trimmed.toLowerCase())) return false;
+  const match = IMMUTABLE_IMAGE_DIGEST_REGEX.exec(trimmed);
+  if (!match || !match[1]) return false;
+  const hex = match[1].toLowerCase();
+  if (/^0+$/.test(hex) || isRepeated8HexPseudoSha256(hex)) return false;
+  return true;
+}
+
+export interface AtomicReplayStore {
+  tryConsumePair(
+    kiminaProv: ServerExecutionProvenance,
+    lakeProv: ServerExecutionProvenance,
+    nowMs?: number,
+  ): { ok: true } | { ok: false; reason: string };
+}
+
+let connectedSharedReplayStore: AtomicReplayStore | null = null;
+
+export function registerSharedAtomicReplayStore(store: AtomicReplayStore): void {
+  connectedSharedReplayStore = store;
+}
+
+export function clearSharedAtomicReplayStore(): void {
+  connectedSharedReplayStore = null;
+}
+
+export function hasConnectedSharedAtomicReplayStore(): boolean {
+  return connectedSharedReplayStore !== null;
+}
 
 export interface ProvenanceDiagnosticRecord {
   readonly severity: 'error' | 'warning' | 'info';
@@ -22,6 +69,10 @@ export interface ProvenanceAxiomAuditRecord {
   readonly observedAxioms: readonly string[];
   readonly allowedAxioms: readonly string[];
   readonly violations?: readonly string[];
+  readonly expectedTargets?: readonly string[];
+  readonly auditedTargets?: readonly string[];
+  readonly missingTargets?: readonly string[];
+  readonly duplicateTargets?: readonly string[];
 }
 
 export interface ServerExecutionProvenance {
@@ -111,7 +162,8 @@ export function canonicalizeJsonJcs(value: unknown): string {
  * Resolves the HMAC provenance keyring from environment variables.
  * Enforces fail-closed checks in production:
  * - Requires POLYGLOT_PROVENANCE_SECRET with >= 32 characters
- * - Rejects multi-instance deployment unless POLYGLOT_ATOMIC_NONCE_STORE_URL is configured
+ * - Rejects multi-instance deployment unless POLYGLOT_ATOMIC_NONCE_STORE_URL AND
+ *   a genuinely connected shared AtomicReplayStore adapter are both active.
  */
 export function resolveServerProvenanceKeyRing(
   env: Record<string, string | undefined> = process.env,
@@ -126,10 +178,17 @@ export function resolveServerProvenanceKeyRing(
         `CRITICAL SECURITY VIOLATION: POLYGLOT_PROVENANCE_SECRET must be set to at least ${MIN_PRODUCTION_SECRET_CHARS} characters in production.`,
       );
     }
-    if (env['POLYGLOT_MULTI_INSTANCE'] === 'true' && !env['POLYGLOT_ATOMIC_NONCE_STORE_URL']?.trim()) {
-      throw new Error(
-        'CRITICAL DEPLOYMENT VIOLATION: POLYGLOT_MULTI_INSTANCE=true requires POLYGLOT_ATOMIC_NONCE_STORE_URL for atomic cross-instance anti-replay. Deploy as single instance or configure shared atomic nonce store.',
-      );
+    if (env['POLYGLOT_MULTI_INSTANCE'] === 'true') {
+      if (!env['POLYGLOT_ATOMIC_NONCE_STORE_URL']?.trim()) {
+        throw new Error(
+          'CRITICAL DEPLOYMENT VIOLATION: POLYGLOT_MULTI_INSTANCE=true requires POLYGLOT_ATOMIC_NONCE_STORE_URL for atomic cross-instance anti-replay. Deploy as single instance or configure shared atomic nonce store.',
+        );
+      }
+      if (!hasConnectedSharedAtomicReplayStore()) {
+        throw new Error(
+          'CRITICAL DEPLOYMENT VIOLATION: POLYGLOT_MULTI_INSTANCE=true requires a live connected shared AtomicReplayStore adapter (setting POLYGLOT_ATOMIC_NONCE_STORE_URL alone is insufficient). Deploy as single instance or wire an atomic replay store.',
+        );
+      }
     }
   }
 
@@ -209,6 +268,18 @@ export function buildCanonicalProvenancePayload(
         observedAxioms: [...subject.axiomAudit.observedAxioms].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
         allowedAxioms: [...subject.axiomAudit.allowedAxioms].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
         violations: [...(subject.axiomAudit.violations ?? [])].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+        ...(subject.axiomAudit.expectedTargets !== undefined
+          ? { expectedTargets: [...subject.axiomAudit.expectedTargets].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) }
+          : {}),
+        ...(subject.axiomAudit.auditedTargets !== undefined
+          ? { auditedTargets: [...subject.axiomAudit.auditedTargets].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) }
+          : {}),
+        ...(subject.axiomAudit.missingTargets !== undefined
+          ? { missingTargets: [...subject.axiomAudit.missingTargets].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) }
+          : {}),
+        ...(subject.axiomAudit.duplicateTargets !== undefined
+          ? { duplicateTargets: [...subject.axiomAudit.duplicateTargets].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) }
+          : {}),
       }
     : null;
 
@@ -425,7 +496,25 @@ export class SingleInstanceAtomicReplayStore {
   }
 }
 
-export const serverReplayStore = new SingleInstanceAtomicReplayStore();
+const defaultSingleInstanceReplayStore = new SingleInstanceAtomicReplayStore();
+
+/**
+ * Active anti-replay store used by HybridAdjudicator.
+ * Routes through the connected shared AtomicReplayStore when registered; otherwise
+ * uses the bounded SingleInstanceAtomicReplayStore (enforced single-instance in prod).
+ */
+export const serverReplayStore: AtomicReplayStore = {
+  tryConsumePair(
+    kiminaProv: ServerExecutionProvenance,
+    lakeProv: ServerExecutionProvenance,
+    nowMs = Date.now(),
+  ): { ok: true } | { ok: false; reason: string } {
+    if (connectedSharedReplayStore) {
+      return connectedSharedReplayStore.tryConsumePair(kiminaProv, lakeProv, nowMs);
+    }
+    return defaultSingleInstanceReplayStore.tryConsumePair(kiminaProv, lakeProv, nowMs);
+  },
+};
 
 /**
  * Containment guard against path traversal, null bytes, absolute path injection, and symlink escapes.

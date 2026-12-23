@@ -63,6 +63,21 @@ export interface CollabPeerInfo {
   cursor?: { line: number; ch: number };
 }
 
+export type RoomRecoverySource =
+  | 'loaded_from_database'
+  | 'loaded_from_verified_local_snapshot'
+  | 'initialized_empty'
+  | 'recovery_failed';
+
+export interface CollabPersistenceMetrics {
+  readonly pendingFlushes: number;
+  readonly completedFlushes: number;
+  readonly failedFlushes: number;
+  readonly conflicts: number;
+  readonly corruptSnapshots: number;
+  readonly recoveryCounts: Readonly<Record<RoomRecoverySource, number>>;
+}
+
 export interface CollabDocumentState {
   readonly tenantId: string;
   readonly docId: string;
@@ -72,6 +87,7 @@ export interface CollabDocumentState {
   readonly updateCount: number;
   readonly peers: Map<string, CollabPeerInfo>;
   readonly lastSnapshotAt?: number;
+  readonly recoverySource?: RoomRecoverySource;
 }
 
 interface ConnectionIdentity {
@@ -92,8 +108,69 @@ interface InternalRoom {
   readonly conns: Map<WebSocket, Set<number>>;
   readonly connIdentity: Map<WebSocket, ConnectionIdentity>;
   version: number;
+  lastPersistedVersion: number;
   updateCount: number;
   lastSnapshotAt?: number;
+  recoverySource: RoomRecoverySource;
+  hydratedFromDb: boolean;
+  flushChain: Promise<void>;
+}
+
+const DEFAULT_DEV_ORIGINS: readonly string[] = ['http://localhost:3000', 'http://127.0.0.1:3000'];
+
+function normalizeOrigin(origin: string): string {
+  return origin.trim().replace(/\/+$/, '');
+}
+
+function resolveAllowedOrigins(explicitOrigins?: readonly string[]): readonly string[] {
+  const isProd = process.env['NODE_ENV'] === 'production';
+  const rawList =
+    explicitOrigins !== undefined
+      ? [...explicitOrigins]
+      : (process.env['CORS_ORIGINS'] ?? '')
+          .split(',')
+          .map((item) => item.trim())
+          .filter((item) => item.length > 0);
+
+  if (rawList.length === 0) {
+    return isProd ? [] : [...DEFAULT_DEV_ORIGINS];
+  }
+
+  const normalized = rawList.map(normalizeOrigin).filter((item) => item.length > 0);
+  if (isProd) {
+    const filtered = normalized.filter((item) => item !== '*');
+    if (filtered.length !== normalized.length) {
+      logger.warn('Rejected wildcard "*" entry in collaboration Origin allowlist in production mode');
+    }
+    return filtered;
+  }
+  return normalized;
+}
+
+function writeAtomicFileSync(targetPath: string, data: string | Buffer, mode = 0o600): void {
+  const resolved = path.resolve(targetPath);
+  const dir = path.dirname(resolved);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  const tmpPath = `${resolved}.tmp-${process.pid}-${randomBytes(6).toString('hex')}`;
+  try {
+    if (typeof data === 'string') {
+      fs.writeFileSync(tmpPath, data, { encoding: 'utf8', mode });
+    } else {
+      fs.writeFileSync(tmpPath, data, { mode });
+    }
+    fs.renameSync(tmpPath, resolved);
+  } catch (err) {
+    try {
+      if (fs.existsSync(tmpPath)) {
+        fs.unlinkSync(tmpPath);
+      }
+    } catch {
+      logger.warn(`Failed to clean up temporary snapshot file ${tmpPath}`);
+    }
+    throw err;
+  }
 }
 
 function rawDataToUint8Array(data: RawData): Uint8Array {
@@ -110,20 +187,47 @@ function sha256Hex(raw: string): string {
 
 export class HocuspocusServer {
   private readonly rooms = new Map<string, InternalRoom>();
-  private readonly allowedOrigins: readonly string[];
+  private readonly hydratingRooms = new Map<string, Promise<InternalRoom>>();
+  private readonly explicitAllowedOrigins?: readonly string[];
   private readonly defaultTenantId: string;
   private readonly authorizeRoomAccess?: HocuspocusAuthConfig['authorizeRoomAccess'];
   private persistence?: PersistenceStore;
   private vault?: TokenVault;
   private readonly standaloneTickets = new Map<string, PersistedStreamTicketRecord>();
   private readonly compactionThreshold = 50;
+  private pendingFlushes = 0;
+  private completedFlushes = 0;
+  private failedFlushes = 0;
+  private conflicts = 0;
+  private corruptSnapshots = 0;
+  private readonly recoveryCounts: Record<RoomRecoverySource, number> = {
+    loaded_from_database: 0,
+    loaded_from_verified_local_snapshot: 0,
+    initialized_empty: 0,
+    recovery_failed: 0,
+  };
 
   constructor(config?: HocuspocusAuthConfig) {
-    this.allowedOrigins = config?.allowedOrigins ?? ['http://localhost:3000', 'http://127.0.0.1:3000'];
+    this.explicitAllowedOrigins = config?.allowedOrigins;
     this.persistence = config?.persistence;
     this.vault = config?.tokenVault;
     this.defaultTenantId = resolveTenantId(config?.defaultTenantId ?? DEFAULT_TENANT_ID);
     this.authorizeRoomAccess = config?.authorizeRoomAccess;
+  }
+
+  public getAllowedOrigins(): readonly string[] {
+    return resolveAllowedOrigins(this.explicitAllowedOrigins);
+  }
+
+  public getPersistenceMetrics(): CollabPersistenceMetrics {
+    return {
+      pendingFlushes: this.pendingFlushes,
+      completedFlushes: this.completedFlushes,
+      failedFlushes: this.failedFlushes,
+      conflicts: this.conflicts,
+      corruptSnapshots: this.corruptSnapshots,
+      recoveryCounts: { ...this.recoveryCounts },
+    };
   }
 
   public setPersistence(persistence?: PersistenceStore): void {
@@ -212,7 +316,7 @@ export class HocuspocusServer {
   ): Promise<{ success: boolean; error?: string; tenantId?: string; userId?: string; role?: AppRole; resourceId?: string }> {
     this.checkEnabled();
 
-    const trimmedOrigin = origin?.trim() ?? '';
+    const trimmedOrigin = normalizeOrigin(origin ?? '');
     if (!trimmedOrigin) {
       return {
         success: false,
@@ -220,7 +324,8 @@ export class HocuspocusServer {
       };
     }
 
-    if (!this.allowedOrigins.includes(trimmedOrigin)) {
+    const allowedOrigins = this.getAllowedOrigins();
+    if (!allowedOrigins.includes(trimmedOrigin)) {
       return {
         success: false,
         error: 'HOCUSPOCUS_AUTH_FAILED: Origin not permitted by CORS allowlist',
@@ -348,52 +453,59 @@ export class HocuspocusServer {
       updateCount: room.updateCount,
       peers: room.peers,
       lastSnapshotAt: room.lastSnapshotAt,
+      recoverySource: room.recoverySource,
     };
   }
 
-  private getOrCreateInternalRoom(
-    workspacePath: string,
+  private applyLocalDiskRecovery(
+    ydoc: Y.Doc,
+    ytext: Y.Text,
+    paths: { snapshotFile: string; binFile: string },
     docId: string,
-    tenantId = this.defaultTenantId,
-  ): InternalRoom {
-    const tid = resolveTenantId(tenantId);
-    const paths = this.assertSafeDocId(workspacePath, docId, tid);
-    const key = `${tid}::${path.resolve(workspacePath)}::${docId}`;
-
-    const existing = this.rooms.get(key);
-    if (existing) {
-      return existing;
-    }
-
-    const ydoc = new Y.Doc();
-    const ytext = ydoc.getText('monaco');
-
-    let recovered = false;
+  ): { recovered: boolean; source: RoomRecoverySource } {
     if (fs.existsSync(paths.binFile)) {
       try {
         const rawBin = fs.readFileSync(paths.binFile);
         if (rawBin.length > 0) {
           Y.applyUpdate(ydoc, new Uint8Array(rawBin), 'disk-restore');
-          recovered = true;
+          return { recovered: true, source: 'loaded_from_verified_local_snapshot' };
         }
       } catch {
+        this.corruptSnapshots += 1;
         logger.warn(`Corrupt binary Yjs snapshot for ${docId}, falling back to UTF-8 snapshot`);
       }
     }
 
-    if (!recovered && fs.existsSync(paths.snapshotFile)) {
+    if (fs.existsSync(paths.snapshotFile)) {
       try {
         const initialContent = fs.readFileSync(paths.snapshotFile, 'utf8');
         if (initialContent.length > 0) {
           ydoc.transact(() => {
             ytext.insert(0, initialContent);
           }, 'disk-restore');
+          return { recovered: true, source: 'loaded_from_verified_local_snapshot' };
         }
       } catch {
+        this.corruptSnapshots += 1;
         logger.warn(`Failed to read snapshot file for ${docId}, initializing clean`);
       }
     }
 
+    return { recovered: false, source: 'initialized_empty' };
+  }
+
+  private createInternalRoomShell(
+    key: string,
+    tenantId: string,
+    workspacePath: string,
+    docId: string,
+    ydoc: Y.Doc,
+    ytext: Y.Text,
+    recoverySource: RoomRecoverySource,
+    hydratedFromDb: boolean,
+    initialVersion = 1,
+    lastSnapshotAt?: number,
+  ): InternalRoom {
     const awareness = new awarenessProtocol.Awareness(ydoc);
     const peers = new Map<string, CollabPeerInfo>();
     const conns = new Map<WebSocket, Set<number>>();
@@ -401,7 +513,7 @@ export class HocuspocusServer {
 
     const room: InternalRoom = {
       key,
-      tenantId: tid,
+      tenantId,
       workspacePath,
       docId,
       ydoc,
@@ -410,12 +522,17 @@ export class HocuspocusServer {
       peers,
       conns,
       connIdentity,
-      version: 1,
+      version: Math.max(1, initialVersion),
+      lastPersistedVersion: hydratedFromDb && recoverySource === 'loaded_from_database' ? Math.max(1, initialVersion) : 0,
       updateCount: 0,
+      lastSnapshotAt,
+      recoverySource,
+      hydratedFromDb,
+      flushChain: Promise.resolve(),
     };
 
     ydoc.on('update', (update: Uint8Array, origin: unknown) => {
-      if (origin === 'disk-restore') return;
+      if (origin === 'disk-restore' || origin === 'db-restore') return;
 
       const encoder = encoding.createEncoder();
       encoding.writeVarUint(encoder, MESSAGE_SYNC);
@@ -432,7 +549,7 @@ export class HocuspocusServer {
         room.version += 1;
         room.updateCount += 1;
         if (room.updateCount >= this.compactionThreshold) {
-          this.persistSnapshot(workspacePath, docId, tid);
+          this.persistSnapshot(workspacePath, docId, tenantId);
         }
       }
     });
@@ -445,9 +562,11 @@ export class HocuspocusServer {
       ) => {
         const changedClients = changes.added.concat(changes.updated).concat(changes.removed);
         if (origin && room.conns.has(origin as WebSocket)) {
-          const controlled = room.conns.get(origin as WebSocket)!;
-          for (const id of changes.added) controlled.add(id);
-          for (const id of changes.removed) controlled.delete(id);
+          const controlled = room.conns.get(origin as WebSocket);
+          if (controlled) {
+            for (const id of changes.added) controlled.add(id);
+            for (const id of changes.removed) controlled.delete(id);
+          }
         }
 
         const identity =
@@ -488,6 +607,171 @@ export class HocuspocusServer {
 
     this.rooms.set(key, room);
     return room;
+  }
+
+  private getOrCreateInternalRoom(
+    workspacePath: string,
+    docId: string,
+    tenantId = this.defaultTenantId,
+  ): InternalRoom {
+    const tid = resolveTenantId(tenantId);
+    const paths = this.assertSafeDocId(workspacePath, docId, tid);
+    const key = `${tid}::${path.resolve(workspacePath)}::${docId}`;
+
+    const existing = this.rooms.get(key);
+    if (existing) {
+      return existing;
+    }
+
+    const ydoc = new Y.Doc();
+    const ytext = ydoc.getText('monaco');
+    const localRecovery = this.applyLocalDiskRecovery(ydoc, ytext, paths, docId);
+    this.recoveryCounts[localRecovery.source] += 1;
+
+    return this.createInternalRoomShell(
+      key,
+      tid,
+      workspacePath,
+      docId,
+      ydoc,
+      ytext,
+      localRecovery.source,
+      false,
+      1,
+    );
+  }
+
+  /**
+   * DB-first, single-flight asynchronous room hydration (Sprint 3 PER-01 / PER-02).
+   * Always consults PersistenceStore before opening a room or falling back to local disk.
+   * Fails closed on DB read errors or corrupt DB snapshots instead of opening an empty room.
+   */
+  public async hydrateRoomAsync(
+    workspacePath: string,
+    docId: string,
+    tenantId = this.defaultTenantId,
+  ): Promise<{ state: CollabDocumentState; recoverySource: RoomRecoverySource }> {
+    const tid = resolveTenantId(tenantId);
+    const paths = this.assertSafeDocId(workspacePath, docId, tid);
+    const workspaceKey = path.resolve(workspacePath);
+    const key = `${tid}::${workspaceKey}::${docId}`;
+
+    const existing = this.rooms.get(key);
+    if (existing && (!this.persistence || existing.hydratedFromDb)) {
+      return { state: this.toPublicState(existing), recoverySource: existing.recoverySource };
+    }
+
+    const inflight = this.hydratingRooms.get(key);
+    if (inflight) {
+      const resolved = await inflight;
+      return { state: this.toPublicState(resolved), recoverySource: resolved.recoverySource };
+    }
+
+    const hydratePromise = (async (): Promise<InternalRoom> => {
+      if (!this.persistence) {
+        return this.getOrCreateInternalRoom(workspacePath, docId, tid);
+      }
+
+      let snap: Awaited<ReturnType<PersistenceStore['getCollabSnapshot']>>;
+      try {
+        snap = await this.persistence.getCollabSnapshot(tid, workspaceKey, docId);
+      } catch (err) {
+        this.recoveryCounts.recovery_failed += 1;
+        logger.error(`Failed to hydrate Yjs room ${docId} from database for tenant ${tid}`);
+        throw new BridgeError('YJS_SYNC_FAILED', `yjs-hydrate-${Date.now()}`, {
+          reason: 'DATABASE_RECOVERY_FAILED',
+          docId,
+          tenantId: tid,
+          detail: err instanceof Error ? err.message : String(err),
+        });
+      }
+
+      const targetRoom = this.rooms.get(key);
+      if (snap) {
+        const ydoc = targetRoom?.ydoc ?? new Y.Doc();
+        const ytext = targetRoom?.ytext ?? ydoc.getText('monaco');
+
+        try {
+          if (snap.ydocStateBase64 && snap.ydocStateBase64.length > 0) {
+            const bytes = Buffer.from(snap.ydocStateBase64, 'base64');
+            if (bytes.length === 0) {
+              throw new Error('Empty decoded Yjs binary snapshot');
+            }
+            Y.applyUpdate(ydoc, new Uint8Array(bytes), 'db-restore');
+          } else if (snap.content && snap.content.length > 0) {
+            ydoc.transact(() => {
+              if (ytext.length > 0) {
+                ytext.delete(0, ytext.length);
+              }
+              ytext.insert(0, snap.content);
+            }, 'db-restore');
+          }
+        } catch (err) {
+          this.corruptSnapshots += 1;
+          this.recoveryCounts.recovery_failed += 1;
+          throw new BridgeError('YJS_SYNC_FAILED', `yjs-corrupt-${Date.now()}`, {
+            reason: 'CORRUPT_DB_YJS_SNAPSHOT',
+            docId,
+            tenantId: tid,
+            detail: err instanceof Error ? err.message : String(err),
+          });
+        }
+
+        const dbVersion = Math.max(1, snap.version);
+        if (targetRoom) {
+          targetRoom.version = Math.max(targetRoom.version, dbVersion);
+          targetRoom.lastPersistedVersion = Math.max(targetRoom.lastPersistedVersion, dbVersion);
+          targetRoom.lastSnapshotAt = snap.updatedAt;
+          targetRoom.recoverySource = 'loaded_from_database';
+          targetRoom.hydratedFromDb = true;
+          this.recoveryCounts.loaded_from_database += 1;
+          return targetRoom;
+        }
+
+        this.recoveryCounts.loaded_from_database += 1;
+        return this.createInternalRoomShell(
+          key,
+          tid,
+          workspacePath,
+          docId,
+          ydoc,
+          ytext,
+          'loaded_from_database',
+          true,
+          dbVersion,
+          snap.updatedAt,
+        );
+      }
+
+      if (targetRoom) {
+        targetRoom.hydratedFromDb = true;
+        return targetRoom;
+      }
+
+      const ydoc = new Y.Doc();
+      const ytext = ydoc.getText('monaco');
+      const localRecovery = this.applyLocalDiskRecovery(ydoc, ytext, paths, docId);
+      this.recoveryCounts[localRecovery.source] += 1;
+      return this.createInternalRoomShell(
+        key,
+        tid,
+        workspacePath,
+        docId,
+        ydoc,
+        ytext,
+        localRecovery.source,
+        true,
+        1,
+      );
+    })();
+
+    this.hydratingRooms.set(key, hydratePromise);
+    try {
+      const room = await hydratePromise;
+      return { state: this.toPublicState(room), recoverySource: room.recoverySource };
+    } finally {
+      this.hydratingRooms.delete(key);
+    }
   }
 
   public getOrCreateDocument(
@@ -539,43 +823,95 @@ export class HocuspocusServer {
     return this.toPublicState(room);
   }
 
+  private writeLocalSnapshotFiles(
+    snapshotFile: string,
+    binFile: string,
+    content: string,
+    encodedState: Buffer,
+  ): void {
+    writeAtomicFileSync(snapshotFile, content, 0o600);
+    writeAtomicFileSync(binFile, encodedState, 0o600);
+  }
+
+  private enqueueDatabaseFlush(
+    room: InternalRoom,
+    workspacePath: string,
+    docId: string,
+    throwOnError: boolean,
+  ): Promise<void> {
+    if (!this.persistence) {
+      return Promise.resolve();
+    }
+    const persistence = this.persistence;
+    this.pendingFlushes += 1;
+
+    const task = room.flushChain
+      .catch((prevErr) => {
+        logger.warn(`Continuing flush queue for ${docId} after prior error: ${prevErr instanceof Error ? prevErr.message : String(prevErr)}`);
+      })
+      .then(async () => {
+        const currentContent = room.ytext.toString();
+        const encodedState = Buffer.from(Y.encodeStateAsUpdate(room.ydoc));
+        let targetVersion = room.version;
+        if (targetVersion < room.lastPersistedVersion) {
+          this.conflicts += 1;
+          targetVersion = room.lastPersistedVersion + 1;
+          room.version = targetVersion;
+        }
+        const now = Date.now();
+        try {
+          await persistence.upsertCollabSnapshot({
+            tenantId: room.tenantId,
+            workspaceKey: path.resolve(workspacePath),
+            docId,
+            content: currentContent,
+            ydocStateBase64: encodedState.toString('base64'),
+            version: targetVersion,
+            updatedAt: now,
+          });
+          room.lastPersistedVersion = Math.max(room.lastPersistedVersion, targetVersion);
+          room.lastSnapshotAt = now;
+          room.updateCount = 0;
+          this.completedFlushes += 1;
+        } catch (err) {
+          this.failedFlushes += 1;
+          logger.error(
+            `Yjs DB snapshot flush failed for tenant=${room.tenantId} doc=${docId}: ${err instanceof Error ? err.message : String(err)}`,
+          );
+          if (throwOnError) {
+            throw err;
+          }
+        } finally {
+          this.pendingFlushes = Math.max(0, this.pendingFlushes - 1);
+        }
+      });
+
+    room.flushChain = task.catch((err) => {
+      logger.warn(`Flush chain recorded rejection for ${docId}: ${err instanceof Error ? err.message : String(err)}`);
+    });
+    return task;
+  }
+
   public persistSnapshot(
     workspacePath: string,
     docId: string,
     tenantId = this.defaultTenantId,
   ): string {
     const room = this.getOrCreateInternalRoom(workspacePath, docId, tenantId);
-    const { collabDir, snapshotFile, binFile } = this.assertSafeDocId(workspacePath, docId, room.tenantId);
-
-    if (!fs.existsSync(collabDir)) {
-      fs.mkdirSync(collabDir, { recursive: true });
-    }
+    const { snapshotFile, binFile } = this.assertSafeDocId(workspacePath, docId, room.tenantId);
 
     const content = room.ytext.toString();
     const encodedState = Buffer.from(Y.encodeStateAsUpdate(room.ydoc));
+    this.writeLocalSnapshotFiles(snapshotFile, binFile, content, encodedState);
 
-    fs.writeFileSync(snapshotFile, content, 'utf8');
-    fs.writeFileSync(binFile, encodedState);
-
-    room.updateCount = 0;
     room.lastSnapshotAt = Date.now();
-
-    if (this.persistence) {
-      void this.persistence
-        .upsertCollabSnapshot({
-          tenantId: room.tenantId,
-          workspaceKey: path.resolve(workspacePath),
-          docId,
-          content,
-          ydocStateBase64: encodedState.toString('base64'),
-          version: room.version,
-          updatedAt: room.lastSnapshotAt,
-        })
-        .catch(() => {
-          // Non-blocking DB snapshot mirror during synchronous WS close
-        });
+    if (!this.persistence) {
+      room.updateCount = 0;
+      room.lastPersistedVersion = Math.max(room.lastPersistedVersion, room.version);
+      return snapshotFile;
     }
 
+    void this.enqueueDatabaseFlush(room, workspacePath, docId, false);
     return snapshotFile;
   }
 
@@ -584,21 +920,46 @@ export class HocuspocusServer {
     docId: string,
     tenantId = this.defaultTenantId,
   ): Promise<string> {
-    const file = this.persistSnapshot(workspacePath, docId, tenantId);
+    const room = this.getOrCreateInternalRoom(workspacePath, docId, tenantId);
+    const { snapshotFile, binFile } = this.assertSafeDocId(workspacePath, docId, room.tenantId);
+
+    const content = room.ytext.toString();
+    const encodedState = Buffer.from(Y.encodeStateAsUpdate(room.ydoc));
+    this.writeLocalSnapshotFiles(snapshotFile, binFile, content, encodedState);
+
     if (this.persistence) {
-      const room = this.getOrCreateInternalRoom(workspacePath, docId, tenantId);
-      const encodedState = Buffer.from(Y.encodeStateAsUpdate(room.ydoc));
-      await this.persistence.upsertCollabSnapshot({
-        tenantId: room.tenantId,
-        workspaceKey: path.resolve(workspacePath),
-        docId,
-        content: room.ytext.toString(),
-        ydocStateBase64: encodedState.toString('base64'),
-        version: room.version,
-        updatedAt: room.lastSnapshotAt ?? Date.now(),
+      await this.enqueueDatabaseFlush(room, workspacePath, docId, true);
+    } else {
+      room.updateCount = 0;
+      room.lastSnapshotAt = Date.now();
+      room.lastPersistedVersion = Math.max(room.lastPersistedVersion, room.version);
+    }
+
+    return snapshotFile;
+  }
+
+  public async flushAll(): Promise<void> {
+    const pending: Promise<void>[] = [];
+    for (const room of this.rooms.values()) {
+      if (this.persistence && room.updateCount > 0) {
+        pending.push(this.enqueueDatabaseFlush(room, room.workspacePath, room.docId, true));
+      } else {
+        pending.push(room.flushChain);
+      }
+    }
+    const results = await Promise.allSettled(pending);
+    const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+    if (rejected.length > 0) {
+      throw new BridgeError('YJS_SYNC_FAILED', `yjs-flush-${Date.now()}`, {
+        reason: 'COLLAB_FLUSH_ALL_FAILED',
+        failedCount: rejected.length,
+        detail: rejected.map((r) => (r.reason instanceof Error ? r.reason.message : String(r.reason))).join('; '),
       });
     }
-    return file;
+  }
+
+  public async shutdown(): Promise<void> {
+    await this.flushAll();
   }
 
   public updatePeerCursor(
@@ -817,6 +1178,25 @@ export class HocuspocusServer {
                   title: 'YJS_SYNC_FAILED',
                   status: 400,
                   detail: pathErr instanceof Error ? pathErr.message : 'Invalid room identifier',
+                }),
+            );
+            socket.destroy();
+            return;
+          }
+
+          try {
+            await this.hydrateRoomAsync(options.workspacePath, docId, boundTenantId);
+          } catch (hydrateErr) {
+            socket.write(
+              'HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/problem+json\r\nConnection: close\r\n\r\n' +
+                JSON.stringify({
+                  type: 'https://polyglot.dev/errors/service-unavailable',
+                  title: 'SERVICE_UNAVAILABLE',
+                  status: 503,
+                  detail:
+                    hydrateErr instanceof Error
+                      ? hydrateErr.message
+                      : 'Collaboration room could not be safely hydrated from persistence.',
                 }),
             );
             socket.destroy();

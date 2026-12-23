@@ -23,6 +23,7 @@ import {
   PROVENANCE_MAX_AGE_MS,
   PROVENANCE_SCHEMA_VERSION,
   buildCanonicalProvenancePayload,
+  isImmutableImageDigest,
   resolveServerProvenanceKeyRing,
   type ServerExecutionProvenance,
 } from './server-provenance';
@@ -62,8 +63,15 @@ function buildUnavailableEvidence(
   };
 }
 
+function resolveServerConfiguredImageDigest(engine: 'kimina' | 'lake'): string | undefined {
+  const envKey = engine === 'kimina' ? 'KIMINA_SERVER_IMAGE' : 'LEAN_RUNNER_IMAGE_DIGEST';
+  const val = process.env[envKey]?.trim();
+  return val && val.length > 0 ? val : undefined;
+}
+
 function signServerExecutionProvenance(
   evidence: Omit<EngineEvidence, 'provenance'> & { readonly engine: 'kimina' | 'lake' },
+  imageDigest: string,
 ): ServerExecutionProvenance {
   const keyRing = resolveServerProvenanceKeyRing(process.env);
   const nowMs = Date.now();
@@ -71,7 +79,6 @@ function signServerExecutionProvenance(
   const expiresAt = new Date(nowMs + PROVENANCE_MAX_AGE_MS).toISOString();
   const provenanceId = `prov-${crypto.randomUUID()}`;
   const nonce = crypto.randomBytes(16).toString('hex');
-  const imageDigest = evidence.imageDigest ?? `${evidence.engine}-server-v1`;
   const manifestDigest =
     evidence.manifestDigest ?? evidence.contextDigest ?? evidence.sourceDigest;
 
@@ -118,12 +125,47 @@ function attachPrivateServerProvenance(
   if (evidence.engine !== 'kimina' && evidence.engine !== 'lake') {
     return evidence;
   }
-  const provenance = signServerExecutionProvenance({
-    ...evidence,
-    engine: evidence.engine,
-  });
+  if (
+    evidence.outcome === 'simulated' ||
+    evidence.outcome === 'unavailable' ||
+    evidence.outcome === 'inconclusive'
+  ) {
+    return evidence;
+  }
+
+  const configuredImageDigest = resolveServerConfiguredImageDigest(evidence.engine);
+  const reportedImageDigest = evidence.imageDigest?.trim() || undefined;
+  if (reportedImageDigest && configuredImageDigest && reportedImageDigest !== configuredImageDigest) {
+    return {
+      ...evidence,
+      outcome: 'inconclusive',
+      error: `Reported ${evidence.engine} image digest (${reportedImageDigest}) conflicts with server configuration (${configuredImageDigest}).`,
+    };
+  }
+
+  const resolvedImageDigest = reportedImageDigest ?? configuredImageDigest;
+  const isProduction = process.env['NODE_ENV'] === 'production';
+  if (!resolvedImageDigest || (isProduction && !isImmutableImageDigest(resolvedImageDigest))) {
+    return {
+      ...evidence,
+      outcome: 'inconclusive',
+      error: isProduction
+        ? `Missing or non-immutable ${evidence.engine} image digest; @sha256:<64-hex> required in production.`
+        : `Missing ${evidence.engine} image digest; provenance cannot be signed without trusted runner identity.`,
+    };
+  }
+
+  const provenance = signServerExecutionProvenance(
+    {
+      ...evidence,
+      engine: evidence.engine,
+      imageDigest: resolvedImageDigest,
+    },
+    resolvedImageDigest,
+  );
   return {
     ...evidence,
+    imageDigest: resolvedImageDigest,
     provenance,
   };
 }
@@ -159,7 +201,16 @@ export class ConsensusExecutionOrchestrator {
 
     const [kiminaOutcome, lakeOutcome] = await Promise.allSettled([
       this.proxy.verify(input.kiminaSource, input.timeoutMs),
-      this.runner.build(input.sessionId, input.lakeFiles),
+      this.runner.build(input.sessionId, input.lakeFiles, {
+        requestId: input.verificationReq.requestId,
+        sourceDigest: input.verificationReq.sourceDigest,
+        ...(input.verificationReq.environment.manifestDigest !== undefined
+          ? { manifestDigest: input.verificationReq.environment.manifestDigest }
+          : {}),
+        ...(input.verificationReq.targetIds !== undefined
+          ? { expectedTargets: input.verificationReq.targetIds }
+          : {}),
+      }),
     ]);
 
     const kiminaEvidence: EngineEvidence =

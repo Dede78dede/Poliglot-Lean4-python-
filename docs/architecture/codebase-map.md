@@ -1,7 +1,7 @@
 # Polyglot Code Studio — Honest Codebase Map
 
-**Phase**: 14.9.9.2  
-**Target Milestone**: 14.9.9.2  
+**Phase**: 15 / Consolidation Spec v1.0.0 (`PCS-CONSOLIDATION-SPEC-5S-2026-12-22-001`)  
+**Release Candidate**: `2.3.0-rc` (`HOLD`; last verified `2026-12-23`)  
 **Repository**: `Dede78dede/Poliglot-Lean4-python-`
 
 ---
@@ -14,7 +14,7 @@ To maintain epistemic honesty and prevent developer drift, every major subsystem
 Components and modules actively executed in the running client web application:
 - **Root Shell (`src/App.tsx`)**: The primary active UI. Implements high-density control panels, the unified Monaco/textarea workspace, and live state coordination.
 - **Python Execution (`src/services/python/`)**: Client-side execution via Pyodide (`pyodide.ts`), handling sandboxed Python code runtimes, standard library inspection, and stdout capture.
-- **Rate Limiting & Telemetry (`src/middleware/rate-limit.ts`, `server/src/services/telemetry/`)**: In-flight API throttling with sliding windows and recursive PII/token redaction.
+- **Rate Limiting & Telemetry (`server/src/middleware/rate-limit.ts`, `server/src/services/telemetry/`)**: In-flight API throttling with sliding windows and recursive PII/token redaction.
 - **Contract Verification (`src/contracts/`, `schemas/contracts.json`)**: Bidirectional Zod schema definitions with strict type parity across Python and Lean endpoints.
 
 ### B. Dormant / Advanced Feature Modules (Unmounted in Default Layout)
@@ -58,23 +58,28 @@ The repository strictly enforces a **single source of epistemic authority**:
 ```
 ├── .codeindex/               # Deterministic static code index (gitignored)
 ├── docs/
-│   ├── adr/                  # Architecture Decision Records (ADR-0001 to ADR-019, ADR-027, ADR-031)
-│   ├── architecture/         # System specifications (codebase-map, feature-flags, etc.)
+│   ├── adr/                  # Architecture Decision Records (ADR-0001 through ADR-034)
+│   ├── architecture/         # System specifications (codebase-map, feature-flags, status, etc.)
 │   └── design-system/        # UI token contracts and visual system specs
-├── schemas/                  # Exported JSON schemas for API contracts
-├── scripts/                  # CI verification and governance scripts
+├── schemas/                  # Exported JSON schemas for API contracts & generated Pydantic v2 models
+├── scripts/                  # CI verification, policy, lockfile, audit, and governance scripts
 ├── server/
 │   └── src/
-│       ├── routes/           # Server API routes (/api/v1/lean, /api/v1/python)
-│       └── services/         # Adjudicator, Lean runner, telemetry
-├── src/                      # Client React & TypeScript application
-│   ├── components/           # UI components (live App shell & dormant drawers)
-│   ├── contracts/            # Zod contract schemas
-│   ├── services/             # Client services (Pyodide, VFS, Flags)
+│       ├── middleware/       # Auth, ownership, rate-limit, security-headers, RFC 9457 error handling
+│       ├── routes/           # Express 5 API routes (/api/v1/lean, /api/v1/python, /mcp, etc.)
+│       ├── runners/          # Isolated Lean & FEMEV runner daemons
+│       └── services/         # Adjudicator, lean-axiom-audit, token-vault-storage, mcp-autocorrect-fs, workspace-archive-migration, Yjs Hocuspocus
+├── shared/                   # Shared contracts, flags, toolchain policy, hash migration, release gate validator
+├── src/                      # Client React 19 & TypeScript application
+│   ├── components/           # UI components (live App shell & lazy-split drawers/modals)
+│   ├── contracts/            # Zod v4 contract schemas
+│   ├── services/             # Client services (Pyodide Worker v2, VFS, non-certifying preflight)
 │   └── types/                # Core domain types
 ├── tests/
-│   ├── phase-10.*/           # Phase 10 integration suites (Suites 1–133)
-│   └── phase-14/             # Formal verification suites (Suites 134–194)
+│   ├── unit/                 # Unit suites (including Consolidation Sprints 1–4)
+│   ├── integration/          # JSDOM/UI & API integration suites
+│   ├── e2e/                  # Release hardening, auth/collab & E2E closure suites
+│   └── phase-14/             # Formal verification suites (Suites 134–204)
 └── tools/                    # Developer tooling (strictly isolated by arch rule)
     ├── codeindex/            # Static code index generator and freshness checker
     ├── context/              # Context packaging scripts

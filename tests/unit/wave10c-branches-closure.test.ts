@@ -21,6 +21,8 @@ import {
   assertPathContained,
   buildCanonicalProvenancePayload,
   canonicalizeJsonJcs,
+  clearSharedAtomicReplayStore,
+  registerSharedAtomicReplayStore,
   resolveServerProvenanceKeyRing,
   sha256Hex,
   verifyServerExecutionProvenance,
@@ -160,15 +162,32 @@ describe('Wave 10C — Provenance, Adjudicator, Relay, Notebooks & Workers', () 
       }),
     ).toThrow(/POLYGLOT_PROVENANCE_PREVIOUS_SECRET/);
 
-    const ring = resolveServerProvenanceKeyRing({
-      NODE_ENV: 'production',
-      POLYGLOT_PROVENANCE_SECRET: 'a'.repeat(32),
-      POLYGLOT_PROVENANCE_KEY_ID: 'k-act',
-      POLYGLOT_PROVENANCE_PREVIOUS_SECRET: 'b'.repeat(32),
-      POLYGLOT_PROVENANCE_PREVIOUS_KEY_ID: 'k-prev',
-      POLYGLOT_MULTI_INSTANCE: 'true',
-      POLYGLOT_ATOMIC_NONCE_STORE_URL: 'redis://127.0.0.1:6379',
-    });
+    // Multi-instance with URL alone (no live connected AtomicReplayStore) must fail closed
+    expect(() =>
+      resolveServerProvenanceKeyRing({
+        NODE_ENV: 'production',
+        POLYGLOT_PROVENANCE_SECRET: 'a'.repeat(32),
+        POLYGLOT_MULTI_INSTANCE: 'true',
+        POLYGLOT_ATOMIC_NONCE_STORE_URL: 'redis://127.0.0.1:6379',
+      }),
+    ).toThrow(/live connected shared AtomicReplayStore/i);
+
+    let ring: ProvenanceKeyRing;
+    const dummySharedStore = new SingleInstanceAtomicReplayStore();
+    registerSharedAtomicReplayStore(dummySharedStore);
+    try {
+      ring = resolveServerProvenanceKeyRing({
+        NODE_ENV: 'production',
+        POLYGLOT_PROVENANCE_SECRET: 'a'.repeat(32),
+        POLYGLOT_PROVENANCE_KEY_ID: 'k-act',
+        POLYGLOT_PROVENANCE_PREVIOUS_SECRET: 'b'.repeat(32),
+        POLYGLOT_PROVENANCE_PREVIOUS_KEY_ID: 'k-prev',
+        POLYGLOT_MULTI_INSTANCE: 'true',
+        POLYGLOT_ATOMIC_NONCE_STORE_URL: 'redis://127.0.0.1:6379',
+      });
+    } finally {
+      clearSharedAtomicReplayStore();
+    }
     expect(ring.previous?.keyId).toBe('k-prev');
 
     // 3. verifyServerExecutionProvenance rejection branches
@@ -636,7 +655,9 @@ describe('Wave 10C — Provenance, Adjudicator, Relay, Notebooks & Workers', () 
     expect((await byName.get('polyglot_search_workspace')!.handler({ query: '' })).success).toBe(false);
     expect((await byName.get('polyglot_apply_autocorrect')!.handler({ confirmationToken: 'missing' })).success).toBe(false);
     const propRes = await byName.get('polyglot_apply_autocorrect')!.handler({ filePath: 'a.py', code: 'x=1' });
-    expect((await byName.get('polyglot_apply_autocorrect')!.handler({ confirmationToken: propRes.proposalToken })).success).toBe(true);
+    const unboundAuto = await byName.get('polyglot_apply_autocorrect')!.handler({ confirmationToken: propRes.proposalToken });
+    expect(unboundAuto.success).toBe(false);
+    expect((unboundAuto.data as { committed: boolean }).committed).toBe(false);
     expect((await byName.get('polyglot_suggest_tactic')!.handler({ goal: '((unbalanced' })).success).toBe(false);
     expect((await byName.get('polyglot_propose_proof')!.handler({ confirmationToken: 'missing' })).success).toBe(false);
     expect((await byName.get('polyglot_propose_proof')!.handler({ theoremName: 't', goal: '((unbalanced' })).success).toBe(false);

@@ -1,7 +1,7 @@
 # Polyglot Code Studio — Verification & Audit Reports Index
 
-**Milestone**: Phase 14.9.9.1 (Window 3)  
-**Total Reports Managed**: 75+
+**Milestone**: `2.3.0-rc` Consolidation Checkpoint (`2026-12-23`, SonarCloud `EXCLUDED`)  
+**Total Reports Managed**: 80+
 
 ---
 
@@ -14,7 +14,7 @@
 | **[14.9.9.1-window1-summary.md](14.9.9.1-window1-summary.md)** | Window 1 closure: P1 excision, ProofOutcome tier, strict types | PASSED |
 | **[14.9.9.1-window2-summary.md](14.9.9.1-window2-summary.md)** | Window 2 closure: 62 flags governance, supply chain, properties | PASSED |
 | **[14.9.9.1-flag-debt.md](14.9.9.1-flag-debt.md)** | Active flag debt tracking and retirement horizons | ZERO DEBT |
-| **[feature-flag-audit.md](feature-flag-audit.md)** | Complete 50/50 active feature flags audit (+ 14 archived entries) with squad ownership | PASSED |
+| **[feature-flag-audit.md](feature-flag-audit.md)** | Complete 50/50 active feature flags audit (+ 14 archived entries, verified `2026-12-23`) with squad ownership | PASSED |
 | **[14.9.9.1-final-signoff.md](14.9.9.1-final-signoff.md)** | Final sign-off and milestone certification | CERTIFIED |
 | **[14.9.9.2-final-signoff.md](14.9.9.2-final-signoff.md)** | P0 containment, runtime repair, and isolated tooling sign-off | CERTIFIED |
 | **[phase-15-launch-checklist.md](phase-15-launch-checklist.md)** | Phase 15 W1–W4 launch readiness checklist | VERIFIED |
@@ -33,8 +33,22 @@
 | **[sprint-5/SPRINT_5_REPORT.md](sprint-5/SPRINT_5_REPORT.md)** | Sprint 5 20-step hardening matrix, mutation testing, SBOM & provenance | HOLD AT `2.3.0-rc` |
 | **[sprint-5/release-decision-record.md](sprint-5/release-decision-record.md)** | Formal GA promotion evaluation & external gate sign-off plan | `2.3.0-rc` HELD |
 | **[release-2.3.0-ga-checklist.md](release-2.3.0-ga-checklist.md)** | Accurate GA readiness checklist vs live `G0`–`G5` + `W4` status (Sprints 1–5 & A–D) | BLOCKED EXTERNAL CI |
-| **[release-readiness-closure-final-dossier.md](release-readiness-closure-final-dossier.md)** | Final closure dossier: Sprint A–D evidence (`35/35` V8 >=90%, `O1` closed), exclusions (SonarCloud), limits & unrun tests | `2.3.0-rc` HELD |
+| **[release-readiness-closure-final-dossier.md](release-readiness-closure-final-dossier.md)** | Final closure dossier: Consolidation Spec v1.0.0 Sprints 1–5 + earlier Sprints A–D (historical Sprint C V8 `>=90%`, `O1` closed), exclusions (SonarCloud), limits & unrun tests | `2.3.0-rc` HELD |
 | **[ci-and-lockfile-remediation-runbook.md](ci-and-lockfile-remediation-runbook.md)** | Operator runbook: clean `package-lock.json` regeneration, GitHub Actions CI gate order, GA promotion criteria | READY FOR EXT CI |
+| **[qa-external-testing-audit-debug-handover.md](qa-external-testing-audit-debug-handover.md)** | QA/Test/Security handover: all pending external tests, scans, audits (`audit:full`, Python QA, Docker G1/G2, PG RLS, Playwright W4, Lean replay, SAST), env vars, and troubleshooting/debug guide | READY FOR QA TEAM |
+
+---
+
+## 1B. Consolidation Spec v1.0.0 Evidence Reports (`PCS-CONSOLIDATION-SPEC-5S-2026-12-22-001`)
+
+| Report | Sprint Gate | Local Status | External CI |
+| :--- | :--- | :---: | :---: |
+| **[consolidation-s1-evidence-report.yaml](consolidation-s1-evidence-report.yaml)** | `EPISTEMIC_INTEGRITY_PASS` (`EPI-01`–`EPI-05`) | PASS | BLOCKED |
+| **[consolidation-s2-evidence-report.yaml](consolidation-s2-evidence-report.yaml)** | `LEGACY_MIGRATION_PASS` (`MIG-01`–`MIG-04`) | PASS | BLOCKED |
+| **[consolidation-s3-evidence-report.yaml](consolidation-s3-evidence-report.yaml)** | `PERSISTENCE_AND_ISOLATION_PASS` (`PER-01`–`PER-05`) | PASS | BLOCKED |
+| **[consolidation-s4-evidence-report.yaml](consolidation-s4-evidence-report.yaml)** | `MCP_OPERATIONAL_CORRECTNESS_PASS` (`MCP-01`–`MCP-03`) | PASS | BLOCKED |
+| **[consolidation-s5-evidence-report.yaml](consolidation-s5-evidence-report.yaml)** | `RELEASE_CLOSURE_HANDOVER_PASS` (`REL-01`–`REL-05`) | PASS (WARN) | BLOCKED (`2.3.0-rc` HOLD) |
+| **[audit-multilayer-scorecard.md](audit-multilayer-scorecard.md)** | Latest `audit:fast` scorecard (0 ratchet regressions, baseline unchanged) | WARN (exit 0) | CI `audit:full` |
 
 ---
 

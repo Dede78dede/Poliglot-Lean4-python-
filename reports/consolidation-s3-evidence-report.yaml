@@ -1,0 +1,67 @@
+spec_id: PCS-CONSOLIDATION-SPEC-5S-2026-12-22-001
+spec_version: "1.0.0"
+sprint: 3
+sprint_name: "Persistence, Yjs Recovery & Tenant Isolation"
+baseline_version: "2.3.0-rc"
+baseline_status: HOLD
+sonarcloud_status: EXCLUDED
+package_lock_policy: READ_ONLY_UNMODIFIED
+gate:
+  name: PERSISTENCE_AND_ISOLATION_PASS
+  local_status: PASS
+  external_ci_status: BLOCKED
+requirements:
+  - id: PER-01
+    title: "DB-first single-flight Yjs room recovery and fail-closed upgrade"
+    status: PASS
+    evidence:
+      - "server/src/services/collaboration/hocuspocus-server.ts"
+      - "tests/unit/sprint3-persistence-and-yjs-recovery.test.ts (tests 1-5, 13)"
+  - id: PER-02
+    title: "Serialized monotonic async snapshot flushes, metrics, and shutdown drain"
+    status: PASS
+    evidence:
+      - "server/src/services/collaboration/hocuspocus-server.ts"
+      - "tests/unit/sprint3-persistence-and-yjs-recovery.test.ts (tests 6-7)"
+  - id: PER-03
+    title: "Dynamic CORS_ORIGINS allowlist and ticket/ACL enforcement"
+    status: PASS
+    evidence:
+      - "server/src/services/collaboration/hocuspocus-server.ts"
+      - "tests/unit/sprint3-persistence-and-yjs-recovery.test.ts (tests 8-11)"
+  - id: PER-04
+    title: "PostgreSQL RLS SQL contract verification across 14 tenant tables"
+    status: PASS_STATIC_ONLY
+    note: "Static SQL verification passed; live PostgreSQL 15+ RLS execution is BLOCKED without DATABASE_URL."
+    evidence:
+      - "server/src/persistence/migrations/001_multi_tenant_rls.sql"
+      - "server/src/persistence/migrations/002_sprint3_multi_tenant_rls.sql"
+      - "tests/unit/sprint3-persistence-and-yjs-recovery.test.ts (test 12)"
+  - id: PER-05
+    title: "Fail-closed TokenVault JSON quarantine & settings keyfile integrity"
+    status: PASS
+    evidence:
+      - "server/src/services/auth/token-vault.ts"
+      - "server/src/routes/settings.ts"
+      - "tests/unit/sprint3-persistence-and-yjs-recovery.test.ts (tests 14-15)"
+      - "tests/unit/sprint3-db-contract.test.ts (13/13 PASS)"
+verification_runs:
+  - command: "npx vitest run tests/unit/sprint3-persistence-and-yjs-recovery.test.ts"
+    result: PASS
+    tests: "15/15"
+  - command: "npx vitest run tests/unit/sprint3-db-contract.test.ts"
+    result: PASS
+    tests: "13/13"
+blockers:
+  - id: BLK-PG-RLS-LIVE
+    reason: "No live PostgreSQL 15+ DATABASE_URL configured in container; RLS verified via SQL contract & mock adapter only."
+    status: BLOCKED
+  - id: BLK-YJS-DISTRIBUTED
+    reason: "No distributed Redis/pub-sub Yjs room adapter provisioned; operating in single-instance mode."
+    status: BLOCKED
+  - id: BLK-SONARCLOUD
+    reason: "Excluded by permanent user scope decision."
+    status: EXCLUDED
+adrs_updated:
+  - "docs/adr/ADR-023-async-persistence-ports-and-postgres-rls.md"
+  - "docs/adr/ADR-024-workspace-and-ledger-durable-persistence.md"

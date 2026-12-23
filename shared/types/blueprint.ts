@@ -138,7 +138,8 @@ export type LedgerEntryType =
   | 'task_created'
   | 'budget_allocated'
   | 'milestone_reached'
-  | 'artifact_sealed';
+  | 'artifact_sealed'
+  | 'ledger_migration_boundary';
 
 export interface LedgerEntry {
   readonly seq: number;              // Strictly monotonic sequence number

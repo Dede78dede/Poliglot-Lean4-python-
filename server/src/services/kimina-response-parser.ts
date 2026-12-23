@@ -170,7 +170,7 @@ export function extractKiminaResultItem(
     if (!matched) return undefined;
 
     const receivedId = matched.custom_id || matched.id;
-    if (receivedId && receivedId !== correlationId && data.results.length !== 1) {
+    if (receivedId && receivedId !== correlationId) {
       throw new KiminaCorrelationMismatchError(correlationId, receivedId);
     }
 
@@ -343,11 +343,24 @@ export function buildKiminaEngineEvidence(
       ? 'inconclusive'
       : 'rejected';
 
+  const serverKiminaImage = process.env['KIMINA_SERVER_IMAGE']?.trim() || undefined;
+  const reportedImageDigest = result.imageDigest?.trim() || undefined;
+  if (reportedImageDigest && serverKiminaImage && reportedImageDigest !== serverKiminaImage) {
+    return {
+      engine: 'kimina',
+      outcome: 'inconclusive',
+      ...common,
+      imageDigest: reportedImageDigest,
+      error: `Kimina reported image digest (${reportedImageDigest}) does not match server-configured KIMINA_SERVER_IMAGE (${serverKiminaImage}).`,
+    };
+  }
+  const resolvedImageDigest = reportedImageDigest ?? serverKiminaImage;
+
   return {
     engine: 'kimina',
     outcome,
     ...common,
-    imageDigest: result.imageDigest ?? req.environment.kiminaImageDigest ?? 'kimina-live',
+    ...(resolvedImageDigest !== undefined ? { imageDigest: resolvedImageDigest } : {}),
     error: passed ? null : result.stderr || 'Kimina kernel did not pass verification and axiom audit.',
   };
 }

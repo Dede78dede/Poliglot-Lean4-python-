@@ -1452,7 +1452,7 @@ describe('Wave 10D — Node/Backend/Services Branch Closure', () => {
     expect((await hp.authenticateTicket(hpTkt.ticket, undefined, 'corrupt')).success).toBe(false);
     expect((await hp.authenticateTicket(hpTkt.ticket, 'https://evil.example', 'corrupt')).success).toBe(false);
     process.env['NODE_ENV'] = 'production';
-    expect((await hp.authenticateTicket('polyglot-collab-token-default', 'http://localhost:3000', 'corrupt')).error).toContain('Invalid');
+    expect((await hp.authenticateTicket('polyglot-collab-token-default', 'http://localhost:3000', 'corrupt')).error).toContain('Origin not permitted');
     process.env['NODE_ENV'] = 'test';
 
     // Binary .yjsbin error fallback & compaction on >=50 updates
