@@ -1,6 +1,6 @@
 # Polyglot Code Studio — Verification & Audit Reports Index
 
-**Milestone**: `2.3.0-rc` Consolidation Checkpoint (`2026-12-23`, SonarCloud `EXCLUDED`)  
+**Milestone**: `2.3.0-rc` Local Closure & Final Review (`2026-12-24`, SonarCloud `EXCLUDED`)  
 **Total Reports Managed**: 80+
 
 ---
@@ -36,7 +36,8 @@
 | **[release-readiness-closure-final-dossier.md](release-readiness-closure-final-dossier.md)** | Final closure dossier: Consolidation Spec v1.0.0 Sprints 1–5 + earlier Sprints A–D (historical Sprint C V8 `>=90%`, `O1` closed), exclusions (SonarCloud), limits & unrun tests | `2.3.0-rc` HELD |
 | **[ci-and-lockfile-remediation-runbook.md](ci-and-lockfile-remediation-runbook.md)** | Operator runbook: clean `package-lock.json` regeneration, GitHub Actions CI gate order, GA promotion criteria | READY FOR EXT CI |
 | **[qa-external-testing-audit-debug-handover.md](qa-external-testing-audit-debug-handover.md)** | QA/Test/Security handover: all pending external tests, scans, audits (`audit:full`, Python QA, Docker G1/G2, PG RLS, Playwright W4, Lean replay, SAST), env vars, and troubleshooting/debug guide | READY FOR QA TEAM |
-| **[final-compiled-health-and-pep-report-2026-12-23.md](final-compiled-health-and-pep-report-2026-12-23.md)** | Final compiled health test, PEP compliance (`ruff==0.6.9`, `"TCH"` selector fix & `9/9` audit), `LP2Adapter` `≠` fix, Docker static gate fix, and full `39/39` shard V8 coverage PASS (branches **`90.24%`**, +44 margin, `12/12` security modules `>=90%`) | `2.3.0-rc` HELD |
+| **[final-compiled-health-and-pep-report-2026-12-23.md](final-compiled-health-and-pep-report-2026-12-23.md)** | Final compiled health test, PEP compliance (`ruff==0.6.9`, `"TCH"` selector fix & `9/9` audit), `LP2Adapter` `≠` fix, Docker static gate fix, and full `39/39` shard V8 coverage PASS (branches **`90.24%`**, +44 margin, `12/12` security modules `>=90%`, pre-refactor) | `2.3.0-rc` HELD |
+| **[end-of-development-declaration-2026-12-24.md](end-of-development-declaration-2026-12-24.md)** | Dichiarazione formale di fine sviluppo locale `2.3.0-rc`, matrice di revisione finale post-7 hotspot refactor (`audit:fast` `C:0 H:0 M:119 A:108`, `L7 PASS`), limiti noti e roadmap rimanenze (`2.3.0-ga` / `2.4.x` / lungo termine) | `2.3.0-rc` HELD |
 
 ---
 

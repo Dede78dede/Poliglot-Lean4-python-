@@ -1,23 +1,23 @@
 {
-  "generatedAt": "2026-12-23T23:22:08.875Z",
+  "generatedAt": "2026-12-24T16:48:38.114Z",
   "mode": "fast",
   "overallStatus": "WARN",
   "metrics": {
     "tsFiles": 507,
-    "totalLoc": 94207,
-    "totalFns": 4365,
+    "totalLoc": 94426,
+    "totalFns": 4409,
     "filesOver400": 45,
     "filesOver650": 15,
-    "fnsOver80": 219,
-    "fnsOver150": 87,
-    "fnsCcOver15": 117,
-    "fnsCcOver25": 27,
+    "fnsOver80": 215,
+    "fnsOver150": 82,
+    "fnsCcOver15": 111,
+    "fnsCcOver25": 22,
     "fnsParamsOver5": 18,
     "fnsParamsOver7": 1,
-    "emptyCatchBlocks": 75,
+    "emptyCatchBlocks": 64,
     "emptyCatchUndocumented": 0,
-    "emptyCatchCleanup": 7,
-    "emptyCatchExpected": 68,
+    "emptyCatchCleanup": 4,
+    "emptyCatchExpected": 60,
     "emptyCatchSwallowed": 0,
     "asyncUseEffectNoCleanup": 0,
     "anyNodes": 0,
@@ -36,33 +36,33 @@
       "id": "L1",
       "name": "TS/TSX AST Structure & Complexity",
       "status": "WARN",
-      "durationMs": 2260,
+      "durationMs": 907,
       "counts": {
         "critical": 0,
         "high": 0,
-        "medium": 129,
-        "advisory": 76
+        "medium": 119,
+        "advisory": 65
       },
       "notes": [
-        "507 files (94207 LOC), 4365 fns.",
-        ">80L=219, >150L=87, CC>15=117, CC>25=27, emptyCatch=75 (cleanup=7, expected=68, other=0), asyncEffectNoCancel=0."
+        "507 files (94426 LOC), 4409 fns.",
+        ">80L=215, >150L=82, CC>15=111, CC>25=22, emptyCatch=64 (cleanup=4, expected=60, other=0), asyncEffectNoCancel=0."
       ],
       "metrics": {
         "tsFiles": 507,
-        "totalLoc": 94207,
-        "totalFns": 4365,
+        "totalLoc": 94426,
+        "totalFns": 4409,
         "filesOver400": 45,
         "filesOver650": 15,
-        "fnsOver80": 219,
-        "fnsOver150": 87,
-        "fnsCcOver15": 117,
-        "fnsCcOver25": 27,
+        "fnsOver80": 215,
+        "fnsOver150": 82,
+        "fnsCcOver15": 111,
+        "fnsCcOver25": 22,
         "fnsParamsOver5": 18,
         "fnsParamsOver7": 1,
-        "emptyCatchBlocks": 75,
+        "emptyCatchBlocks": 64,
         "emptyCatchUndocumented": 0,
-        "emptyCatchCleanup": 7,
-        "emptyCatchExpected": 68,
+        "emptyCatchCleanup": 4,
+        "emptyCatchExpected": 60,
         "emptyCatchSwallowed": 0,
         "asyncUseEffectNoCleanup": 0
       }
@@ -71,7 +71,7 @@
       "id": "L2",
       "name": "Strict Typing & Cast Discipline",
       "status": "WARN",
-      "durationMs": 1506,
+      "durationMs": 604,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -97,7 +97,7 @@
       "id": "L3",
       "name": "Architecture & Business Separation",
       "status": "WARN",
-      "durationMs": 11316,
+      "durationMs": 5016,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -118,7 +118,7 @@
       "id": "L7",
       "name": "Governance, Security & Authority",
       "status": "PASS",
-      "durationMs": 13008,
+      "durationMs": 7377,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -137,28 +137,6 @@
     }
   ],
   "topHotspots": [
-    {
-      "file": "src/services/lean-executor.ts",
-      "layer": "client",
-      "lines": 292,
-      "maxFnLines": 171,
-      "maxCC": 31,
-      "casts": 0,
-      "nonNull": 0,
-      "emptyCatch": 3,
-      "riskScore": 111.7
-    },
-    {
-      "file": "src/workers/pyodide-opfs-cache.ts",
-      "layer": "client",
-      "lines": 532,
-      "maxFnLines": 56,
-      "maxCC": 13,
-      "casts": 0,
-      "nonNull": 0,
-      "emptyCatch": 9,
-      "riskScore": 106.4
-    },
     {
       "file": "src/components/chat/ChatPanel.tsx",
       "layer": "client",
@@ -182,17 +160,6 @@
       "riskScore": 104.3
     },
     {
-      "file": "src/components/debug/DebugModeDrawer.tsx",
-      "layer": "client",
-      "lines": 500,
-      "maxFnLines": 400,
-      "maxCC": 18,
-      "casts": 0,
-      "nonNull": 0,
-      "emptyCatch": 1,
-      "riskScore": 104
-    },
-    {
       "file": "src/components/project/FileExplorer.tsx",
       "layer": "client",
       "lines": 492,
@@ -202,17 +169,6 @@
       "nonNull": 0,
       "emptyCatch": 0,
       "riskScore": 102.8
-    },
-    {
-      "file": "src/components/OutputPane.tsx",
-      "layer": "client",
-      "lines": 243,
-      "maxFnLines": 233,
-      "maxCC": 33,
-      "casts": 0,
-      "nonNull": 0,
-      "emptyCatch": 0,
-      "riskScore": 100.9
     },
     {
       "file": "src/hooks/useAutoCorrection.ts",
@@ -226,17 +182,6 @@
       "riskScore": 98.9
     },
     {
-      "file": "shared/blueprint/blueprint-stub-generator.ts",
-      "layer": "shared",
-      "lines": 298,
-      "maxFnLines": 170,
-      "maxCC": 36,
-      "casts": 0,
-      "nonNull": 0,
-      "emptyCatch": 0,
-      "riskScore": 97.5
-    },
-    {
       "file": "src/components/TopBar.tsx",
       "layer": "client",
       "lines": 402,
@@ -246,12 +191,67 @@
       "nonNull": 0,
       "emptyCatch": 0,
       "riskScore": 96.9
+    },
+    {
+      "file": "shared/notebook/persistent-notebook-kernel.ts",
+      "layer": "shared",
+      "lines": 494,
+      "maxFnLines": 145,
+      "maxCC": 35,
+      "casts": 0,
+      "nonNull": 1,
+      "emptyCatch": 0,
+      "riskScore": 95.8
+    },
+    {
+      "file": "shared/proof/proposal-loop.ts",
+      "layer": "shared",
+      "lines": 322,
+      "maxFnLines": 260,
+      "maxCC": 27,
+      "casts": 0,
+      "nonNull": 0,
+      "emptyCatch": 0,
+      "riskScore": 93
+    },
+    {
+      "file": "shared/translation/lp2-adapter.ts",
+      "layer": "shared",
+      "lines": 865,
+      "maxFnLines": 177,
+      "maxCC": 33,
+      "casts": 0,
+      "nonNull": 0,
+      "emptyCatch": 0,
+      "riskScore": 92.6
+    },
+    {
+      "file": "src/components/secrets/SetupHelperPanel.tsx",
+      "layer": "client",
+      "lines": 371,
+      "maxFnLines": 324,
+      "maxCC": 15,
+      "casts": 0,
+      "nonNull": 1,
+      "emptyCatch": 1,
+      "riskScore": 90.6
+    },
+    {
+      "file": "src/components/memory/FiveTierMemoryDrawer.tsx",
+      "layer": "client",
+      "lines": 409,
+      "maxFnLines": 383,
+      "maxCC": 16,
+      "casts": 0,
+      "nonNull": 0,
+      "emptyCatch": 0,
+      "riskScore": 89.4
     }
   ],
   "findingsCount": {
     "critical": 0,
     "high": 0,
-    "medium": 129,
-    "advisory": 119
+    "medium": 119,
+    "advisory": 108
   }
 }

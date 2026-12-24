@@ -1,6 +1,6 @@
 # Polyglot Code Studio — Architectural Documentation Index
 
-**Milestone**: `2.3.0-rc` Release Candidate (`HOLD`, updated `2026-12-23`, SonarCloud `EXCLUDED`)  
+**Milestone**: `2.3.0-rc` Release Candidate (`HOLD`, local dev closed `2026-12-24`, SonarCloud `EXCLUDED`)  
 **System Architecture**: Dual-Runtime IDE & Formal Verification Studio (Python 3.14 + Lean 4)
 
 ---
@@ -50,8 +50,9 @@
 
 - **[Limitations](limitations.md)**: Known constraints and operational boundaries (including container sandbox scope).
 - **[Deployment](deployment-self-hosted.md)**: Containerized and standalone deployment guides.
-- **[Tech Debt Dashboard](tech-debt-dashboard.md)**: Live `audit:fast` ratchet metrics (`507` TS files / `94207` LOC), and fresh `39/39` shard V8 coverage PASS (branches **`90.24%`**, +44 margin, `12/12` security modules `>=90%`, `2026-12-23`).
-- **[Final Compiled Health & PEP Report](../reports/final-compiled-health-and-pep-report-2026-12-23.md)**: Complete `2026-12-23` final compilation of fresh health tests, PEP compliance, P0 remediation outcomes, `audit:fast` scorecard, and `2.3.0-rc` `HOLD` / `SonarCloud EXCLUDED` posture.
+- **[Tech Debt Dashboard](tech-debt-dashboard.md)**: Live `audit:fast` ratchet metrics (`507` TS files / `94426` LOC, `M:119 A:108`, `L7 PASS`), and pre-refactor `39/39` shard V8 coverage PASS (branches **`90.24%`**, +44 margin, `12/12` security modules `>=90%`, `2026-12-23`, CI #26 rerun required).
+- **[End-of-Development Declaration (`2026-12-24`)](../reports/end-of-development-declaration-2026-12-24.md)**: Formal closure of local `2.3.0-rc` scope, final post-refactor review matrix, known limits, and remaining roadmap (`Fase A`–`C`).
+- **[Final Compiled Health & PEP Report](../reports/final-compiled-health-and-pep-report-2026-12-23.md)**: Complete `2026-12-23` compilation of health tests, PEP compliance, P0 remediation outcomes, `audit:fast` scorecard, and `2.3.0-rc` `HOLD` / `SonarCloud EXCLUDED` posture.
 - **[Final Closure Dossier](../reports/release-readiness-closure-final-dossier.md)**: Verified `2.3.0-rc` matrix, limits, exclusions (SonarCloud), and unrun checks.
 - **[GA Readiness Checklist](../reports/release-2.3.0-ga-checklist.md)**: Live `G0`–`G5` + `W4` external gate checklist.
 - **[CI & Lockfile Remediation Runbook](../reports/ci-and-lockfile-remediation-runbook.md)**: Clean `package-lock.json` regeneration and GitHub Actions promotion flow.

@@ -7,6 +7,8 @@
 **Esclusioni permanenti**: **`SonarCloud: EXCLUDED`** (nessuna modifica di config, soppressione, credenziale o dichiarazione di risoluzione)  
 **Stato lockfile**: `package-lock.json` strettamente in sola lettura (`sha256:2d6140173b7e7354d957e4c9a62a9dce482edc4cd59e1e515549065b8941bcbf`, `130` voci prive di `integrity`/`resolved`)
 
+> **Aggiornamento di chiusura (`2026-12-24T16:48:38Z`)**: dopo questo report sono stati completati e verificati **7 refactoring di hotspot Top 10** (`lean-executor`, `pyodide-opfs-cache`, `DebugModeDrawer`, `OutputPane`, `blueprint-stub-generator`, `TranslationPanel`, `AutoCorrectLevelViews`), portando `audit:fast` da `medium=129 / advisory=119` a **`medium=119 (-10) / advisory=108 (-11)`** (`emptyCatch=64`, `fnsOver150=82`, `fnsCcOver25=22`, `L7 PASS`). La coverage V8 `90.24%` (`39/39` shard) riportata qui è **pre-refactor** e va riconfermata in CI #26 sullo SHA finale. Vedi **[Dichiarazione di Fine Sviluppo Locale (`2026-12-24`)](end-of-development-declaration-2026-12-24.md)**.
+
 ---
 
 ## 1. Riepilogo Esecutivo
@@ -185,4 +187,4 @@ L'analisi del report esterno (`Polyglot___report_di_esecuzione_dei_test_mancanti
 
 ---
 
-*Documenti collegati*: [QA Handover Operativo](qa-external-testing-audit-debug-handover.md) · [Runbook CI & Lockfile](ci-and-lockfile-remediation-runbook.md) · [Dossier Finale Consolidamento](release-readiness-closure-final-dossier.md) · [GA Readiness Checklist](release-2.3.0-ga-checklist.md) · [Audit Multilayer Scorecard](audit-multilayer-scorecard.md) · [Tech Debt Dashboard](../docs/tech-debt-dashboard.md)
+*Documenti collegati*: [Dichiarazione di Fine Sviluppo (`2026-12-24`)](end-of-development-declaration-2026-12-24.md) · [QA Handover Operativo](qa-external-testing-audit-debug-handover.md) · [Runbook CI & Lockfile](ci-and-lockfile-remediation-runbook.md) · [Dossier Finale Consolidamento](release-readiness-closure-final-dossier.md) · [GA Readiness Checklist](release-2.3.0-ga-checklist.md) · [Audit Multilayer Scorecard](audit-multilayer-scorecard.md) · [Tech Debt Dashboard](../docs/tech-debt-dashboard.md)

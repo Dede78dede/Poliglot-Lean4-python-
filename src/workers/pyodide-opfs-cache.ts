@@ -69,6 +69,23 @@ function normalizeSha256Hex(hex: string): string {
   return hex.trim().toLowerCase();
 }
 
+async function runBestEffort(operation: () => Promise<void>): Promise<void> {
+  try {
+    await operation();
+  } catch {
+    // Expected best-effort cache/OPFS fallback when storage API is unavailable or throws
+  }
+}
+
+function resolveDefaultOpfsAdapter(explicit?: OpfsStorageAdapter): OpfsStorageAdapter {
+  if (explicit) return explicit;
+  return typeof navigator !== 'undefined' &&
+    'storage' in navigator &&
+    typeof navigator.storage?.getDirectory === 'function'
+    ? new BrowserOpfsAdapter()
+    : new MemoryOpfsAdapter();
+}
+
 function isSafePyodideUrl(raw: string): boolean {
   const trimmed = raw.trim();
   if (!trimmed) return false;
@@ -175,16 +192,14 @@ export async function loadPyodideManifest(
   fetchFn: typeof fetch = fetch
 ): Promise<Record<string, string>> {
   const merged: Record<string, string> = { ...PYODIDE_KNOWN_ASSET_HASHES };
-  try {
+  await runBestEffort(async () => {
     const lockUrl = `${indexUrl.endsWith('/') ? indexUrl : `${indexUrl}/`}pyodide-lock.json`;
     const resp = await fetchFn(lockUrl);
     if (resp.ok) {
       const parsed = (await resp.json()) as unknown;
       Object.assign(merged, extractLockfileManifest(parsed));
     }
-  } catch {
-    // Manifest enrichment from network is best-effort; known hashes still enforce fail-closed verification
-  }
+  });
   return merged;
 }
 
@@ -251,20 +266,9 @@ export class BrowserOpfsAdapter implements OpfsStorageAdapter {
       const syncCandidate: SyncCapableFileHandle = fileHandle;
 
       if (typeof syncCandidate.createSyncAccessHandle === 'function') {
-        try {
-          const access = await syncCandidate.createSyncAccessHandle();
-          try {
-            const size = access.getSize();
-            const buffer = new Uint8Array(size);
-            if (size > 0) {
-              access.read(buffer, { at: 0 });
-            }
-            return buffer;
-          } finally {
-            access.close();
-          }
-        } catch {
-          // Fallback to async getFile() when sync access handle is unsupported outside DedicatedWorker
+        const syncBytes = await readViaSyncAccessHandle(syncCandidate.createSyncAccessHandle.bind(syncCandidate));
+        if (syncBytes !== null) {
+          return syncBytes;
         }
       }
 
@@ -280,7 +284,7 @@ export class BrowserOpfsAdapter implements OpfsStorageAdapter {
   }
 
   async writeFile(fileName: string, data: Uint8Array, version: string): Promise<void> {
-    try {
+    await runBestEffort(async () => {
       const dir = await this.getVersionDirectory(version);
       if (!dir) return;
 
@@ -288,19 +292,11 @@ export class BrowserOpfsAdapter implements OpfsStorageAdapter {
       const syncCandidate: SyncCapableFileHandle = fileHandle;
 
       if (typeof syncCandidate.createSyncAccessHandle === 'function') {
-        try {
-          const access = await syncCandidate.createSyncAccessHandle();
-          try {
-            access.truncate(0);
-            access.write(data, { at: 0 });
-            access.flush();
-            return;
-          } finally {
-            access.close();
-          }
-        } catch {
-          // Fall back to async createWritable() when SyncAccessHandle is unsupported
-        }
+        const wroteSync = await writeViaSyncAccessHandle(
+          syncCandidate.createSyncAccessHandle.bind(syncCandidate),
+          data,
+        );
+        if (wroteSync) return;
       }
 
       if (typeof syncCandidate.createWritable === 'function') {
@@ -310,36 +306,69 @@ export class BrowserOpfsAdapter implements OpfsStorageAdapter {
         await writable.write(writableBytes);
         await writable.close();
       }
-    } catch {
-      // Best-effort write
-    }
+    });
   }
 
   async deleteFile(fileName: string, version: string): Promise<void> {
-    try {
+    await runBestEffort(async () => {
       const dir = await this.getVersionDirectory(version);
       if (!dir) return;
       const removableDir: RemovableDirectoryHandle = dir;
       if (typeof removableDir.removeEntry === 'function') {
         await removableDir.removeEntry(fileName);
       }
-    } catch {
-      // Ignored if file or removeEntry doesn't exist
-    }
+    });
   }
 
   async invalidateVersion(oldVersion: string): Promise<void> {
     if (typeof navigator === 'undefined' || !navigator.storage?.getDirectory) return;
-    try {
+    await runBestEffort(async () => {
       const root = await navigator.storage.getDirectory();
       const dirName = `pyodide_assets_v${oldVersion}`;
       const removableRoot: RemovableDirectoryHandle = root;
       if (typeof removableRoot.removeEntry === 'function') {
         await removableRoot.removeEntry(dirName, { recursive: true });
       }
-    } catch {
-      // Ignored if directory doesn't exist
+    });
+  }
+}
+
+async function readViaSyncAccessHandle(
+  createHandle: () => Promise<SyncAccessHandleLike>,
+): Promise<Uint8Array | null> {
+  try {
+    const access = await createHandle();
+    try {
+      const size = access.getSize();
+      const buffer = new Uint8Array(size);
+      if (size > 0) {
+        access.read(buffer, { at: 0 });
+      }
+      return buffer;
+    } finally {
+      access.close();
     }
+  } catch {
+    return null;
+  }
+}
+
+async function writeViaSyncAccessHandle(
+  createHandle: () => Promise<SyncAccessHandleLike>,
+  data: Uint8Array,
+): Promise<boolean> {
+  try {
+    const access = await createHandle();
+    try {
+      access.truncate(0);
+      access.write(data, { at: 0 });
+      access.flush();
+      return true;
+    } finally {
+      access.close();
+    }
+  } catch {
+    return false;
   }
 }
 
@@ -428,13 +457,11 @@ async function persistFetchedAsset(
   cdnUrl: string,
   data: Uint8Array,
 ): Promise<void> {
-  try {
+  await runBestEffort(async () => {
     await adapter.writeFile(fileName, data, version);
-  } catch {
-    // Expected best-effort write; ignore storage quota failure
-  }
+  });
   if (typeof caches === 'undefined') return;
-  try {
+  await runBestEffort(async () => {
     const cache = await caches.open(CACHE_API_NAME);
     const responseBytes = new Uint8Array(data.byteLength);
     responseBytes.set(data);
@@ -442,9 +469,7 @@ async function persistFetchedAsset(
       cdnUrl,
       new Response(responseBytes, { headers: { 'Content-Type': 'application/wasm' } }),
     );
-  } catch {
-    // Expected best-effort write; ignore cache API failure
-  }
+  });
 }
 
 /**
@@ -460,11 +485,7 @@ export async function fetchPyodideAssetWithFallback(
   options?: FetchPyodideAssetOptions,
 ): Promise<CachedAssetResult> {
   const startTime = performance.now();
-  const adapter =
-    opfsAdapter ??
-    (typeof navigator !== 'undefined' && 'storage' in navigator && typeof navigator.storage?.getDirectory === 'function'
-      ? new BrowserOpfsAdapter()
-      : new MemoryOpfsAdapter());
+  const adapter = resolveDefaultOpfsAdapter(opfsAdapter);
 
   const expectedSha256 =
     options?.expectedSha256 ??
@@ -515,17 +536,11 @@ export async function invalidatePyodideCache(
   oldVersion: string,
   opfsAdapter?: OpfsStorageAdapter,
 ): Promise<void> {
-  const adapter =
-    opfsAdapter ??
-    (typeof navigator !== 'undefined' && 'storage' in navigator && typeof navigator.storage?.getDirectory === 'function'
-      ? new BrowserOpfsAdapter()
-      : new MemoryOpfsAdapter());
+  const adapter = resolveDefaultOpfsAdapter(opfsAdapter);
   await adapter.invalidateVersion(oldVersion);
   if (typeof caches !== 'undefined') {
-    try {
+    await runBestEffort(async () => {
       await caches.delete(`polyglot_pyodide_cache_v${oldVersion}`);
-    } catch {
-      // Expected cleanup no-op if cache bucket does not exist
-    }
+    });
   }
 }

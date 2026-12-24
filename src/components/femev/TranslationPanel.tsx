@@ -16,22 +16,180 @@ import { authorizedFetch } from '../../services/auth/api-client';
 import { settingsStore } from '../../services/settings/settings-store';
 import { API_ENDPOINTS } from '../../../shared/config/api-endpoints';
 
+interface DifferentialRow {
+  readonly input: unknown;
+  readonly py: string;
+  readonly lean: string;
+  readonly match: boolean;
+}
+
+interface FidelityChecks {
+  readonly definitionalRfl?: boolean;
+  readonly lungoAssurance?: boolean;
+  readonly differentialPassed?: number;
+  readonly differentialTotal?: number;
+}
+
 interface FidelityCheckSummary {
   readonly passed: boolean;
-  readonly checks?: {
-    readonly definitionalRfl?: boolean;
-    readonly lungoAssurance?: boolean;
-    readonly differentialPassed?: number;
-    readonly differentialTotal?: number;
-  };
-  readonly differentialRows?: readonly {
-    readonly input: unknown;
-    readonly py: string;
-    readonly lean: string;
-    readonly match: boolean;
-  }[];
+  readonly checks?: FidelityChecks;
+  readonly differentialRows?: readonly DifferentialRow[];
   readonly detail?: string;
   readonly title?: string;
+}
+
+interface ApiErrorState {
+  readonly message: string;
+  readonly featureDisabled?: boolean;
+}
+
+function toApiError(status: number, data: { readonly detail?: string; readonly title?: string }): ApiErrorState {
+  return {
+    message: data.detail || `HTTP ${status}`,
+    featureDisabled: status === 503 && data.title === 'FEATURE_DISABLED',
+  };
+}
+
+function CodeComparisonPane({
+  label,
+  fileName,
+  value,
+  onChange,
+}: {
+  readonly label: string;
+  readonly fileName: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+}): React.JSX.Element {
+  return (
+    <div className="flex flex-col rounded border border-slate-800 bg-slate-900/60 p-2">
+      <div className="flex items-center justify-between pb-1 mb-2 border-b border-slate-800/80 text-[11px] text-slate-400">
+        <span>{label}</span>
+        <span className="font-mono">{fileName}</span>
+      </div>
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="flex-1 w-full bg-transparent font-mono text-xs text-slate-200 resize-none outline-hidden"
+      />
+    </div>
+  );
+}
+
+function FidelityMetricCard({
+  title,
+  description,
+  variant,
+  badgeText,
+}: {
+  readonly title: string;
+  readonly description: string;
+  readonly variant: 'verified' | 'error' | 'neutral';
+  readonly badgeText: string;
+}): React.JSX.Element {
+  return (
+    <div className="p-2.5 rounded border border-slate-800 bg-slate-900/40">
+      <div className="flex items-center justify-between">
+        <span className="font-medium text-slate-200">{title}</span>
+        <Badge variant={variant}>{badgeText}</Badge>
+      </div>
+      <p className="text-[10px] text-slate-400 mt-1">{description}</p>
+    </div>
+  );
+}
+
+function resolveBooleanMetricVariant(
+  hasSummary: boolean,
+  passed: boolean | undefined,
+  overallPassed: boolean | null,
+): 'verified' | 'error' | 'neutral' {
+  if (hasSummary && passed) return 'verified';
+  if (overallPassed === false) return 'error';
+  return 'neutral';
+}
+
+function FidelityMetricsSection({
+  checksSummary,
+  checkPassed,
+  differentialRows,
+}: {
+  readonly checksSummary: FidelityChecks | null;
+  readonly checkPassed: boolean | null;
+  readonly differentialRows: readonly DifferentialRow[];
+}): React.JSX.Element {
+  const diffPassed = checksSummary?.differentialPassed ?? 0;
+  const diffTotal = checksSummary?.differentialTotal ?? 20;
+  const diffVariant: 'verified' | 'error' | 'neutral' =
+    checksSummary && diffPassed === diffTotal
+      ? 'verified'
+      : checkPassed === false
+        ? 'error'
+        : 'neutral';
+
+  return (
+    <div className="space-y-3">
+      <h3 className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+        Fidelity Verification Metrics (3 Gates)
+      </h3>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <FidelityMetricCard
+          title="Definitional ; rfl"
+          description="PastaBench definitional equality typechecked in kernel"
+          variant={resolveBooleanMetricVariant(Boolean(checksSummary), checksSummary?.definitionalRfl, checkPassed)}
+          badgeText={checksSummary ? (checksSummary.definitionalRfl ? 'PASSED' : 'FAILED') : 'PENDING'}
+        />
+        <FidelityMetricCard
+          title="Lungo Assurance"
+          description="LNG0602 proved claims intact; zero assumptions"
+          variant={resolveBooleanMetricVariant(Boolean(checksSummary), checksSummary?.lungoAssurance, checkPassed)}
+          badgeText={checksSummary ? (checksSummary.lungoAssurance ? 'PASSED' : 'FAILED') : 'PENDING'}
+        />
+        <FidelityMetricCard
+          title={`Differential (${diffPassed}/${diffTotal})`}
+          description="Pyodide vs Lean #eval differential gate"
+          variant={diffVariant}
+          badgeText={checksSummary ? 'CHECKED' : 'PENDING'}
+        />
+      </div>
+
+      <div className="rounded border border-slate-800 bg-slate-900/40 overflow-hidden">
+        <div className="px-3 py-1.5 border-b border-slate-800 text-[11px] font-medium text-slate-400 bg-slate-900/60">
+          Differential Test Sample Runs (Pyodide ↔ Lean 4)
+        </div>
+        {differentialRows.length === 0 ? (
+          <div className="p-3 text-[11px] text-slate-500">
+            Premi &quot;Check Fidelity&quot; per eseguire il gate differenziale tramite{' '}
+            <code className="font-mono">/api/v1/translation/fidelity-check</code>.
+          </div>
+        ) : (
+          <table className="w-full text-left font-mono text-[11px]">
+            <thead className="border-b border-slate-800 text-slate-400 bg-slate-900/20">
+              <tr>
+                <th className="px-3 py-1">Input</th>
+                <th className="px-3 py-1">Python Output</th>
+                <th className="px-3 py-1">Lean Output</th>
+                <th className="px-3 py-1">Equivalence</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {differentialRows.map((row, idx) => (
+                <tr key={`${String(row.input)}-${idx}`} className="hover:bg-slate-800/30">
+                  <td className="px-3 py-1 text-slate-300">{String(row.input)}</td>
+                  <td className="px-3 py-1 text-slate-300">{row.py}</td>
+                  <td className="px-3 py-1 text-slate-300">{row.lean}</td>
+                  <td className="px-3 py-1">
+                    <Badge variant={row.match ? 'verified' : 'error'} unboxed>
+                      {row.match ? '· MATCH' : '· MISMATCH'}
+                    </Badge>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function TranslationPanel(): React.JSX.Element {
@@ -46,9 +204,9 @@ export function TranslationPanel(): React.JSX.Element {
   const [isChecking, setIsChecking] = useState(false);
   const [checkPassed, setCheckPassed] = useState<boolean | null>(null);
   const [lossyWarning, setLossyWarning] = useState<string | null>(null);
-  const [apiError, setApiError] = useState<{ message: string; featureDisabled?: boolean } | null>(null);
-  const [checksSummary, setChecksSummary] = useState<FidelityCheckSummary['checks'] | null>(null);
-  const [differentialRows, setDifferentialRows] = useState<NonNullable<FidelityCheckSummary['differentialRows']>>([]);
+  const [apiError, setApiError] = useState<ApiErrorState | null>(null);
+  const [checksSummary, setChecksSummary] = useState<FidelityChecks | null>(null);
+  const [differentialRows, setDifferentialRows] = useState<readonly DifferentialRow[]>([]);
 
   const handleToggleTranspiler = async () => {
     const nextLp2 = !isLP2;
@@ -71,10 +229,7 @@ export function TranslationPanel(): React.JSX.Element {
         title?: string;
       };
       if (!res.ok) {
-        setApiError({
-          message: data.detail || `HTTP ${res.status}`,
-          featureDisabled: res.status === 503 && data.title === 'FEATURE_DISABLED',
-        });
+        setApiError(toApiError(res.status, data));
         return;
       }
       if (data.translatedCode) {
@@ -104,10 +259,7 @@ export function TranslationPanel(): React.JSX.Element {
       const data = (await res.json()) as FidelityCheckSummary;
       if (!res.ok) {
         setCheckPassed(false);
-        setApiError({
-          message: data.detail || `HTTP ${res.status}`,
-          featureDisabled: res.status === 503 && data.title === 'FEATURE_DISABLED',
-        });
+        setApiError(toApiError(res.status, data));
         return;
       }
       setCheckPassed(Boolean(data.passed));
@@ -123,13 +275,10 @@ export function TranslationPanel(): React.JSX.Element {
 
   return (
     <div className="flex flex-col h-full p-4 space-y-4 text-xs text-slate-200 font-sans">
-      {/* Header and Controls */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
         <div>
           <div className="flex items-center gap-2">
-            <span className="font-semibold text-sm text-slate-100">
-              Translation Fidelity Gate
-            </span>
+            <span className="font-semibold text-sm text-slate-100">Translation Fidelity Gate</span>
             {checkPassed !== null && (
               <Badge variant={checkPassed ? 'verified' : 'error'}>
                 {checkPassed ? 'FIDELITY_CONFIRMED' : 'FIDELITY_FAILED'}
@@ -142,27 +291,15 @@ export function TranslationPanel(): React.JSX.Element {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void handleToggleTranspiler()}
-            className="min-h-[44px]"
-          >
+          <Button variant="secondary" size="sm" onClick={() => void handleToggleTranspiler()} className="min-h-[44px]">
             {isLP2 ? 'Using LP² (Lossy)' : 'Using PastaLean/Lungo'}
           </Button>
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => void handleRunCheck()}
-            disabled={isChecking}
-            className="min-h-[44px]"
-          >
+          <Button variant="primary" size="sm" onClick={() => void handleRunCheck()} disabled={isChecking} className="min-h-[44px]">
             {isChecking ? 'Checking...' : 'Check Fidelity'}
           </Button>
         </div>
       </div>
 
-      {/* API / Feature Flag Error Notice */}
       {apiError && (
         <div role="alert" className="p-2.5 rounded border border-rose-800/70 bg-rose-950/30 text-rose-200 text-[11px] flex items-center justify-between gap-3">
           <span>{apiError.message}</span>
@@ -178,134 +315,26 @@ export function TranslationPanel(): React.JSX.Element {
         </div>
       )}
 
-      {/* LP² Warning Banner */}
       {isLP2 && (
         <div className="p-2.5 rounded border border-amber-800/60 bg-amber-950/30 text-amber-300 text-[11px] flex items-center justify-between">
           <span>
-            <strong>LP² Transpiler Notice:</strong> {lossyWarning ?? 'Round-trip conversion is lossy. Run the fidelity gate before referencing in proof.'}
+            <strong>LP² Transpiler Notice:</strong>{' '}
+            {lossyWarning ?? 'Round-trip conversion is lossy. Run the fidelity gate before referencing in proof.'}
           </span>
           <Badge variant="warning">LOSSY_TRANSLATION</Badge>
         </div>
       )}
 
-      {/* Dual Code View */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 flex-1 min-h-[160px]">
-        <div className="flex flex-col rounded border border-slate-800 bg-slate-900/60 p-2">
-          <div className="flex items-center justify-between pb-1 mb-2 border-b border-slate-800/80 text-[11px] text-slate-400">
-            <span>Source Code (Python 3.14)</span>
-            <span className="font-mono">spec.py</span>
-          </div>
-          <textarea
-            value={sourceCode}
-            onChange={(e) => setSourceCode(e.target.value)}
-            className="flex-1 w-full bg-transparent font-mono text-xs text-slate-200 resize-none outline-hidden"
-          />
-        </div>
-
-        <div className="flex flex-col rounded border border-slate-800 bg-slate-900/60 p-2">
-          <div className="flex items-center justify-between pb-1 mb-2 border-b border-slate-800/80 text-[11px] text-slate-400">
-            <span>Target Code (Lean 4)</span>
-            <span className="font-mono">Spec.lean</span>
-          </div>
-          <textarea
-            value={targetCode}
-            onChange={(e) => setTargetCode(e.target.value)}
-            className="flex-1 w-full bg-transparent font-mono text-xs text-slate-200 resize-none outline-hidden"
-          />
-        </div>
+        <CodeComparisonPane label="Source Code (Python 3.14)" fileName="spec.py" value={sourceCode} onChange={setSourceCode} />
+        <CodeComparisonPane label="Target Code (Lean 4)" fileName="Spec.lean" value={targetCode} onChange={setTargetCode} />
       </div>
 
-      {/* Fidelity Checks & Differential Table */}
-      <div className="space-y-3">
-        <h3 className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-          Fidelity Verification Metrics (3 Gates)
-        </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <div className="p-2.5 rounded border border-slate-800 bg-slate-900/40">
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-slate-200">Definitional ; rfl</span>
-              <Badge variant={checksSummary?.definitionalRfl ? 'verified' : checkPassed === false ? 'error' : 'neutral'}>
-                {checksSummary ? (checksSummary.definitionalRfl ? 'PASSED' : 'FAILED') : 'PENDING'}
-              </Badge>
-            </div>
-            <p className="text-[10px] text-slate-400 mt-1">
-              PastaBench definitional equality typechecked in kernel
-            </p>
-          </div>
-
-          <div className="p-2.5 rounded border border-slate-800 bg-slate-900/40">
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-slate-200">Lungo Assurance</span>
-              <Badge variant={checksSummary?.lungoAssurance ? 'verified' : checkPassed === false ? 'error' : 'neutral'}>
-                {checksSummary ? (checksSummary.lungoAssurance ? 'PASSED' : 'FAILED') : 'PENDING'}
-              </Badge>
-            </div>
-            <p className="text-[10px] text-slate-400 mt-1">
-              LNG0602 proved claims intact; zero assumptions
-            </p>
-          </div>
-
-          <div className="p-2.5 rounded border border-slate-800 bg-slate-900/40">
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-slate-200">
-                Differential ({checksSummary?.differentialPassed ?? 0}/{checksSummary?.differentialTotal ?? 20})
-              </span>
-              <Badge
-                variant={
-                  checksSummary && (checksSummary.differentialPassed ?? 0) === (checksSummary.differentialTotal ?? 20)
-                    ? 'verified'
-                    : checkPassed === false
-                    ? 'error'
-                    : 'neutral'
-                }
-              >
-                {checksSummary ? 'CHECKED' : 'PENDING'}
-              </Badge>
-            </div>
-            <p className="text-[10px] text-slate-400 mt-1">
-              Pyodide vs Lean #eval differential gate
-            </p>
-          </div>
-        </div>
-
-        {/* Sample Differential Output Table */}
-        <div className="rounded border border-slate-800 bg-slate-900/40 overflow-hidden">
-          <div className="px-3 py-1.5 border-b border-slate-800 text-[11px] font-medium text-slate-400 bg-slate-900/60">
-            Differential Test Sample Runs (Pyodide ↔ Lean 4)
-          </div>
-          {differentialRows.length === 0 ? (
-            <div className="p-3 text-[11px] text-slate-500">
-              Premi &quot;Check Fidelity&quot; per eseguire il gate differenziale tramite <code className="font-mono">/api/v1/translation/fidelity-check</code>.
-            </div>
-          ) : (
-            <table className="w-full text-left font-mono text-[11px]">
-              <thead className="border-b border-slate-800 text-slate-400 bg-slate-900/20">
-                <tr>
-                  <th className="px-3 py-1">Input</th>
-                  <th className="px-3 py-1">Python Output</th>
-                  <th className="px-3 py-1">Lean Output</th>
-                  <th className="px-3 py-1">Equivalence</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/60">
-                {differentialRows.map((row, idx) => (
-                  <tr key={`${String(row.input)}-${idx}`} className="hover:bg-slate-800/30">
-                    <td className="px-3 py-1 text-slate-300">{String(row.input)}</td>
-                    <td className="px-3 py-1 text-slate-300">{row.py}</td>
-                    <td className="px-3 py-1 text-slate-300">{row.lean}</td>
-                    <td className="px-3 py-1">
-                      <Badge variant={row.match ? 'verified' : 'error'} unboxed>
-                        {row.match ? '· MATCH' : '· MISMATCH'}
-                      </Badge>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </div>
+      <FidelityMetricsSection
+        checksSummary={checksSummary}
+        checkPassed={checkPassed}
+        differentialRows={differentialRows}
+      />
     </div>
   );
 }
-
