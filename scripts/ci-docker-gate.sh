@@ -116,8 +116,12 @@ if command -v docker >/dev/null 2>&1; then
     echo "ℹ KIMINA_SERVER_IMAGE not set to a verified digest — skipping live Compose config validation."
   fi
 
-  docker build -t polyglot-code-studio:ga-gate .
-  echo "✓ Multi-stage Node 22 Studio container built cleanly"
+  if [ "$RUN_COMPOSE_STACK" = "true" ] || [ "${RUN_DOCKER_BUILD:-false}" = "true" ]; then
+    docker build -t polyglot-code-studio:ga-gate .
+    echo "✓ Multi-stage Node 22 Studio container built cleanly"
+  else
+    echo "ℹ Static mode — skipping docker build (set RUN_COMPOSE_STACK=true or RUN_DOCKER_BUILD=true to build)."
+  fi
 
   if [ "$RUN_COMPOSE_STACK" = "true" ]; then
     docker compose up -d studio lean-runner kimina-backend pantograph

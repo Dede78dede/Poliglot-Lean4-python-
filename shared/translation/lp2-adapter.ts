@@ -75,7 +75,6 @@ function tokenizeExpression(input: string, mode: 'python' | 'lean'): Token[] {
     if (
       two === '==' ||
       two === '!=' ||
-      two === '≠' ||
       two === '<=' ||
       two === '>=' ||
       two === '&&' ||
@@ -87,7 +86,7 @@ function tokenizeExpression(input: string, mode: 'python' | 'lean'): Token[] {
       continue;
     }
 
-    if ('+-*/%<>=!≤≥'.includes(ch)) {
+    if ('+-*/%<>=!≤≥≠'.includes(ch)) {
       const normalized = ch === '≤' ? '<=' : ch === '≥' ? '>=' : ch === '≠' ? '!=' : ch;
       tokens.push({ type: 'op', value: normalized });
       i++;

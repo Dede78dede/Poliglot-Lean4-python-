@@ -50,7 +50,7 @@
 
 - **[Limitations](limitations.md)**: Known constraints and operational boundaries (including container sandbox scope).
 - **[Deployment](deployment-self-hosted.md)**: Containerized and standalone deployment guides.
-- **[Tech Debt Dashboard](tech-debt-dashboard.md)**: Live `audit:fast` ratchet metrics (`507` TS files / `94208` LOC), `99/99` Vitest files (`788/788` tests), and historical Sprint C V8 coverage (`35/35` shards, `2026-12-21`).
+- **[Tech Debt Dashboard](tech-debt-dashboard.md)**: Live `audit:fast` ratchet metrics (`507` TS files / `94207` LOC), and fresh `39/39` shard V8 coverage PASS (branches **`90.24%`**, +44 margin, `12/12` security modules `>=90%`, `2026-12-23`).
 - **[Final Compiled Health & PEP Report](../reports/final-compiled-health-and-pep-report-2026-12-23.md)**: Complete `2026-12-23` final compilation of fresh health tests, PEP compliance, P0 remediation outcomes, `audit:fast` scorecard, and `2.3.0-rc` `HOLD` / `SonarCloud EXCLUDED` posture.
 - **[Final Closure Dossier](../reports/release-readiness-closure-final-dossier.md)**: Verified `2.3.0-rc` matrix, limits, exclusions (SonarCloud), and unrun checks.
 - **[GA Readiness Checklist](../reports/release-2.3.0-ga-checklist.md)**: Live `G0`–`G5` + `W4` external gate checklist.

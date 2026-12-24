@@ -102,8 +102,17 @@ describe('Sprint 2 G0/G1/G2 Docker & Provenance Gate Contracts', () => {
 
   it('emits honest non-passed status in static mode without Docker or verified Kimina digest', () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'polyglot-s2-static-'));
-    const reportPath = path.join(tmpDir, 'docker-gate-summary.json');
+    const reportPath = path.join(tmpDir, 'nested', 'reports', 'docker-gate-summary.json');
+    const fakeBinDir = path.join(tmpDir, 'fake-bin');
+    fs.mkdirSync(fakeBinDir, { recursive: true });
+    const fakeDockerPath = path.join(fakeBinDir, 'docker');
+    fs.writeFileSync(
+      fakeDockerPath,
+      '#!/usr/bin/env bash\necho "unexpected docker invocation: $*" >&2\nexit 99\n',
+      { mode: 0o755 },
+    );
     try {
+      // Without docker on PATH
       const res = runBash(DOCKER_GATE_SCRIPT, [], {
         RUN_COMPOSE_STACK: 'false',
         KIMINA_SERVER_IMAGE: undefined,
@@ -119,6 +128,26 @@ describe('Sprint 2 G0/G1/G2 Docker & Provenance Gate Contracts', () => {
       expect(report.overallStatus).not.toBe('passed');
       expect(report.g1g2.stackReady).toBe(false);
       expect(report.g1g2.kiminaImageDigestStatus).toBe('missing');
+
+      // With docker present on PATH (mirrors GitHub Actions ubuntu-latest)
+      const ciReportPath = path.join(tmpDir, 'nested-ci', 'docker-gate-summary.json');
+      const ciRes = runBash(DOCKER_GATE_SCRIPT, [], {
+        PATH: `${fakeBinDir}${path.delimiter}${process.env.PATH ?? ''}`,
+        RUN_COMPOSE_STACK: 'false',
+        KIMINA_SERVER_IMAGE: undefined,
+        DOCKER_GATE_REPORT: ciReportPath,
+      });
+      expect(ciRes.status).toBe(0);
+      const ciReport = JSON.parse(fs.readFileSync(ciReportPath, 'utf8')) as {
+        gateMode: string;
+        overallStatus: string;
+        g1g2: { dockerAvailable: boolean; stackReady: boolean; kiminaImageDigestStatus: string };
+      };
+      expect(ciReport.gateMode).toBe('static_only');
+      expect(ciReport.overallStatus).toBe('blocked_missing_kimina_digest');
+      expect(ciReport.g1g2.dockerAvailable).toBe(true);
+      expect(ciReport.g1g2.stackReady).toBe(false);
+      expect(ciReport.g1g2.kiminaImageDigestStatus).toBe('missing');
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

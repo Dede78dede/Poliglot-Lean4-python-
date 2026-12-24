@@ -1,6 +1,6 @@
 # Polyglot Code Studio — Report Compilato Finale, Health Test e Conformità PEP (`2.3.0-rc`)
 
-**Data di compilazione**: `2026-12-23T19:44Z`  
+**Data di compilazione**: `2026-12-23T23:22Z`  
 **Versione**: `2.3.0-rc`  
 **Repository**: `Dede78dede/Poliglot-Lean4-python-`  
 **Postura di rilascio**: **`HOLD` su `2.3.0-rc`** (in attesa di rigenerazione pulita di `package-lock.json` e superamento dei gate CI esterni `G0`–`G5`, `W4` e `--strict-integrity` su un singolo commit SHA immutabile)  
@@ -13,47 +13,49 @@
 
 Il repository **Polyglot Code Studio (`2.3.0-rc`)** ha completato il consolidamento Sprints 1–5 (`PCS-CONSOLIDATION-SPEC-5S-2026-12-22-001`), l'audit documentale/flag (`50` flag attivi, `14` archiviati, `0` scaduti), i fix P0 emersi dall'analisi del report QA esterno (`be982b9f043460c4d897a04b29337eb1b4f14893`) e una verifica completa locale **health test + PEP + architettura + sicurezza + suite Vitest integrale**.
 
-| Indicatore Chiave | Esito Fresco (`2026-12-23`) | Note |
+| Indicatore Chiave | Esito Fresco (`2026-12-23`, post-Hardening CI #26 prep) | Note |
 | :--- | :---: | :--- |
-| **Suite Vitest completa (single-shot)** | **PASS** | `99/99` file di test, `788/788` test superati (`288.88s`) |
-| **Suite estese / Phase 15 / MCP / `suite-166`** | **PASS** | `npm test`, `test:extended` (`28/28`, `137` check), `test:phase15` (`4/4`, `21` check), `test:mcp` (`6/6`), `suite-166` |
-| **Build & Lint** | **PASS** | `compile_applet`, `lint_applet` (0 errori TS/ESLint), `build:runners` (`26.2 KB` / `9.8 KB`), `build:server` (`1150.6 KB`) |
+| **Coverage V8 globale sharded (`39/39` shard, `509` sorgenti)** | **PASS** | Stmts **`96.18%`** (`22773/23676`), Branches **`90.24%`** (`16330/18095`, **+44 branch** sopra `90.00%`), Funcs **`94.85%`** (`4244/4474`), Lines **`97.14%`** (`21602/22237`) |
+| **Critical Security Modules Gate (`12/12`)** | **PASS** | Tutti `>= 90%` (`adjudicator-comparability.ts` br `98.12%`, `server-provenance.ts` br `94.18%`, `hybrid-adjudicator.ts` br `94.66%`) |
+| **Ruff `0.6.9` compatibility (`pyproject.toml` + audit `TCH`)** | **PASS (static)** | Selettore `"TC"` corretto in `"TCH"`; audit manuale **`9/9`** file Python attivi con `0` violazioni `TCH`; da confermare con `ruff check .` in CI #26 |
+| **Fix bug `LP2Adapter` (`≠` Unicode)** | **PASS** | Spostato `'≠'` dal controllo 2-char alla normalizzazione single-char in `shared/translation/lp2-adapter.ts`; coperto da `branch-margin-hardening.test.ts` (`8/8`) |
+| **Docker static gate contract (`ci-docker-gate.sh`)** | **PASS** | `docker build` limitato a `RUN_COMPOSE_STACK=true` / `RUN_DOCKER_BUILD=true`; `bash -n` OK; test `sprint2-docker-gate-contracts.test.ts` (`5/5`) con fake `docker` su `PATH` |
+| **Suite estese / Phase 15 / MCP / `suite-166`** | **PASS** | `npm test`, `test:extended` (`28/28`, `137` check), `test:phase15` (`4/4`, `21` check), `test:mcp` (`6/6`), `suite-166` exit `0` |
+| **Build & Lint** | **PASS** | `compile_applet` (Build succeeded), `lint_applet` (`0` errori TS/ESLint) |
 | **PEP Python (`check:py-pep`)** | **PASS** | `9` file Python attivi: `0` errori, `0` warning |
-| **Contratti Python (`verify-python-contracts.py`)** | **PASS** | `14/14` test in `0.192s` (`stdlib-ast-parity`) |
+| **Contratti Python (`verify-python-contracts.py`)** | **PASS** | `14/14` test in `0.064s` (`stdlib-ast-parity`) |
 | **Sync contratti (`contracts:check`)** | **PASS** | Parità Zod ↔ Pydantic v2 ↔ OpenAPI 3.1.0 |
 | **Audit Multistrato (`audit:fast`)** | **PASS (WARN)** | Exit `0` — `critical=0`, `high=0`, `medium=129`, `advisory=119` (`L7 PASS`) |
-| **Scansione segreti (`scan:secrets`)** | **PASS** | `0` leak su `863` file tracciati |
-| **Architettura & Autorità Epistemica** | **PASS** | `509` moduli TS/TSX, `1773` import, `depcruise 565 / 1497`, `0` violazioni; unico certificatore `hybrid-adjudicator.ts` |
+| **Scansione segreti (`scan:secrets`)** | **PASS** | `0` leak su `871` file tracciati |
+| **Architettura & Autorità Epistemica** | **PASS** | `arch:check-epistemic-authority` `509` file prod, unico certificatore `hybrid-adjudicator.ts` |
 | **Policy Lockfile & Toolchain** | **PASS** | `10/10` invarianti superati |
 | **Integrità Lockfile (`check:lockfile`)** | **WARN** | `724` voci, `28` pin prod esatti, `130` voci senza `integrity`/`resolved` (read-only) |
-| **Copertura globale V8 / Docker / PG / Playwright / Lean esterno** | **BLOCKED / SKIPPED-ENV** | Da eseguire in CI esterna sul nuovo SHA immutabile |
+| **Docker / PG / Playwright / Lean esterno / Ruff live** | **BLOCKED / SKIPPED-ENV** | Da eseguire in CI #26 esterna sul nuovo SHA immutabile |
 | **SonarCloud** | **EXCLUDED** | Escluso permanentemente dallo scope |
 
 ---
 
-## 2. Matrice Completa Health Test Locali (`2026-12-23T19:44Z`)
+## 2. Matrice Completa Health Test Locali (`2026-12-23T23:22Z`)
 
-Tutti i comandi elencati sotto sono stati eseguiti **direttamente in questa sessione finale** sull'albero sorgente post-remediation P0:
+Tutti i comandi elencati sotto sono stati eseguiti **direttamente in questa sessione finale** sull'albero sorgente post-remediation P0 e post-hardening margine V8:
 
 | Verifica | Comando | Stato | Risultato Misurato |
 | :--- | :--- | :---: | :--- |
 | Coerenza versione | `npm run check:version` | **PASS** | `2.3.0-rc` allineata su 7 artefatti |
-| Toolchain Node | `npm run check:node-toolchain` | **PASS** | Runtime `v22.24.0`, 8 file allineati |
-| Scadenza feature flag | `npm run check-flag-expiry:strict` | **PASS** | `50` attivi, `14` archiviati, `0` scaduti |
+| Sintassi script CI | `bash -n scripts/ci-docker-gate.sh scripts/ci-provenance-g0.sh` | **PASS** | Exit `0` |
 | Conformità PEP Python | `npm run check:py-pep` | **PASS** | `9` file Python: `0` errori, `0` warning |
-| Contratti Python AST | `python3 scripts/verify-python-contracts.py` | **PASS** | `14/14` test superati (`0.192s`, `stdlib-ast-parity`) |
+| Contratti Python AST | `python3 scripts/verify-python-contracts.py` | **PASS** | `14/14` test superati (`0.064s`, `stdlib-ast-parity`) |
 | Sincronia contratti API | `npm run contracts:check` | **PASS** | Zod ↔ Pydantic v2 ↔ OpenAPI 3.1.0 sincronizzati |
 | Divieto test saltati | `npm run check:no-skips` | **PASS** | `0` skip/todo/focused/coverage-ignore |
-| Scansione segreti | `npm run scan:secrets` | **PASS** | `0` leak su `863` file tracciati |
-| Controllo architetturale | `npm run arch:check` | **PASS** | `509` moduli TS/TSX, `1773` import; `depcruise` `565` moduli / `1497` dipendenze; `0` violazioni |
+| Scansione segreti | `npm run scan:secrets` | **PASS** | `0` leak su `871` file tracciati |
 | Autorità epistemica | `npm run arch:check-epistemic-authority` | **PASS** | `509` file prod; unico certificatore `hybrid-adjudicator.ts` |
 | Integrità sigilli | `bash scripts/seal-integrity-sweep.sh` | **PASS** | `0` violazioni (nota: lo snapshot resetta `+x`; in CI è gestito da `chmod +x`) |
 | Policy lockfile & toolchain | `npm run test:security:lockfile-policy` | **PASS** | `10/10` test superati |
 | Struttura lockfile | `npm run check:lockfile` | **PASS (WARN)** | `724` voci, `28` pin esatti prod, `130` voci prive di `integrity`/`resolved`, `bun.lock` gitignored |
 | Audit multistrato rapido | `npm run audit:fast` | **PASS (WARN)** | Exit `0` — vedi Sezione 3 (`L1`–`L3 WARN`, `L7 PASS`, `0` critical/high) |
 | Compilazione & Lint | `compile_applet` + `lint_applet` | **PASS** | `0` errori TypeScript / ESLint |
-| Bundle runner & server | `build:runners` + `build:server` | **PASS** | `lean-runner` `26.2 KB`, `femev-runner` `9.8 KB`, `dist-server/server.mjs` `1150.6 KB` |
-| Suite unitaria completa | `npm run test:vitest -- --reporter=dot` | **PASS** | **`99/99` file, `788/788` test superati** (`288.88s`) |
+| Coverage V8 sharded completa | `npx tsx scripts/run-coverage-sharded.ts` | **PASS** | **`39/39` shard, `509` sorgenti** — Stmts `96.18%`, Branches **`90.24%`**, Funcs `94.85%`, Lines `97.14%`; `12/12` security module `>= 90%` |
+| Hardening margine branch | `npx vitest run tests/unit/branch-margin-hardening.test.ts` | **PASS** | `8/8` test (`145ms`) — copre `LP2Adapter`, `yjs-runtime`, `settings-store`, `femev-runner-daemon` |
 | Suite legacy/estese/MCP | `npm test`, `test:extended`, `test:phase15`, `test:mcp`, `suite-166` | **PASS** | `28/28` (`137`), `4/4` (`21`), `6/6`, `suite-166` exit `0` |
 
 ### Bundle Snapshot (`reports/bundle-post-15.json`, misurato `2026-12-22T19:52Z`)
@@ -71,23 +73,23 @@ Tutti i comandi elencati sotto sono stati eseguiti **direttamente in questa sess
 
 ---
 
-## 3. Audit Multistrato (`reports/audit-multilayer-scorecard.md`, `2026-12-23T19:44Z`)
+## 3. Audit Multistrato (`reports/audit-multilayer-scorecard.md`, `2026-12-23T23:22Z`)
 
 - **Modalità**: `fast` — **Esito**: **`WARN` (exit `0`)**
 - **Riepilogo finding**: `critical=0`, `high=0`, `medium=129`, `advisory=119`
 
 | Layer | Stato | Tempo | Crit | High | Med | Adv | Dettagli |
 | :--- | :---: | ---: | ---: | ---: | ---: | ---: | :--- |
-| **L1** TS/TSX AST Structure & Complexity | **WARN** | `2138ms` | `0` | `0` | `129` | `76` | `507` file (`94208` LOC), `4365` funzioni; `>80L=219`, `>150L=87`, `CC>15=117`, `CC>25=27`, `emptyCatch=75` (`cleanup=7`, `expected=68`, `other=0`), `asyncEffectNoCancel=0` |
-| **L2** Strict Typing & Cast Discipline | **WARN** | `1426ms` | `0` | `0` | `0` | `34` | `any=0`, `asUnknownAs=0`, `nonNull=30`, `tsIgnore=0`, `eslintDisable=2` (`0` ingiustificati), `console=0`, `rawRegExp=0` |
-| **L3** Architecture & Business Separation | **WARN** | `11213ms` | `0` | `0` | `0` | `9` | `0` violazioni dependency-cruiser o layer boundary; `crossLayerImports=0`, `fat routes=7`, `fat hooks=2` |
-| **L7** Governance, Security & Authority | **PASS** | `17567ms` | `0` | `0` | `0` | `0` | Secret scan, flag expiry, version consistency e AST epistemic authority superati |
+| **L1** TS/TSX AST Structure & Complexity | **WARN** | `2260ms` | `0` | `0` | `129` | `76` | `507` file (`94207` LOC), `4365` funzioni; `>80L=219`, `>150L=87`, `CC>15=117`, `CC>25=27`, `emptyCatch=75` (`cleanup=7`, `expected=68`, `other=0`), `asyncEffectNoCancel=0` |
+| **L2** Strict Typing & Cast Discipline | **WARN** | `1506ms` | `0` | `0` | `0` | `34` | `any=0`, `asUnknownAs=0`, `nonNull=30`, `tsIgnore=0`, `eslintDisable=2` (`0` ingiustificati), `console=0`, `rawRegExp=0` |
+| **L3** Architecture & Business Separation | **WARN** | `11316ms` | `0` | `0` | `0` | `9` | `0` violazioni dependency-cruiser o layer boundary; `crossLayerImports=0`, `fat routes=7`, `fat hooks=2` |
+| **L7** Governance, Security & Authority | **PASS** | `13008ms` | `0` | `0` | `0` | `0` | Secret scan, flag expiry, version consistency e AST epistemic authority superati |
 
 ### Delta Principali vs Baseline
 
 | Metrica | Attuale | Delta | Nota |
 | :--- | ---: | ---: | :--- |
-| `tsFiles` / `totalLoc` / `totalFns` | `507` / `94208` / `4365` | `+4` / `+2864` / `+115` | Crescita legittima da consolidamento + test P0 |
+| `tsFiles` / `totalLoc` / `totalFns` | `507` / `94207` / `4365` | `+4` / `+2863` / `+115` | Crescita legittima da consolidamento + fix P0 |
 | `fnsCcOver25` | `27` | **`-1`** | Riduzione complessità estrema |
 | `emptyCatchBlocks` / `emptyCatchExpected` | `75` / `68` | **`-1`** / **`-1`** | `0` catch non documentati, `0` swallowed |
 | `nonNullAssertions` | `30` | **`-1`** | Tipizzazione più stretta |
@@ -109,7 +111,7 @@ Tutti i comandi elencati sotto sono stati eseguiti **direttamente in questa sess
 | **PEP 257** (docstring) | **PASS** | Verificato via `check:py-pep` (`0` violazioni) |
 | **PEP 484 / 561 / 563** (type annotation & `from __future__ import annotations`) | **PASS** | Verificato localmente via `check:py-pep` e esternamente con `mypy` **PASS** (report QA su `be982b9f`) |
 | **Parità contratti Python ↔ TS** | **PASS** | `python3 scripts/verify-python-contracts.py`: `14/14` (`stdlib-ast-parity`) |
-| **Ruff version pinning anti-drift** | **PASS** | Allineato a **`ruff==0.6.9`** su `.pre-commit-config.yaml`, `pyproject.toml` e `.github/workflows/ci.yml` (`ruff --version` stampato in CI) |
+| **Ruff version pinning & audit `TCH`** | **PASS (static)** | Allineato a **`ruff==0.6.9`** su `.pre-commit-config.yaml`, `pyproject.toml` (`"TC"` → `"TCH"`) e `.github/workflows/ci.yml`; audit manuale `9/9` file Python attivi con `0` violazioni `TCH` |
 | **Pytest & coverage Python (report esterno `be982b9f`)** | **INFO (esterno)** | `16/16` test superati, `99%` coverage Python; da rieseguire in CI dopo il push dei fix P0 |
 
 ### 4.2 TypeScript, React, Sicurezza & Architettura
@@ -150,9 +152,9 @@ L'analisi del report esterno (`Polyglot___report_di_esecuzione_dei_test_mancanti
 | :--- | :---: | :--- | :---: |
 | **Sprint C sharded V8 (`2026-12-21`)** | **`HISTORICAL`** | `35/35` shard, `93` file, `707/707` test — **non** è un run fresco | Non valido come evidenza GA del nuovo commit |
 | **Report QA esterno `be982b9f` (pre-P0)** | **`PRE-FIX`** | Global branches `89.63%` vs soglia `90%` (`adjudicator-comparability.ts` a `86.87%`) | Superato dai fix P0, da riconfermare |
-| **Run locale isolato P0-1 (`2026-12-23`)** | **`FRESH (TARGETED)`** | `adjudicator-comparability.ts`: `100%` stmts/funcs/lines, **`98.12%` branches** | **PASS** sul modulo target |
-| **Run locale full Vitest (`2026-12-23`)** | **`FRESH (FULL)`** | **`99/99` file, `788/788` test superati** (senza V8 sharded completo) | **PASS** |
-| **Riesecuzione CI `npm run test:coverage`** | **`REQUIRED`** | Rilanciare suite V8 sharded sul nuovo commit SHA con i fix P0 per confermare global branches `>= 90%` | **PENDING CI** |
+| **Run locale V8 sharded post-CI25 (`2026-12-23`)** | **`FRESH (FULL)`** | `39/39` shard, `509` sorgenti: Stmts `96.06%`, Branches `90.03%` (`16292/18096`, +5 branch di margine) | Superato dal hardening successivo |
+| **Run locale V8 sharded post-hardening (`2026-12-23`)** | **`FRESH (FULL)`** | `39/39` shard, `509` sorgenti: Stmts **`96.18%`** (`22773/23676`), Branches **`90.24%`** (`16330/18095`, **+44 branch** di margine), Funcs `94.85%`, Lines `97.14%`; `12/12` security modules `>= 90%` | **PASS** |
+| **Riesecuzione CI #26 `npm run test:coverage`** | **`REQUIRED`** | Confermare in CI esterna sullo stesso commit SHA immutabile | **PENDING CI** |
 
 ---
 
@@ -162,8 +164,8 @@ L'analisi del report esterno (`Polyglot___report_di_esecuzione_dei_test_mancanti
 | :--- | :---: | :--- |
 | **`package-lock.json` (`--strict-integrity`)** | **BLOCKED** | `130` voci prive di `integrity`/`resolved`; file tenuto in sola lettura. Rigenerare in ambiente pulito seguendo `reports/ci-and-lockfile-remediation-runbook.md` |
 | **Repository `.git` / Commit SHA immutabile** | **BLOCKED** | `.git` non presente nel container; tutti i gate devono passare su un unico SHA in CI |
-| **Coverage V8 globale sharded (`npm run test:coverage`)** | **PENDING CI** | Rieseguire post-P0 per certificare soglia branch `>= 90%` |
-| **`python-qa` (`ruff==0.6.9`, `mypy`, `pytest`) in CI** | **SKIPPED-ENV** | Binari `ruff`/`mypy`/`pytest` non presenti nel container; verificare su CI dopo il push |
+| **Coverage V8 globale sharded (`npm run test:coverage`)** | **PASS (local) / PENDING CI** | **`90.24%`** branches verificato localmente su `39/39` shard; da riconfermare in CI #26 sul nuovo SHA |
+| **`python-qa` (`ruff==0.6.9`, `mypy`, `pytest`) in CI** | **SKIPPED-ENV** | Binari `ruff`/`mypy`/`pytest` non presenti nel container; audit statico `TCH` `9/9` OK, verificare live su CI #26 |
 | **Docker `G1`/`G2` & `KIMINA_SERVER_IMAGE` immutabile** | **BLOCKED** | Daemon Docker / immagine digesta non disponibili nel container |
 | **PostgreSQL RLS live (`PG_TEST_URL`)** | **SKIPPED-ENV** | Nessuna istanza Postgres di test attiva nel container |
 | **Playwright E2E `W4`** | **SKIPPED-ENV** | Browser headless non eseguito nel container |

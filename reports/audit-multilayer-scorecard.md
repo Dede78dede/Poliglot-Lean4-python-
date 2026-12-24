@@ -1,6 +1,6 @@
 # Multilayer Audit Scorecard
 
-- **Generated**: 2026-12-23T19:44:33.682Z
+- **Generated**: 2026-12-23T23:22:08.875Z
 - **Mode**: `fast`
 - **Overall Status**: **WARN**
 - **Findings**: critical=0, high=0, medium=129, advisory=119
@@ -9,17 +9,17 @@
 
 | Layer | Status | Time | Critical | High | Medium | Advisory | Key Notes |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| L1 TS/TSX AST Structure & Complexity | **WARN** | 2138ms | 0 | 0 | 129 | 76 | 507 files (94208 LOC), 4365 fns. >80L=219, >150L=87, CC>15=117, CC>25=27, emptyCatch=75 (cleanup=7, expected=68, other=0), asyncEffectNoCancel=0. |
-| L2 Strict Typing & Cast Discipline | **WARN** | 1426ms | 0 | 0 | 0 | 34 | any=0, asUnknownAs=0, nonNull=30, tsIgnore=0, eslintDisable=2 (0 unjustified), console=0, rawRegExp=0. |
-| L3 Architecture & Business Separation | **WARN** | 11213ms | 0 | 0 | 0 | 9 | Zero dependency-cruiser or layer-boundary violations. Cross-layer imports: 0; fat routes: 7; fat hooks: 2. |
-| L7 Governance, Security & Authority | **PASS** | 17567ms | 0 | 0 | 0 | 0 | Secret scan passed. Feature flag expiry passed. Version consistency passed. AST Epistemic authority passed. |
+| L1 TS/TSX AST Structure & Complexity | **WARN** | 2260ms | 0 | 0 | 129 | 76 | 507 files (94207 LOC), 4365 fns. >80L=219, >150L=87, CC>15=117, CC>25=27, emptyCatch=75 (cleanup=7, expected=68, other=0), asyncEffectNoCancel=0. |
+| L2 Strict Typing & Cast Discipline | **WARN** | 1506ms | 0 | 0 | 0 | 34 | any=0, asUnknownAs=0, nonNull=30, tsIgnore=0, eslintDisable=2 (0 unjustified), console=0, rawRegExp=0. |
+| L3 Architecture & Business Separation | **WARN** | 11316ms | 0 | 0 | 0 | 9 | Zero dependency-cruiser or layer-boundary violations. Cross-layer imports: 0; fat routes: 7; fat hooks: 2. |
+| L7 Governance, Security & Authority | **PASS** | 13008ms | 0 | 0 | 0 | 0 | Secret scan passed. Feature flag expiry passed. Version consistency passed. AST Epistemic authority passed. |
 
 ## Core Metrics & Ratchet Deltas
 
 | Metric | Current | Delta vs Baseline |
 | --- | ---: | ---: |
 | `tsFiles` | 507 | +4 |
-| `totalLoc` | 94208 | +2864 |
+| `totalLoc` | 94207 | +2863 |
 | `totalFns` | 4365 | +115 |
 | `filesOver400` | 45 | +1 |
 | `filesOver650` | 15 | 0 |
