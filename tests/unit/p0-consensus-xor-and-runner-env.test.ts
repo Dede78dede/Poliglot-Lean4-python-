@@ -200,11 +200,13 @@ describe('P0: Lean runner daemon subprocess environment allowlist', () => {
     });
   });
 
-  it('never spreads ...process.env in lean-runner-daemon.ts', () => {
-    const source = fs.readFileSync(
-      path.resolve('server/src/runners/lean-runner-daemon.ts'),
-      'utf-8',
-    );
-    expect(source).not.toMatch(/\.\.\.process\.env/);
+  it('never spreads process.env in lean-runner-daemon.ts or lean-runner-audit.ts', () => {
+    for (const relPath of [
+      'server/src/runners/lean-runner-daemon.ts',
+      'server/src/runners/lean-runner-audit.ts',
+    ]) {
+      const source = fs.readFileSync(path.resolve(relPath), 'utf-8');
+      expect(source).not.toMatch(/\.\.\.process\.env/);
+    }
   });
 });

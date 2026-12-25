@@ -29,6 +29,7 @@
     "test": "tsx scripts/verify-all.ts",
     "test:verify": "tsx scripts/verify-all.ts",
     "test:extended": "tsx scripts/verify-extended.ts",
+    "test:legacy": "vitest run tests/unit/suites-69-to-105.test.ts tests/unit/suites-106-to-133.test.ts",
     "test:vitest": "vitest run",
     "test:coverage": "tsx scripts/run-coverage-sharded.ts",
     "test:coverage:raw": "vitest run --coverage",

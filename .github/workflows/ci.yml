@@ -37,6 +37,7 @@ jobs:
       - name: Node.js Toolchain Policy Check
         run: npm run check:node-toolchain
 
+      # Promoted to --strict-integrity --forbid-ignored-bun-lock in Fase D after clean linux-x64 lockfile regen
       - name: Lockfile Integrity & Pinning Check
         run: npm run check:lockfile
 
@@ -76,11 +77,14 @@ jobs:
       - name: Bundle Budget Gate (ADR-017)
         run: npm run bundle:measure
 
-      - name: Multilayer Audit Scorecard & Ratchet Gate
-        run: npm run audit:full
+      - name: Run Legacy Verification Suites (Suites 69-133)
+        run: npm run test:legacy
 
       - name: Sharded V8 Coverage Gate (>= 90% Lines/Branches/Functions/Statements)
         run: npm run test:coverage
+
+      - name: Multilayer Audit Scorecard & Ratchet Gate
+        run: npm run audit:full
 
       - name: Run Primary Polyglot Verification Suite (Suites 134-172)
         run: npm test
@@ -294,6 +298,8 @@ jobs:
       - name: Validate Compose Topology & Run Live G1/G2 Stack
         env:
           RUN_COMPOSE_STACK: 'true'
+          CI_RESOURCE_PROFILE: 'true'
+          READYZ_TIMEOUT_SEC: '120'
           KIMINA_SERVER_IMAGE: ${{ vars.KIMINA_SERVER_IMAGE }}
         run: |
           if [ -z "${KIMINA_SERVER_IMAGE:-}" ]; then
@@ -324,31 +330,37 @@ jobs:
           node-version: 22
           cache: 'npm'
 
-      - name: Install Production Dependencies & Build App
+      - name: Install Production Dependencies & Build App + Server
         run: |
           npm ci --ignore-scripts
-          npm run build
+          npm run build && npm run build:server
 
       - name: Record Commit SHA
         run: echo "CI_COMMIT_SHA=$(git rev-parse HEAD)"
 
       - name: Run W4 Two-Browser Playwright Smoke Against Live Studio Server
         env:
-          # Runs tsx server.ts in non-production mode (no live Kimina/Lean-runner in W4 job)
-          # while explicitly scoping allowed WS/CORS origin to the loopback E2E server.
+          # Runs the built production server (node dist-server/server.mjs) serving dist/
+          # with strict assertProductionSecurityPosture intact and ephemeral CI-only tokens
+          # generated at runtime. Scopes allowed WS/CORS origin to the loopback E2E server.
+          NODE_ENV: production
           CORS_ORIGINS: http://127.0.0.1:3000
           POLYGLOT_DB_DIALECT: sqlite
           POLYGLOT_SQLITE_PATH: data/ci-e2e.db
-          POLYGLOT_SETTINGS_ENCRYPTION_KEY: ci-ephemeral-settings-encryption-key-32b
-          POLYGLOT_PROVENANCE_SECRET: ci-ephemeral-provenance-secret-32chars
+          KIMINA_MODE: real
+          LEAN_RUNNER_MODE: real
           ENABLE_YJS_COLLABORATION: 'true'
         run: |
           set -euo pipefail
           mkdir -p "$(dirname "$POLYGLOT_SQLITE_PATH")"
-          echo "Runtime: node=$(node -v) npm=$(npm -v) sqlite=$POLYGLOT_SQLITE_PATH cors=$CORS_ORIGINS"
+          export POLYGLOT_SETTINGS_ENCRYPTION_KEY="$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")"
+          export POLYGLOT_PROVENANCE_SECRET="$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")"
+          export KIMINA_AUTH_TOKEN="$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")"
+          export LEAN_RUNNER_AUTH_TOKEN="$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")"
+          echo "Runtime: node=$(node -v) npm=$(npm -v) mode=$NODE_ENV sqlite=$POLYGLOT_SQLITE_PATH cors=$CORS_ORIGINS"
           npx --yes playwright install-deps chromium
           npx --yes playwright install chromium
-          npm start >/tmp/studio-server.log 2>&1 &
+          node dist-server/server.mjs >/tmp/studio-server.log 2>&1 &
           SERVER_PID=$!
           trap "kill $SERVER_PID 2>/dev/null || true" EXIT
           READY=false

@@ -11,26 +11,18 @@ import path from 'node:path';
 import express from 'express';
 import { createApp } from './server/src/app';
 import { assertProductionSecurityPosture } from './server/src/config/security-posture';
+import { resolveServerPort } from './server/src/config/server-port';
 import { createPersistenceStore } from './server/src/persistence/persistence-factory';
 import { TokenVault } from './server/src/services/auth/token-vault';
 import { hocuspocusServer } from './server/src/services/collaboration/hocuspocus-server';
 import { createLogger } from './shared/logging/logger';
 import { getErrorMessage } from './shared/errors/error-utils';
 
-export { assertProductionSecurityPosture };
+export { assertProductionSecurityPosture, resolveServerPort };
 
 const logger = createLogger('polyglot-server');
 
-function resolveServerPort(rawPort = process.env.PORT): number {
-  if (!rawPort) return 3000;
-  const parsed = Number.parseInt(rawPort, 10);
-  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
-    return 3000;
-  }
-  return parsed;
-}
-
-const PORT = resolveServerPort();
+const PORT = resolveServerPort(process.env.PORT);
 
 async function startServer(): Promise<void> {
   assertProductionSecurityPosture(process.env);

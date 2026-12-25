@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-12-25T18:04:48.745Z",
+  "generatedAt": "2026-12-25T18:58:12.305Z",
   "mode": "full",
   "overallStatus": "WARN",
   "metrics": {
-    "tsFiles": 551,
-    "totalLoc": 98010,
+    "tsFiles": 552,
+    "totalLoc": 98025,
     "totalFns": 4805,
     "filesOver400": 43,
     "filesOver650": 9,
@@ -39,7 +39,7 @@
       "id": "L1",
       "name": "TS/TSX AST Structure & Complexity",
       "status": "WARN",
-      "durationMs": 910,
+      "durationMs": 970,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -47,12 +47,12 @@
         "advisory": 56
       },
       "notes": [
-        "551 files (98010 LOC), 4805 fns.",
+        "552 files (98025 LOC), 4805 fns.",
         ">80L=184, >150L=55, CC>15=70, CC>25=0, emptyCatch=56 (cleanup=0, expected=56, other=0), asyncEffectNoCancel=0."
       ],
       "metrics": {
-        "tsFiles": 551,
-        "totalLoc": 98010,
+        "tsFiles": 552,
+        "totalLoc": 98025,
         "totalFns": 4805,
         "filesOver400": 43,
         "filesOver650": 9,
@@ -74,7 +74,7 @@
       "id": "L2",
       "name": "Strict Typing & Cast Discipline",
       "status": "WARN",
-      "durationMs": 606,
+      "durationMs": 646,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -100,7 +100,7 @@
       "id": "L3",
       "name": "Architecture & Business Separation",
       "status": "PASS",
-      "durationMs": 5336,
+      "durationMs": 5571,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -121,7 +121,7 @@
       "id": "L4",
       "name": "Compiled Artifacts (Client + Server)",
       "status": "PASS",
-      "durationMs": 63,
+      "durationMs": 61,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -145,7 +145,7 @@
       "id": "L5",
       "name": "Python PEP, Ruff & Mypy",
       "status": "SKIPPED-ENV",
-      "durationMs": 113,
+      "durationMs": 118,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -168,7 +168,7 @@
       "id": "L6",
       "name": "Tests, Contracts & Scripts",
       "status": "PASS",
-      "durationMs": 3007,
+      "durationMs": 3026,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -178,20 +178,20 @@
       "notes": [
         "Zero-skip policy passed.",
         "Contract parity (Zod <-> Pydantic <-> OpenAPI) passed.",
-        "Inventory: 241 test files, 36 automation scripts.",
-        "No live coverage-summary.json found (run npm run test:coverage to refresh)."
+        "Inventory: 242 test files, 36 automation scripts.",
+        "Coverage snapshot: stmts=96.08% branch=90.03% fn=95.31% lines=97.08%."
       ],
       "metrics": {
-        "testFilesCount": 241,
+        "testFilesCount": 242,
         "scriptFilesCount": 36,
-        "coverageLinesPct": -1
+        "coverageLinesPct": 97.08
       }
     },
     {
       "id": "L7",
       "name": "Governance, Security & Authority",
       "status": "PASS",
-      "durationMs": 7794,
+      "durationMs": 7795,
       "counts": {
         "critical": 0,
         "high": 0,

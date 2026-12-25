@@ -138,27 +138,37 @@ Tutte le attività locali previste dalle **Fasi 0–4** del piano di rilascio so
 | `lint_applet` | **PASS** | `tsc --noEmit` (root/app/server) + `eslint src server shared server.ts scripts`, 0 errori |
 | `npm run build && npm run build:server && npm run build:runners && npm run bundle:measure` | **PASS** | Client, server (`1153.9 KB`), lean-runner (`26.7 KB`), femev-runner (`10.2 KB`), budget PASS |
 | `bash -n scripts/ci-docker-gate.sh` | **PASS** | Sintassi shell valida |
-| Runner unit tests (3 file mirati) | **PASS** | `p0-consensus-xor-and-runner-env`, `sprint2-docker-gate-contracts`, `backend-runners-and-docker` (`18/18`) |
+| Runner/PORT/Docker contract unit tests (3 file mirati) | **PASS** | `p0-consensus-xor-and-runner-env` (include `lean-runner-audit.ts`), `sprint2-docker-gate-contracts`, `server-port` (`17/17`) |
+| `npm run test:legacy` | **PASS** | `2/2` file, `65/65` test (Suite 69–133, inclusa `Suite 121` aggiornata) |
+| `npm run test:coverage` (**`40/40` shard, `102` file, `554` sorgenti**) | **PASS** | Stmts `96.08%`, **Branches `90.03%`** (`16125/17910`, **+6 branch margine**), Funcs `95.31%`, Lines `97.08%`; **`12/12` critical security modules `>= 90%`** |
 | `npm test` | **PASS** | Exit 0, incluse suite aggiornate `168`, `169`, `171` |
-| `npm run test:extended` | **PASS** | `28/28` suite, `137` check (`11480ms`) |
-| `npm run test:phase15` | **PASS** | `4/4` suite, `21` check (`73144ms`; Suite 201: `29` router, `50` entry, `27` mounted, `53` endpoint; Suite 203: `285` moduli, `113/131` UI, `18` esclusioni, `0` orfani; Suite 204: `419/553` module-load, `0` `server.listen`) |
+| `npm run test:extended` | **PASS** | `28/28` suite, `137` check |
+| `npm run test:phase15` | **PASS** | `4/4` suite, `21` check (Suite 203: `285` moduli, `113/131` UI, `18` esclusioni, `0` orfani; Suite 204: `420/554` module-load, `0` `server.listen`) |
 | `npm run test:mcp` | **PASS** | `6/6` sub-test (Suite 156) |
 | `npm run check:version` | **PASS** | `2.3.0-rc`, `7` artefatti allineati |
 | `npm run check:node-toolchain` | **PASS** | `v22.24.0`, `8` file allineati |
 | `npm run check-flag-expiry:strict` | **PASS** | `50` flag attivi, `14` archiviati, `0` scaduti |
 | `npm run check:py-pep` | **PASS** | `9` file Python, `0` errori, `0` warning |
-| `python3 scripts/verify-python-contracts.py` | **PASS** | `14/14` (`0.067s`, `stdlib-ast-parity`) |
+| `python3 scripts/verify-python-contracts.py` | **PASS** | `14/14` (`0.065s`, `stdlib-ast-parity`) |
 | `npm run contracts:check` | **PASS** | Zod ↔ Pydantic v2 ↔ OpenAPI 3.1.0 |
 | `npm run check:no-skips` | **PASS** | `0` skip/todo/focused/coverage-ignore |
-| `npm run scan:secrets` | **PASS** | `0` leak su `910` file tracciati |
+| `npm run scan:secrets` | **PASS** | `0` leak su `911` file tracciati |
 | `npm run test:security:lockfile-policy` | **PASS** | `10/10` |
 | `bash scripts/seal-integrity-sweep.sh` | **PASS** | `0` violazioni |
-| `npm run audit:full` | **WARN (exit 0)** | `C:0 H:0 M:64 A:60`, `L3/L4/L6/L7 PASS`, `L5 SKIPPED-ENV` |
+| `npm run audit:full` (post-`coverage`) | **WARN (exit 0)** | `C:0 H:0 M:64 A:60`, `L3/L4/L6/L7 PASS`, `L5 SKIPPED-ENV` (nota: `python-qa` già **PASS** live su Actions #28, run `51827654585`, SHA `552bcadb`) |
 | `sha256sum package-lock.json` | **PASS** | `2d6140173b7e7354d957e4c9a62a9dce482edc4cd59e1e515549065b8941bcbf` |
 
-### Pendente Esterno (Fasi 5–6)
-- **Fase 5**: rigenerazione pulita di `package-lock.json` (rimozione delle `130` entry senza `integrity`/`resolved`), SBOM rigenerato, promozione `--strict-integrity` in `ci.yml`.
-- **Fase 6**: `verify` (con `--strict-integrity`), `python-qa` (`ruff`, `mypy`, `pytest` reali), `npm run test:coverage` (generazione `coverage-summary.json`), `release-provenance-g0`, `docker-integration-g1-g2`, `playwright-w4-collab`, e opzionale `lean-external-replay`.
+### Correzioni Post-QA Actions #28 (`552bcadb`, run `51827654585`)
+- **`Suite 121` (`tests/phase-11.1/suite-121-mobile.test.ts`)**: aggiornata per verificare `ChatPanel.tsx` (privato dei commenti) per i vincoli del composer e `ChatPanelParts.tsx` per il layout responsive di `SpeculativeProbeCard` (`grid grid-cols-1 sm:grid-cols-2`, `Goals Before`/`Goals After`). *Nota trasparenza*: l'aggiunta esplicita di `role="textbox"` su `<textarea>` è stata rifiutata da ESLint `jsx-a11y/no-redundant-roles` perché `<textarea>` possiede già il ruolo implicito `textbox`; la suite verifica quindi `<textarea>`, `aria-multiline="true"` e `aria-label` nel JSX reale senza soppressioni.
+- **`server/src/config/server-port.ts` + `tests/unit/server-port.test.ts`**: validazione stretta dell'intera stringa (`^[1-9]\d{0,4}$`, range `1..65535`, fallback `3000`); rifiuta `8080garbage`, `80.5`, `0`, `65536`, segni, zeri iniziali e spazi.
+- **`tests/unit/p0-consensus-xor-and-runner-env.test.ts`**: estesa la guardia anti-`...process.env` anche a `server/src/runners/lean-runner-audit.ts`.
+- **Nuovo script `npm run test:legacy`** (`package.json`): esegue esplicitamente le Suite 69–133 e viene lanciato nel job `verify` di `ci.yml` prima di `test:coverage`.
+- **Allineamento `.github/workflows/ci.yml`**: `audit:full` spostato dopo `test:coverage` (così Layer 6 legge `coverage/coverage-summary.json` live); aggiunti `CI_RESOURCE_PROFILE: 'true'` e `READYZ_TIMEOUT_SEC: '120'` in `docker-integration-g1-g2`; `playwright-w4-collab` esegue ora `npm run build && npm run build:server` e avvia `node dist-server/server.mjs` in `NODE_ENV=production` con `KIMINA_MODE=real`, `LEAN_RUNNER_MODE=real` e 4 token effimeri generati casualmente a runtime.
+- **Conferma CI pubblica**: il job `python-qa` è risultato **PASS** live su SHA `552bcadb` (run `51827654585`); andrà rieseguito sul nuovo SHA immutabile finale insieme a tutti gli altri job.
+
+### Pendente Esterno (Fasi 5–6 / D–E)
+- **Fase 5 (host `linux-x64`, Node 22, `npm@10.8.2`)**: rigenerazione pulita di `package-lock.json` (rimozione delle `130` entry senza `integrity`/`resolved`), SBOM rigenerato (`npm run sbom`), promozione `--strict-integrity --forbid-ignored-bun-lock` in `ci.yml`.
+- **Fase 6 (nuovo SHA immutabile)**: `verify` (con `--strict-integrity`), `python-qa` (`ruff`, `mypy`, `pytest` reali), `npm run test:coverage` (nota: margine branch locale corrente **`+6`**, monitorare su CI), `release-provenance-g0`, `docker-integration-g1-g2`, `playwright-w4-collab`, `CodeQL` completato verde e opzionale `lean-external-replay`.
 
 ---
 
@@ -213,11 +223,11 @@ npm ci --ignore-scripts
 npm run check:lockfile -- --strict-integrity --forbid-ignored-bun-lock
 npm run test:security:lockfile-policy
 
-# 6. Rigenerazione SBOM (usare lo script/workflow previsto dal repository)
-npm run sbom:generate 2>/dev/null || echo "Eseguire step SBOM via workflow release-provenance-g0"
+# 6. Rigenerazione SBOM (script canonico in package.json)
+npm run sbom
 ```
 
-7. **Aggiornamento `ci.yml`**: promuovere lo step di verifica lockfile nel job `verify` aggiungendo `--strict-integrity`.
+7. **Aggiornamento `ci.yml`**: promuovere lo step di verifica lockfile nel job `verify` aggiungendo `--strict-integrity --forbid-ignored-bun-lock`.
 8. **Commit unico**: committare `package-lock.json`, eventuale SBOM e aggiornamento `ci.yml` su branch di release e registrare il **`TARGET_SHA`** immutabile per la Fase 6.
 
 ---
@@ -228,13 +238,14 @@ Eseguire **tutti** i seguenti job/controlli sullo stesso identico commit SHA (`T
 
 | Job / Gate | Comando / Workflow | Note & Criteri di Passaggio |
 | --- | --- | --- |
-| `verify` | `.github/workflows/ci.yml` (`verify`) | Include `check:lockfile -- --strict-integrity --forbid-ignored-bun-lock`, build client/server/runners, lint, test, audit |
-| `python-qa` | `.github/workflows/ci.yml` (`python-qa`) | `ruff`, `mypy`, `pytest` reali (chiude `L5 SKIPPED-ENV`) |
-| `test:coverage` | `npm run test:coverage` | Produce `coverage-summary.json` reale e rispetta le soglie CI |
-| `release-provenance-g0` | `.github/workflows/release-provenance-g0.yml` | Provenance, SBOM, signature/seal su `TARGET_SHA` |
-| `docker-integration-g1-g2` | `CI_RESOURCE_PROFILE=true READYZ_TIMEOUT_SEC=120 bash scripts/ci-docker-gate.sh` | Per runner `ubuntu-latest` (`16 GB / 4 vCPU`). Opzione alternativa: runner self-hosted `34 GB` / 8 toolchain per parità produzione completa |
-| `playwright-w4-collab` | `.github/workflows/ci.yml` (`playwright-w4-collab`) | Con `CORS_ORIGINS: http://127.0.0.1:3000` e `playwright install-deps chromium` |
-| `lean-external-replay` | Workflow replay Lean (se richiesto) | **Opzionale** salvo `REQUIRE_LEAN_REPLAY=true` |
+| `verify` | `.github/workflows/ci.yml` (`verify`) | Include `check:lockfile -- --strict-integrity --forbid-ignored-bun-lock`, `test:legacy` (69–133), build client/server/runners, `test:coverage` (40 shard), `audit:full`, lint, suite, seal sweep |
+| `python-qa` | `.github/workflows/ci.yml` (`python-qa`) | `ruff`, `mypy`, `pytest` reali (chiude `L5 SKIPPED-ENV`; già **PASS** su Actions #28 `552bcadb`, da riconfermare sul `TARGET_SHA` finale) |
+| `test:coverage` | `npm run test:coverage` | Produce `coverage-summary.json` reale prima di `audit:full` (`>= 90%` globale e `12/12` sicurezza) |
+| `release-provenance-g0` | `.github/workflows/ci.yml` (job `release-provenance-g0`) | Provenance, `npm run sbom` (CycloneDX/SPDX) e `scripts/ci-provenance-g0.sh` su `TARGET_SHA` |
+| `docker-integration-g1-g2` | `.github/workflows/ci.yml` (job `docker-integration-g1-g2`) | Già configurato con `CI_RESOURCE_PROFILE=true` (`14 GB / 4 vCPU`) e `READYZ_TIMEOUT_SEC=120`; opzione self-hosted `34 GB` per parità produzione |
+| `playwright-w4-collab` | `.github/workflows/ci.yml` (`playwright-w4-collab`) | Build client+server, `node dist-server/server.mjs` in `NODE_ENV=production` con token effimeri random e `CORS_ORIGINS: http://127.0.0.1:3000` |
+| `CodeQL` | `.github/workflows/codeql.yml` | Completamento verde sullo stesso `TARGET_SHA` |
+| `lean-external-replay` | `.github/workflows/ci.yml` (`lean-external-replay`) | **Opzionale** salvo `REQUIRE_LEAN_REPLAY=true` |
 
 Solo dopo che tutti i gate obbligatori risultano **`PASS`** sullo stesso `TARGET_SHA`, rimuovere lo stato `HOLD` dalla release `2.3.0`.
 

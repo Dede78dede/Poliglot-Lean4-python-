@@ -58,23 +58,32 @@ export async function runSuite121(): Promise<void> {
 
   // 121.2: Chat Panel composer reachable; no horizontal scroll
   const chatPanelPath = path.resolve(process.cwd(), 'src/components/chat/ChatPanel.tsx');
+  const chatPanelPartsPath = path.resolve(process.cwd(), 'src/components/chat/ChatPanelParts.tsx');
   assert.ok(fs.existsSync(chatPanelPath), 'ChatPanel.tsx must exist');
-  const chatPanelSource = fs.readFileSync(chatPanelPath, 'utf-8');
+  assert.ok(fs.existsSync(chatPanelPartsPath), 'ChatPanelParts.tsx must exist');
+  const chatPanelCode = fs
+    .readFileSync(chatPanelPath, 'utf-8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '');
+  const chatPanelPartsSource = fs.readFileSync(chatPanelPartsPath, 'utf-8');
 
   // Composer footer constraints: no overflow-x, full width bounded
   assert.ok(
-    chatPanelSource.includes('w-full min-w-0 max-w-full overflow-hidden'),
+    chatPanelCode.includes('w-full min-w-0 max-w-full overflow-hidden'),
     'ChatPanel footer must enforce w-full min-w-0 max-w-full overflow-hidden to prevent horizontal scrolling'
   );
 
   // Accessible touch targets (WCAG 2.2 AA >= 44x44px for mobile input)
   assert.ok(
-    chatPanelSource.includes('min-h-[44px]'),
+    chatPanelCode.includes('min-h-[44px]'),
     'Textarea must specify min-h-[44px] touch target for mobile reachability'
   );
+  // Native <textarea> carries the implicit WAI-ARIA textbox role (explicit role="textbox" triggers jsx-a11y/no-redundant-roles).
   assert.ok(
-    chatPanelSource.includes('role="textbox"') && chatPanelSource.includes('aria-multiline="true"'),
-    'Composer must retain accessible textbox attributes'
+    chatPanelCode.includes('<textarea') &&
+      chatPanelCode.includes('aria-multiline="true"') &&
+      chatPanelCode.includes('aria-label="Chat prompt or slash command"'),
+    'Composer must render a native <textarea> with accessible label and aria-multiline="true" in JSX'
   );
   console.log('  ✓ 121.2 Chat Panel composer reachable without horizontal scroll (WCAG 44px touch target)');
 
@@ -82,16 +91,16 @@ export async function runSuite121(): Promise<void> {
   featureFlagRegistry.set('ENABLE_LEAN_BEAM', true);
   assert.equal(featureFlagRegistry.isEnabled('ENABLE_LEAN_BEAM'), true);
 
-  // Verify responsive grid classes in SpeculativeProbeCard:
+  // Verify responsive grid classes in SpeculativeProbeCard (extracted to ChatPanelParts.tsx):
   // Mobile (< 640px): grid-cols-1 (stacked goals)
   // Desktop (>= 640px): sm:grid-cols-2 (side-by-side goals)
   assert.ok(
-    chatPanelSource.includes('grid grid-cols-1 sm:grid-cols-2'),
+    chatPanelPartsSource.includes('grid grid-cols-1 sm:grid-cols-2'),
     'SpeculativeProbeCard must use responsive grid (grid-cols-1 on mobile, sm:grid-cols-2 on desktop)'
   );
 
   assert.ok(
-    chatPanelSource.includes('Goals Before') && chatPanelSource.includes('Goals After'),
+    chatPanelPartsSource.includes('Goals Before') && chatPanelPartsSource.includes('Goals After'),
     'SpeculativeProbeCard must display Goals Before and Goals After blocks in stacked structure'
   );
 
