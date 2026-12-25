@@ -31,6 +31,7 @@ export async function runSuite169(): Promise<void> {
   const rootDir = process.cwd();
   const appFile = [
     'src/App.tsx',
+    'src/components/shell/AppShellSections.tsx',
     'src/components/shell/StudioHeaderBar.tsx',
     'src/components/shell/EditorTabsStrip.tsx',
     'src/components/shell/ExecutionStatusPane.tsx',
@@ -38,7 +39,12 @@ export async function runSuite169(): Promise<void> {
   ]
     .map((rel) => fs.readFileSync(path.join(rootDir, rel), 'utf-8'))
     .join('\n');
-  const drawerFile = fs.readFileSync(path.join(rootDir, 'src/components/navigation/NavigationDrawer.tsx'), 'utf-8');
+  const drawerFile = [
+    'src/components/navigation/NavigationDrawer.tsx',
+    'src/components/navigation/NavigationDrawerParts.tsx',
+  ]
+    .map((rel) => fs.readFileSync(path.join(rootDir, rel), 'utf-8'))
+    .join('\n');
   const navConstFile = fs.readFileSync(path.join(rootDir, 'src/constants/navigation.ts'), 'utf-8');
 
   // 169.1: Top-Left Navigation Drawer Trigger Button

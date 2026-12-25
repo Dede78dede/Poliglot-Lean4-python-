@@ -73,7 +73,10 @@ export function resolveKiminaConfig(env: Record<string, string | undefined> = pr
 
   switch (rawMode) {
     case 'real':
-      return { mode: 'real', baseUrl: baseUrl!, timeoutMs, ...authPart };
+      if (!baseUrl) {
+        throw new Error(`KIMINA_MODE="real" requires KIMINA_BASE_URL (or KIMINA_URL) to be set.`);
+      }
+      return { mode: 'real', baseUrl, timeoutMs, ...authPart };
     case 'simulator':
       return { mode: 'simulator', timeoutMs, ...authPart };
     case 'auto':

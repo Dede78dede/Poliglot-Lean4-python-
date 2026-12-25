@@ -21,6 +21,12 @@ import {
 } from '../services/storage/github-provider';
 import { tokenVault } from '../services/storage/webcrypto-keystore';
 import { useProjectContext } from './ProjectContext';
+import {
+  buildGitHubStorageTarget,
+  fetchGitHubProfileAndRepos,
+  pollGitHubDeviceTokenOnce,
+  resolveProjectSyncStatus,
+} from './storage-context-helpers';
 
 export interface StorageContextValue {
   readonly target: StorageTarget;
@@ -30,18 +36,12 @@ export interface StorageContextValue {
   readonly fileDiffs: readonly FileDiffSummary[];
   readonly lastSyncedAt: string | null;
   readonly isModalOpen: boolean;
-
-  // GitHub state
   readonly githubUser: GitHubUserProfile | null;
   readonly githubRepos: readonly GitHubRepoSummary[];
   readonly activeDeviceCode: GitHubDeviceCodeResponse | null;
   readonly isDeviceFlowPolling: boolean;
-
-  // Vault state
   readonly isVaultUnlocked: boolean;
   readonly hasStoredVault: boolean;
-
-  // Modals & UI actions
   readonly openStorageModal: () => void;
   readonly closeStorageModal: () => void;
   readonly selectLocalFolder: () => Promise<boolean>;
@@ -61,136 +61,17 @@ export interface StorageContextValue {
 
 const StorageContext = createContext<StorageContextValue | null>(null);
 
-export function StorageProvider({
-  children,
-}: {
-  readonly children: React.ReactNode;
-}): React.JSX.Element {
-  const { currentProject, loadProject } = useProjectContext();
-
-  const [target, setTarget] = useState<StorageTarget>({ type: 'indexeddb' });
-  const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
-  const [isSyncing, setIsSyncing] = useState<boolean>(false);
-  const [syncMessage, setSyncMessage] = useState<string | null>(null);
-  const [fileDiffs, setFileDiffs] = useState<readonly FileDiffSummary[]>([]);
-  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
-  const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
-
-  // GitHub state
-  const [githubUser, setGithubUser] = useState<GitHubUserProfile | null>(null);
-  const [githubRepos, setGithubRepos] = useState<readonly GitHubRepoSummary[]>([]);
-  const [activeDeviceCode, setActiveDeviceCode] = useState<GitHubDeviceCodeResponse | null>(null);
-  const [isDeviceFlowPolling, setIsDeviceFlowPolling] = useState<boolean>(false);
-
-  // Vault state
+function useStorageVaultActions(
+  targetType: StorageTarget['type'],
+  setTarget: (t: StorageTarget) => void,
+  setGithubUser: (u: GitHubUserProfile | null) => void,
+  refreshGitHubProfile: (token: string) => Promise<void>
+) {
   const [isVaultUnlocked, setIsVaultUnlocked] = useState<boolean>(
-    tokenVault.getActiveToken() !== null,
+    tokenVault.getActiveToken() !== null
   );
   const [hasStoredVault, setHasStoredVault] = useState<boolean>(tokenVault.hasStoredVault());
 
-  const pollingTimerRef = useRef<NodeJS.Timeout | null>(null);
-
-  // Fetch repos if token available
-  const refreshGitHubProfile = useCallback(async (token: string) => {
-    const userRes = await githubProvider.getUserProfile(token);
-    if (userRes.success) {
-      setGithubUser(userRes.data);
-      const reposRes = await githubProvider.listRepositories(token);
-      if (reposRes.success) {
-        setGithubRepos(reposRes.data);
-      }
-    } else {
-      setGithubUser(null);
-    }
-  }, []);
-
-  // Check sync status whenever currentProject changes or on demand
-  const refreshSyncStatus = useCallback(async () => {
-    if (!currentProject) {
-      setSyncStatus('synced');
-      setFileDiffs([]);
-      return;
-    }
-
-    if (target.type === 'local') {
-      const res = await localFsProvider.checkSyncStatus(currentProject);
-      setSyncStatus(res.status);
-      setFileDiffs(res.diffs);
-      setSyncMessage(res.message || null);
-    } else if (target.type === 'github') {
-      const token = tokenVault.getActiveToken();
-      if (!token) {
-        setSyncStatus('disconnected');
-        setSyncMessage('GitHub token not available in vault');
-        return;
-      }
-      const res = await githubProvider.checkSyncStatus(
-        currentProject,
-        target.owner,
-        target.repo,
-        target.branch,
-        token,
-      );
-      setSyncStatus(res.status);
-      setFileDiffs(res.diffs);
-      setSyncMessage(res.message || null);
-    } else {
-      setSyncStatus('synced');
-      setFileDiffs([]);
-      setSyncMessage('Saved locally in browser database');
-    }
-  }, [currentProject, target]);
-
-  useEffect(() => {
-    let active = true;
-    void Promise.resolve().then(() => {
-      if (active) return refreshSyncStatus();
-      return undefined;
-    });
-    return () => {
-      active = false;
-    };
-  }, [refreshSyncStatus]);
-
-  // Local folder selection
-  const selectLocalFolder = useCallback(async (): Promise<boolean> => {
-    setIsSyncing(true);
-    const result = await localFsProvider.promptSelectDirectory();
-    if (!result.success) {
-      setIsSyncing(false);
-      setSyncMessage(result.error.message);
-      return false;
-    }
-
-    // Read project from local folder or ask to bind current project
-    const readResult = await localFsProvider.readProjectFromDirectory();
-    if (readResult.success && readResult.data.files.length > 0) {
-      await loadProject(readResult.data);
-    } else if (currentProject) {
-      // Save current project into this new empty local folder
-      await localFsProvider.saveProject(currentProject);
-    }
-
-    setTarget({
-      type: 'local',
-      folderName: result.data.folderName,
-      hasWritePermission: true,
-    });
-    setSyncStatus('synced');
-    setLastSyncedAt(new Date().toLocaleTimeString());
-    setIsSyncing(false);
-    return true;
-  }, [currentProject, loadProject]);
-
-  const disconnectLocalFolder = useCallback(() => {
-    localFsProvider.disconnect();
-    setTarget({ type: 'indexeddb' });
-    setSyncStatus('synced');
-    setFileDiffs([]);
-    setSyncMessage('Disconnected local folder');
-  }, []);
-
-  // Web Crypto Token Vault actions
   const unlockVault = useCallback(
     async (passphrase: string): Promise<boolean> => {
       const stored = tokenVault.getStoredPayload();
@@ -204,14 +85,14 @@ export function StorageProvider({
         return false;
       }
     },
-    [refreshGitHubProfile],
+    [refreshGitHubProfile]
   );
 
   const lockVault = useCallback(() => {
     tokenVault.lock();
     setIsVaultUnlocked(false);
     setGithubUser(null);
-  }, []);
+  }, [setGithubUser]);
 
   const saveTokenToVault = useCallback(
     async (token: string, passphrase: string) => {
@@ -221,7 +102,7 @@ export function StorageProvider({
       setIsVaultUnlocked(true);
       await refreshGitHubProfile(token);
     },
-    [refreshGitHubProfile],
+    [refreshGitHubProfile]
   );
 
   const clearVault = useCallback(() => {
@@ -229,12 +110,23 @@ export function StorageProvider({
     setHasStoredVault(false);
     setIsVaultUnlocked(false);
     setGithubUser(null);
-    if (target.type === 'github') {
+    if (targetType === 'github') {
       setTarget({ type: 'indexeddb' });
     }
-  }, [target.type]);
+  }, [setGithubUser, setTarget, targetType]);
 
-  // GitHub Device Flow
+  return { isVaultUnlocked, setIsVaultUnlocked, hasStoredVault, unlockVault, lockVault, saveTokenToVault, clearVault };
+}
+
+function useGitHubDeviceFlow(
+  setIsVaultUnlocked: (v: boolean) => void,
+  setSyncMessage: (msg: string | null) => void,
+  refreshGitHubProfile: (token: string) => Promise<void>
+) {
+  const [activeDeviceCode, setActiveDeviceCode] = useState<GitHubDeviceCodeResponse | null>(null);
+  const [isDeviceFlowPolling, setIsDeviceFlowPolling] = useState<boolean>(false);
+  const pollingTimerRef = useRef<NodeJS.Timeout | null>(null);
+
   const cancelDeviceFlow = useCallback(() => {
     if (pollingTimerRef.current) {
       clearInterval(pollingTimerRef.current);
@@ -256,56 +148,107 @@ export function StorageProvider({
       const deviceData = res.data;
       setActiveDeviceCode(deviceData);
       setIsDeviceFlowPolling(true);
-
       const intervalSeconds = Math.max(deviceData.interval || 5, 5);
-      const pollStart = Date.now();
-      const expiresAt = pollStart + (deviceData.expires_in || 900) * 1000;
+      const expiresAt = Date.now() + (deviceData.expires_in || 900) * 1000;
 
       pollingTimerRef.current = setInterval(async () => {
-        if (Date.now() > expiresAt) {
-          cancelDeviceFlow();
+        const outcome = await pollGitHubDeviceTokenOnce(deviceData, expiresAt, clientId);
+        if (outcome.kind === 'pending') return;
+        cancelDeviceFlow();
+        if (outcome.kind === 'expired') {
           setSyncMessage('GitHub Device Flow expired. Please try again.');
-          return;
-        }
-
-        const pollRes = await githubProvider.pollDeviceToken(deviceData.device_code, clientId);
-        if (pollRes.success && pollRes.data.access_token) {
-          cancelDeviceFlow();
-          const token = pollRes.data.access_token;
-          tokenVault.setActiveToken(token);
+        } else if (outcome.kind === 'error') {
+          setSyncMessage(outcome.message);
+        } else {
+          tokenVault.setActiveToken(outcome.token);
           setIsVaultUnlocked(true);
-          await refreshGitHubProfile(token);
+          await refreshGitHubProfile(outcome.token);
           setSyncMessage('Successfully authenticated with GitHub');
-        } else if (pollRes.success && pollRes.data.error) {
-          if (pollRes.data.error === 'authorization_pending') {
-            // User hasn't completed flow in browser yet, continue polling
-          } else if (pollRes.data.error === 'slow_down') {
-            // Back off slightly
-          } else {
-            cancelDeviceFlow();
-            setSyncMessage(pollRes.data.error_description || 'GitHub authorization failed');
-          }
         }
       }, intervalSeconds * 1000);
 
       return deviceData;
     },
-    [cancelDeviceFlow, refreshGitHubProfile],
+    [cancelDeviceFlow, refreshGitHubProfile, setIsVaultUnlocked, setSyncMessage]
   );
 
-  const setGitHubRepoTarget = useCallback(
-    async (owner: string, repo: string, branch: string) => {
-      setTarget({
-        type: 'github',
-        owner,
-        repo,
-        branch,
-        repoUrl: `https://github.com/${owner}/${repo}/tree/${branch}`,
-      });
-      setSyncMessage(`Connected to GitHub: ${owner}/${repo}@${branch}`);
-    },
-    [],
-  );
+  return { activeDeviceCode, isDeviceFlowPolling, startDeviceFlow, cancelDeviceFlow };
+}
+
+export function StorageProvider({
+  children,
+}: {
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  const { currentProject, loadProject } = useProjectContext();
+
+  const [target, setTarget] = useState<StorageTarget>({ type: 'indexeddb' });
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('synced');
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [fileDiffs, setFileDiffs] = useState<readonly FileDiffSummary[]>([]);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
+  const [githubUser, setGithubUser] = useState<GitHubUserProfile | null>(null);
+  const [githubRepos, setGithubRepos] = useState<readonly GitHubRepoSummary[]>([]);
+
+  const refreshGitHubProfile = useCallback(async (token: string) => {
+    const profile = await fetchGitHubProfileAndRepos(token);
+    setGithubUser(profile.user);
+    if (profile.repos) setGithubRepos(profile.repos);
+  }, []);
+
+  const refreshSyncStatus = useCallback(async () => {
+    const resolution = await resolveProjectSyncStatus(currentProject, target);
+    setSyncStatus(resolution.status);
+    if (resolution.diffs !== undefined) setFileDiffs(resolution.diffs);
+    if (currentProject) setSyncMessage(resolution.message);
+  }, [currentProject, target]);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => (active ? refreshSyncStatus() : undefined));
+    return () => {
+      active = false;
+    };
+  }, [refreshSyncStatus]);
+
+  const vault = useStorageVaultActions(target.type, setTarget, setGithubUser, refreshGitHubProfile);
+  const deviceFlow = useGitHubDeviceFlow(vault.setIsVaultUnlocked, setSyncMessage, refreshGitHubProfile);
+
+  const selectLocalFolder = useCallback(async (): Promise<boolean> => {
+    setIsSyncing(true);
+    const result = await localFsProvider.promptSelectDirectory();
+    if (!result.success) {
+      setIsSyncing(false);
+      setSyncMessage(result.error.message);
+      return false;
+    }
+    const readResult = await localFsProvider.readProjectFromDirectory();
+    if (readResult.success && readResult.data.files.length > 0) {
+      await loadProject(readResult.data);
+    } else if (currentProject) {
+      await localFsProvider.saveProject(currentProject);
+    }
+    setTarget({ type: 'local', folderName: result.data.folderName, hasWritePermission: true });
+    setSyncStatus('synced');
+    setLastSyncedAt(new Date().toLocaleTimeString());
+    setIsSyncing(false);
+    return true;
+  }, [currentProject, loadProject]);
+
+  const disconnectLocalFolder = useCallback(() => {
+    localFsProvider.disconnect();
+    setTarget({ type: 'indexeddb' });
+    setSyncStatus('synced');
+    setFileDiffs([]);
+    setSyncMessage('Disconnected local folder');
+  }, []);
+
+  const setGitHubRepoTarget = useCallback(async (owner: string, repo: string, branch: string) => {
+    setTarget(buildGitHubStorageTarget(owner, repo, branch));
+    setSyncMessage(`Connected to GitHub: ${owner}/${repo}@${branch}`);
+  }, []);
 
   const pushToGitHub = useCallback(
     async (commitMessage: string): Promise<GitHubCommitResult | null> => {
@@ -315,36 +258,27 @@ export function StorageProvider({
         setSyncMessage('No GitHub token unlocked');
         return null;
       }
-
       setIsSyncing(true);
       const commitRes = await githubProvider.commitAndPush(
         target.owner,
         target.repo,
         target.branch,
-        {
-          message: commitMessage,
-          files: currentProject.files,
-          branch: target.branch,
-        },
-        token,
+        { message: commitMessage, files: currentProject.files, branch: target.branch },
+        token
       );
-
       setIsSyncing(false);
       if (!commitRes.success) {
         setSyncStatus('error');
         setSyncMessage(commitRes.error.message);
         return null;
       }
-
       setSyncStatus('synced');
       setLastSyncedAt(new Date().toLocaleTimeString());
-      setSyncMessage(
-        `Committed ${commitRes.data.filesCommitted} files to ${target.branch} (${commitRes.data.commitSha.slice(0, 7)})`,
-      );
+      setSyncMessage(`Committed ${commitRes.data.filesCommitted} files to ${target.branch} (${commitRes.data.commitSha.slice(0, 7)})`);
       void refreshSyncStatus();
       return commitRes.data;
     },
-    [target, currentProject, refreshSyncStatus],
+    [target, currentProject, refreshSyncStatus]
   );
 
   const pullFromGitHub = useCallback(
@@ -354,36 +288,26 @@ export function StorageProvider({
         setSyncMessage('GitHub token not available');
         return false;
       }
-
       setIsSyncing(true);
       const res = await githubProvider.pullProject(owner, repo, branch, token);
       setIsSyncing(false);
-
       if (!res.success) {
         setSyncMessage(res.error.message);
         return false;
       }
-
       await loadProject(res.data);
-      setTarget({
-        type: 'github',
-        owner,
-        repo,
-        branch,
-        repoUrl: `https://github.com/${owner}/${repo}/tree/${branch}`,
-      });
+      setTarget(buildGitHubStorageTarget(owner, repo, branch));
       setSyncStatus('synced');
       setLastSyncedAt(new Date().toLocaleTimeString());
       setSyncMessage(`Loaded project from GitHub ${owner}/${repo}@${branch}`);
       return true;
     },
-    [loadProject],
+    [loadProject]
   );
 
   const syncCurrentProject = useCallback(async (): Promise<boolean> => {
     if (!currentProject) return false;
     setIsSyncing(true);
-
     if (target.type === 'local') {
       const saveRes = await localFsProvider.saveProject(currentProject);
       setIsSyncing(false);
@@ -398,12 +322,9 @@ export function StorageProvider({
       void refreshSyncStatus();
       return true;
     }
-
     if (target.type === 'github') {
-      const result = await pushToGitHub('Sync changes from Polyglot Code Studio');
-      return result !== null;
+      return (await pushToGitHub('Sync changes from Polyglot Code Studio')) !== null;
     }
-
     setIsSyncing(false);
     setSyncStatus('synced');
     setLastSyncedAt(new Date().toLocaleTimeString());
@@ -422,20 +343,20 @@ export function StorageProvider({
         isModalOpen,
         githubUser,
         githubRepos,
-        activeDeviceCode,
-        isDeviceFlowPolling,
-        isVaultUnlocked,
-        hasStoredVault,
+        activeDeviceCode: deviceFlow.activeDeviceCode,
+        isDeviceFlowPolling: deviceFlow.isDeviceFlowPolling,
+        isVaultUnlocked: vault.isVaultUnlocked,
+        hasStoredVault: vault.hasStoredVault,
         openStorageModal: () => setIsModalOpen(true),
         closeStorageModal: () => setIsModalOpen(false),
         selectLocalFolder,
         disconnectLocalFolder,
-        unlockVault,
-        lockVault,
-        saveTokenToVault,
-        clearVault,
-        startDeviceFlow,
-        cancelDeviceFlow,
+        unlockVault: vault.unlockVault,
+        lockVault: vault.lockVault,
+        saveTokenToVault: vault.saveTokenToVault,
+        clearVault: vault.clearVault,
+        startDeviceFlow: deviceFlow.startDeviceFlow,
+        cancelDeviceFlow: deviceFlow.cancelDeviceFlow,
         setGitHubRepoTarget,
         pushToGitHub,
         pullFromGitHub,

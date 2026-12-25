@@ -113,11 +113,11 @@ export function createAiRouter(): Router {
         if (body.fallbackToLocal && provider.id !== 'no-ai' && result.error.code !== 'VALIDATION_FAILED') {
           const localProvider = aiProviderRegistry.get('no-ai');
           const localRes = localProvider ? await localProvider.suggest(request) : null;
-          if (localRes?.success) {
+          if (localProvider && localRes?.success) {
             res.status(200).json({
               success: true,
               provider: 'no-ai',
-              providerName: localProvider!.name,
+              providerName: localProvider.name,
               originalProvider: provider.id,
               fallbackUsed: true,
               fallbackReason: failureReason,

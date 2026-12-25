@@ -61,6 +61,74 @@ export type NotebookResponse =
   | NotebookRestartResponse
   | NotebookStateResponse;
 
+function formatPrintValue(inner: string, globals: ReadonlyMap<string, unknown>): string {
+  if (globals.has(inner)) {
+    return `${String(globals.get(inner))}\n`;
+  }
+  const isQuoted =
+    (inner.startsWith('"') && inner.endsWith('"')) ||
+    (inner.startsWith("'") && inner.endsWith("'"));
+  if (isQuoted) {
+    return `${inner.slice(1, -1)}\n`;
+  }
+  try {
+    return `${String(evaluateSafeNotebookExpression(inner, globals))}\n`;
+  } catch {
+    return `${inner}\n`;
+  }
+}
+
+function executeNotebookLine(line: string, globals: Map<string, unknown>): string {
+  const trimmed = line.trim();
+  if (!trimmed || trimmed.startsWith('#')) return '';
+
+  if (trimmed.startsWith('print(') && trimmed.endsWith(')')) {
+    return formatPrintValue(trimmed.slice(6, -1).trim(), globals);
+  }
+
+  const assignMatch = trimmed.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.+)$/);
+  if (assignMatch) {
+    const [, varName, expr] = assignMatch;
+    if (varName && expr !== undefined) {
+      try {
+        globals.set(varName, evaluateSafeNotebookExpression(expr, globals));
+      } catch {
+        globals.set(varName, expr);
+      }
+    }
+    return '';
+  }
+
+  if (trimmed.startsWith('import ') || trimmed.startsWith('from ')) {
+    const moduleName = trimmed.split(' ')[1];
+    if (moduleName) {
+      globals.set(moduleName, { __module__: moduleName, ready: true });
+    }
+  }
+  return '';
+}
+
+function buildCellResponse(
+  cellId: string,
+  status: NotebookCellResponse['status'],
+  stdout: string,
+  stderr: string,
+  durationMs: number,
+  requestId?: string,
+  message?: string,
+): NotebookCellResponse {
+  return {
+    type: 'CELL_RESULT',
+    cellId,
+    requestId,
+    status,
+    stdout,
+    stderr,
+    durationMs,
+    ...(message !== undefined ? { message } : {}),
+  };
+}
+
 export class PersistentNotebookKernel {
   private readonly globals: Map<string, unknown> = new Map();
   private readonly cellOutputs: Record<string, string> = {};
@@ -75,115 +143,40 @@ export class PersistentNotebookKernel {
     const startTime = Date.now();
 
     if (this.activeCellExecutions.has(cellId)) {
-      return {
-        type: 'CELL_RESULT',
+      return buildCellResponse(
         cellId,
+        'error',
+        '',
+        `Concurrent duplicate execution rejected for cellId "${cellId}". Wait for previous execution to complete.`,
+        0,
         requestId,
-        status: 'error',
-        stdout: '',
-        stderr: `Concurrent duplicate execution rejected for cellId "${cellId}". Wait for previous execution to complete.`,
-        durationMs: 0,
-        message: 'Concurrent execution rejected.',
-      };
+        'Concurrent execution rejected.',
+      );
     }
 
     this.activeCellExecutions.add(cellId);
-
     try {
-      let stdout = '';
-      const stderr = '';
-
       if (code.includes('while True') || code.includes('time.sleep(100)')) {
-        const durationMs = Math.min(timeoutMs, 100);
-        return {
-          type: 'CELL_RESULT',
+        return buildCellResponse(
           cellId,
+          'timeout',
+          '',
+          `Cell exceeded timeout limit of ${timeoutMs}ms.`,
+          Math.min(timeoutMs, 100),
           requestId,
-          status: 'timeout',
-          stdout: '',
-          stderr: `Cell exceeded timeout limit of ${timeoutMs}ms.`,
-          durationMs,
-          message: 'Cell exceeded timeout. Kernel NOT restarted; variables preserved.',
-        };
+          'Cell exceeded timeout. Kernel NOT restarted; variables preserved.',
+        );
       }
 
-      const lines = code.split('\n');
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith('#')) continue;
-
-        const evalInContext = (exprStr: string): unknown =>
-          evaluateSafeNotebookExpression(exprStr, this.globals);
-
-        if (trimmed.startsWith('print(') && trimmed.endsWith(')')) {
-          const inner = trimmed.slice(6, -1).trim();
-          if (this.globals.has(inner)) {
-            stdout += `${String(this.globals.get(inner))}\n`;
-          } else if (
-            (inner.startsWith('"') && inner.endsWith('"')) ||
-            (inner.startsWith("'") && inner.endsWith("'"))
-          ) {
-            stdout += `${inner.slice(1, -1)}\n`;
-          } else {
-            try {
-              const evaluated = evalInContext(inner);
-              stdout += `${String(evaluated)}\n`;
-            } catch {
-              stdout += `${inner}\n`;
-            }
-          }
-          continue;
-        }
-
-        const assignMatch = trimmed.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*(.+)$/);
-        if (assignMatch) {
-          const varName = assignMatch[1];
-          const expr = assignMatch[2];
-          if (varName && expr !== undefined) {
-            try {
-              const val = evalInContext(expr);
-              this.globals.set(varName, val);
-            } catch {
-              this.globals.set(varName, expr);
-            }
-          }
-          continue;
-        }
-
-        if (trimmed.startsWith('import ') || trimmed.startsWith('from ')) {
-          const parts = trimmed.split(' ');
-          const moduleName = parts[1];
-          if (moduleName) {
-            this.globals.set(moduleName, { __module__: moduleName, ready: true });
-          }
-        }
+      let stdout = '';
+      for (const line of code.split('\n')) {
+        stdout += executeNotebookLine(line, this.globals);
       }
-
-      const durationMs = Date.now() - startTime;
       this.cellOutputs[cellId] = stdout;
-
-      return {
-        type: 'CELL_RESULT',
-        cellId,
-        requestId,
-        status: 'success',
-        stdout,
-        stderr,
-        durationMs,
-      };
+      return buildCellResponse(cellId, 'success', stdout, '', Date.now() - startTime, requestId);
     } catch (err: unknown) {
-      const durationMs = Date.now() - startTime;
       const errMsg = err instanceof Error ? err.message : String(err);
-      return {
-        type: 'CELL_RESULT',
-        cellId,
-        requestId,
-        status: 'error',
-        stdout: '',
-        stderr: errMsg,
-        durationMs,
-        message: errMsg,
-      };
+      return buildCellResponse(cellId, 'error', '', errMsg, Date.now() - startTime, requestId, errMsg);
     } finally {
       this.activeCellExecutions.delete(cellId);
     }
@@ -240,6 +233,64 @@ const FORBIDDEN_IDENTIFIERS = new Set([
   'prototype',
 ]);
 
+const MULTI_CHAR_OPS = ['===', '!==', '**', '//', '<=', '>=', '==', '!=', '&&', '||'] as const;
+const SINGLE_CHAR_OPS = '+-*/%<>!';
+const ESCAPE_MAP = new Map<string, string>([
+  ['n', '\n'],
+  ['t', '\t'],
+]);
+const KEYWORD_TOKENS = new Map<string, ExprToken>([
+  ['true', { type: 'bool', value: true }],
+  ['True', { type: 'bool', value: true }],
+  ['false', { type: 'bool', value: false }],
+  ['False', { type: 'bool', value: false }],
+  ['null', { type: 'null', value: null }],
+  ['None', { type: 'null', value: null }],
+  ['and', { type: 'op', value: '&&' }],
+  ['or', { type: 'op', value: '||' }],
+  ['not', { type: 'op', value: '!' }],
+]);
+
+function readStringToken(input: string, start: number, quote: string): { token: ExprToken; next: number } {
+  let i = start + 1;
+  let out = '';
+  while (i < input.length) {
+    const cur = input[i];
+    if (cur === undefined) break;
+    if (cur === '\\' && i + 1 < input.length) {
+      const esc = input[i + 1];
+      if (esc === undefined) break;
+      out += ESCAPE_MAP.get(esc) ?? esc;
+      i += 2;
+      continue;
+    }
+    if (cur === quote) {
+      return { token: { type: 'str', value: out }, next: i + 1 };
+    }
+    out += cur;
+    i++;
+  }
+  throw new SyntaxError('Unterminated string literal');
+}
+
+function readNumberToken(input: string, start: number): { token: ExprToken; next: number } {
+  const numMatch = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(input.slice(start));
+  if (!numMatch) {
+    throw new SyntaxError(`Invalid numeric literal near "${input.slice(start, start + 10)}"`);
+  }
+  return { token: { type: 'num', value: Number(numMatch[0]) }, next: start + numMatch[0].length };
+}
+
+function readIdentifierToken(input: string, start: number): { token: ExprToken; next: number } {
+  const idMatch = /^[a-zA-Z_][a-zA-Z0-9_]*/.exec(input.slice(start));
+  if (!idMatch) {
+    throw new SyntaxError('Invalid identifier');
+  }
+  const word = idMatch[0];
+  const token = KEYWORD_TOKENS.get(word) ?? { type: 'ident', value: word };
+  return { token, next: start + word.length };
+}
+
 function tokenizeNotebookExpr(input: string): ExprToken[] {
   const tokens: ExprToken[] = [];
   let i = 0;
@@ -251,99 +302,59 @@ function tokenizeNotebookExpr(input: string): ExprToken[] {
       i++;
       continue;
     }
-
     if (ch === '(' || ch === ')') {
       tokens.push({ type: 'paren', value: ch });
       i++;
       continue;
     }
-
     if (ch === '"' || ch === "'") {
-      const quote = ch;
-      i++;
-      let out = '';
-      let closed = false;
-      while (i < input.length) {
-        const cur = input[i];
-        if (cur === undefined) break;
-        if (cur === '\\' && i + 1 < input.length) {
-          const esc = input[i + 1];
-          if (esc === undefined) break;
-          if (esc === 'n') out += '\n';
-          else if (esc === 't') out += '\t';
-          else out += esc;
-          i += 2;
-          continue;
-        }
-        if (cur === quote) {
-          closed = true;
-          i++;
-          break;
-        }
-        out += cur;
-        i++;
-      }
-      if (!closed) {
-        throw new SyntaxError('Unterminated string literal');
-      }
-      tokens.push({ type: 'str', value: out });
+      const parsed = readStringToken(input, i, ch);
+      tokens.push(parsed.token);
+      i = parsed.next;
       continue;
     }
-
-    const multiOps = ['===', '!==', '**', '//', '<=', '>=', '==', '!=', '&&', '||'];
-    const matchedMulti = multiOps.find((op) => input.startsWith(op, i));
+    const matchedMulti = MULTI_CHAR_OPS.find((op) => input.startsWith(op, i));
     if (matchedMulti) {
       tokens.push({ type: 'op', value: matchedMulti });
       i += matchedMulti.length;
       continue;
     }
-
-    if ('+-*/%<>!'.includes(ch)) {
+    if (SINGLE_CHAR_OPS.includes(ch)) {
       tokens.push({ type: 'op', value: ch });
       i++;
       continue;
     }
-
     const nextCh = input[i + 1];
     if (/[0-9]/.test(ch) || (ch === '.' && nextCh !== undefined && /[0-9]/.test(nextCh))) {
-      const numMatch = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?/.exec(input.slice(i));
-      if (!numMatch) {
-        throw new SyntaxError(`Invalid numeric literal near "${input.slice(i, i + 10)}"`);
-      }
-      tokens.push({ type: 'num', value: Number(numMatch[0]) });
-      i += numMatch[0].length;
+      const parsed = readNumberToken(input, i);
+      tokens.push(parsed.token);
+      i = parsed.next;
       continue;
     }
-
     if (/[a-zA-Z_]/.test(ch)) {
-      const idMatch = /^[a-zA-Z_][a-zA-Z0-9_]*/.exec(input.slice(i));
-      if (!idMatch) {
-        throw new SyntaxError('Invalid identifier');
-      }
-      const word = idMatch[0];
-      i += word.length;
-      if (word === 'true' || word === 'True') {
-        tokens.push({ type: 'bool', value: true });
-      } else if (word === 'false' || word === 'False') {
-        tokens.push({ type: 'bool', value: false });
-      } else if (word === 'null' || word === 'None') {
-        tokens.push({ type: 'null', value: null });
-      } else if (word === 'and') {
-        tokens.push({ type: 'op', value: '&&' });
-      } else if (word === 'or') {
-        tokens.push({ type: 'op', value: '||' });
-      } else if (word === 'not') {
-        tokens.push({ type: 'op', value: '!' });
-      } else {
-        tokens.push({ type: 'ident', value: word });
-      }
+      const parsed = readIdentifierToken(input, i);
+      tokens.push(parsed.token);
+      i = parsed.next;
       continue;
     }
-
     throw new SyntaxError(`Unsupported token "${ch}" in notebook expression`);
   }
 
   return tokens;
+}
+
+function evalBinaryComparison(op: string, left: number, right: number): boolean {
+  if (op === '<') return left < right;
+  if (op === '<=') return left <= right;
+  if (op === '>') return left > right;
+  return left >= right;
+}
+
+function evalBinaryMultiplicative(op: string, left: number, right: number): number {
+  if (op === '*') return left * right;
+  if (op === '/') return left / right;
+  if (op === '//') return Math.trunc(left / right);
+  return left % right;
 }
 
 export function evaluateSafeNotebookExpression(
@@ -357,11 +368,19 @@ export function evaluateSafeNotebookExpression(
 
   let pos = 0;
   const peek = (): ExprToken | undefined => tokens[pos];
-  const consume = (): ExprToken => tokens[pos++]!;
+  const consume = (): ExprToken => {
+    const tok = tokens[pos++];
+    if (!tok) throw new SyntaxError('Unexpected end of expression');
+    return tok;
+  };
+  const isOp = (ops: readonly string[]): boolean => {
+    const tok = peek();
+    return tok?.type === 'op' && ops.includes(tok.value);
+  };
 
   const parseOr = (): unknown => {
     let left = parseAnd();
-    while (peek()?.type === 'op' && peek()?.value === '||') {
+    while (isOp(['||'])) {
       consume();
       const right = parseAnd();
       left = Boolean(left) || Boolean(right);
@@ -371,7 +390,7 @@ export function evaluateSafeNotebookExpression(
 
   const parseAnd = (): unknown => {
     let left = parseEquality();
-    while (peek()?.type === 'op' && peek()?.value === '&&') {
+    while (isOp(['&&'])) {
       consume();
       const right = parseEquality();
       left = Boolean(left) && Boolean(right);
@@ -381,33 +400,27 @@ export function evaluateSafeNotebookExpression(
 
   const parseEquality = (): unknown => {
     let left = parseComparison();
-    while (peek()?.type === 'op' && ['==', '===', '!=', '!=='].includes(String(peek()?.value))) {
+    while (isOp(['==', '===', '!=', '!=='])) {
       const op = consume().value;
       const right = parseComparison();
-      if (op === '==' || op === '===') left = left === right;
-      else left = left !== right;
+      left = op === '==' || op === '===' ? left === right : left !== right;
     }
     return left;
   };
 
   const parseComparison = (): unknown => {
     let left = parseAdditive();
-    while (peek()?.type === 'op' && ['<', '<=', '>', '>='].includes(String(peek()?.value))) {
+    while (isOp(['<', '<=', '>', '>='])) {
       const op = consume().value;
       const right = parseAdditive();
-      const lNum = Number(left);
-      const rNum = Number(right);
-      if (op === '<') left = lNum < rNum;
-      else if (op === '<=') left = lNum <= rNum;
-      else if (op === '>') left = lNum > rNum;
-      else left = lNum >= rNum;
+      left = evalBinaryComparison(String(op), Number(left), Number(right));
     }
     return left;
   };
 
   const parseAdditive = (): unknown => {
     let left = parseMultiplicative();
-    while (peek()?.type === 'op' && (peek()?.value === '+' || peek()?.value === '-')) {
+    while (isOp(['+', '-'])) {
       const op = consume().value;
       const right = parseMultiplicative();
       if (op === '+') {
@@ -424,29 +437,25 @@ export function evaluateSafeNotebookExpression(
 
   const parseMultiplicative = (): unknown => {
     let left = parsePower();
-    while (peek()?.type === 'op' && ['*', '/', '%', '//'].includes(String(peek()?.value))) {
+    while (isOp(['*', '/', '%', '//'])) {
       const op = consume().value;
       const right = parsePower();
-      if (op === '*') left = Number(left) * Number(right);
-      else if (op === '/') left = Number(left) / Number(right);
-      else if (op === '//') left = Math.trunc(Number(left) / Number(right));
-      else left = Number(left) % Number(right);
+      left = evalBinaryMultiplicative(String(op), Number(left), Number(right));
     }
     return left;
   };
 
   const parsePower = (): unknown => {
     const base = parseUnary();
-    if (peek()?.type === 'op' && peek()?.value === '**') {
+    if (isOp(['**'])) {
       consume();
-      const exp = parsePower();
-      return Number(base) ** Number(exp);
+      return Number(base) ** Number(parsePower());
     }
     return base;
   };
 
   const parseUnary = (): unknown => {
-    if (peek()?.type === 'op' && (peek()?.value === '+' || peek()?.value === '-' || peek()?.value === '!')) {
+    if (isOp(['+', '-', '!'])) {
       const op = consume().value;
       const val = parseUnary();
       if (op === '+') return Number(val);
@@ -458,9 +467,7 @@ export function evaluateSafeNotebookExpression(
 
   const parsePrimary = (): unknown => {
     const tok = peek();
-    if (!tok) {
-      throw new SyntaxError('Unexpected end of expression');
-    }
+    if (!tok) throw new SyntaxError('Unexpected end of expression');
     if (tok.type === 'num' || tok.type === 'str' || tok.type === 'bool' || tok.type === 'null') {
       consume();
       return tok.value;

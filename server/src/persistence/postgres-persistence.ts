@@ -5,26 +5,14 @@
  * tenant-scoped operation inside a transaction that binds `app.tenant_id`
  * locally via `SELECT set_config('app.tenant_id', $1, true)` to enforce
  * PostgreSQL Row-Level Security (RLS) policies in cloud multi-tenant deployments.
+ *
+ * Row types/mappers live in `./postgres-mappers`; workspace DAO lives in `./postgres-workspace-dao`.
  */
 
 import fs from 'node:fs';
-import path from 'node:path';
 import type { AppRole } from '../../../shared/auth/roles';
-import type {
-  AgentType,
-  ArchonWorkspace,
-  BlueprintEdge,
-  BlueprintNode,
-  CollaboratorPresence,
-  EdgeRole,
-  LedgerEntry,
-  LedgerEntryType,
-  RoadmapMilestone,
-} from '../../../shared/types/blueprint';
-import { migrateWorkspaceHashesToV2 } from '../../../shared/collaboration/hash-migration';
+import type { ArchonWorkspace, LedgerEntry } from '../../../shared/types/blueprint';
 import {
-  DEFAULT_WORKSPACE_VERSION_FALLBACK,
-  normalizeNodeRowToBlueprintNode,
   resolveTenantId,
   type PersistedChatSessionRecord,
   type PersistedCollabSnapshot,
@@ -39,202 +27,42 @@ import {
   type PersistenceStore,
   type StreamTicketChannel,
 } from './persistence-types';
+import {
+  listMigrationFiles,
+  loadRlsMigrationSql,
+  mapPgChat,
+  mapPgTicket,
+  mapPgToken,
+  mapPgUser,
+  type PgChatRow,
+  type PgClientLike,
+  type PgCollabRow,
+  type PgPoolLike,
+  type PgQuarantineRow,
+  type PgQueryExecutor,
+  type PgQueryResult,
+  type PgSettingsRow,
+  type PgStreamTicketRow,
+  type PgTokenRow,
+  type PgUserRow,
+} from './postgres-mappers';
+import {
+  appendPgWorkspaceLedgerEntryInTx,
+  createPgWorkspaceInTx,
+  getPgWorkspaceInTx,
+  listPgWorkspacesInTx,
+  reconcilePgExpiredClaimsInTx,
+  savePgWorkspaceInTx,
+} from './postgres-workspace-dao';
 
-export interface PgQueryResult<R = Record<string, unknown>> {
-  readonly rows: readonly R[];
-  readonly rowCount?: number | null;
-}
-
-export interface PgQueryExecutor {
-  query<R = Record<string, unknown>>(sql: string, params?: readonly unknown[]): Promise<PgQueryResult<R>>;
-}
-
-export interface PgClientLike extends PgQueryExecutor {
-  release(): void;
-}
-
-export interface PgPoolLike extends PgQueryExecutor {
-  connect?: () => Promise<PgClientLike>;
-  end?: () => Promise<void>;
-}
-
-interface PgUserRow {
-  tenant_id: string;
-  id: string;
-  username: string;
-  display_name: string;
-  role: AppRole;
-  password_salt: string;
-  password_hash: string;
-  created_at: string;
-  updated_at: string;
-  last_login_at: string | null;
-}
-
-interface PgTokenRow {
-  tenant_id: string;
-  id: string;
-  name: string;
-  token_hash: string;
-  user_id: string | null;
-  role: AppRole;
-  base_role: AppRole;
-  auth_type: 'session' | 'api-key';
-  created_at: string;
-  expires_at: string | null;
-  revoked_at: string | null;
-  last_used_at: string | null;
-}
-
-interface PgStreamTicketRow {
-  tenant_id: string;
-  id: string;
-  ticket_hash: string;
-  channel: StreamTicketChannel;
-  resource_id: string | null;
-  user_id: string;
-  role: AppRole;
-  base_role: AppRole;
-  expires_at: string;
-  created_at: string;
-  used_at: string | null;
-}
-
-interface PgChatRow {
-  tenant_id: string;
-  id: string;
-  title: string;
-  provider_id: string;
-  model_id: string;
-  messages_json: string;
-  created_at: number | string;
-  updated_at: number | string;
-}
-
-interface PgSettingsRow {
-  tenant_id: string;
-  payload_json: string;
-  updated_at: string;
-}
-
-interface PgQuarantineRow {
-  tenant_id: string;
-  id: string;
-  reason: string;
-  raw_payload: string;
-  version_detected: number | string;
-  detected_at: string;
-  recovered_at: string | null;
-}
-
-interface PgWorkspaceRow {
-  tenant_id: string;
-  id: string;
-  name: string;
-  description: string;
-  root_path: string;
-  toolchain: string;
-  budget_json: string;
-  version: number | string;
-  created_at: number | string;
-  updated_at: number | string;
-}
-
-interface PgCollabRow {
-  tenant_id: string;
-  workspace_key: string;
-  doc_id: string;
-  content: string;
-  ydoc_state_base64: string | null;
-  version: number | string;
-  updated_at: number | string;
-}
-
-function mapPgUser(row: PgUserRow): PersistedUserRecord {
-  return {
-    tenantId: row.tenant_id,
-    id: row.id,
-    username: row.username,
-    displayName: row.display_name,
-    role: row.role,
-    passwordSalt: row.password_salt,
-    passwordHash: row.password_hash,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-    ...(row.last_login_at ? { lastLoginAt: row.last_login_at } : {}),
-  };
-}
-
-function mapPgToken(row: PgTokenRow): PersistedTokenRecord {
-  return {
-    tenantId: row.tenant_id,
-    id: row.id,
-    name: row.name,
-    tokenHash: row.token_hash,
-    ...(row.user_id ? { userId: row.user_id } : {}),
-    role: row.role,
-    baseRole: row.base_role,
-    authType: row.auth_type,
-    createdAt: row.created_at,
-    ...(row.expires_at ? { expiresAt: row.expires_at } : {}),
-    ...(row.revoked_at ? { revokedAt: row.revoked_at } : {}),
-    ...(row.last_used_at ? { lastUsedAt: row.last_used_at } : {}),
-  };
-}
-
-function mapPgTicket(row: PgStreamTicketRow): PersistedStreamTicketRecord {
-  return {
-    tenantId: row.tenant_id,
-    id: row.id,
-    ticketHash: row.ticket_hash,
-    channel: row.channel,
-    ...(row.resource_id ? { resourceId: row.resource_id } : {}),
-    userId: row.user_id,
-    role: row.role,
-    baseRole: row.base_role,
-    expiresAt: row.expires_at,
-    createdAt: row.created_at,
-    ...(row.used_at ? { usedAt: row.used_at } : {}),
-  };
-}
-
-function mapPgChat(row: PgChatRow): PersistedChatSessionRecord {
-  return {
-    tenantId: row.tenant_id,
-    id: row.id,
-    title: row.title,
-    providerId: row.provider_id,
-    modelId: row.model_id,
-    messagesJson: row.messages_json,
-    createdAt: Number(row.created_at),
-    updatedAt: Number(row.updated_at),
-  };
-}
-
-function __dirname_fallback(): string {
-  try {
-    return path.dirname(new URL(import.meta.url).pathname);
-  } catch {
-    return path.resolve(process.cwd(), 'server/src/persistence');
-  }
-}
-
-export function listMigrationFiles(): string[] {
-  const localDir = path.resolve(__dirname_fallback(), 'migrations');
-  const fallbackDir = path.resolve(process.cwd(), 'server/src/persistence/migrations');
-  const dir = fs.existsSync(localDir) ? localDir : fallbackDir;
-  if (!fs.existsSync(dir)) return [];
-  return fs
-    .readdirSync(dir)
-    .filter((f) => f.endsWith('.sql'))
-    .sort()
-    .map((f) => path.join(dir, f));
-}
-
-export function loadRlsMigrationSql(): string {
-  const files = listMigrationFiles();
-  return files.map((filePath) => fs.readFileSync(filePath, 'utf-8')).join('\n\n');
-}
+export {
+  listMigrationFiles,
+  loadRlsMigrationSql,
+  type PgClientLike,
+  type PgPoolLike,
+  type PgQueryExecutor,
+  type PgQueryResult,
+};
 
 export class PostgresPersistenceStore implements PersistenceStore {
   public readonly dialect: PersistenceDialect = 'postgres';
@@ -293,10 +121,7 @@ export class PostgresPersistenceStore implements PersistenceStore {
     );
   }
 
-  // =========================================================================
   // Users
-  // =========================================================================
-
   public async listUsers(tenantId: string): Promise<PersistedUserRecord[]> {
     return this.withTenantTransaction(tenantId, async (tx, tid) => {
       const res = await tx.query<PgUserRow>(
@@ -390,10 +215,7 @@ export class PostgresPersistenceStore implements PersistenceStore {
     });
   }
 
-  // =========================================================================
   // Tokens
-  // =========================================================================
-
   public async listTokens(tenantId: string, userId?: string): Promise<PersistedTokenRecord[]> {
     return this.withTenantTransaction(tenantId, async (tx, tid) => {
       const res = userId
@@ -508,9 +330,7 @@ export class PostgresPersistenceStore implements PersistenceStore {
         'UPDATE tokens SET revoked_at = COALESCE(revoked_at, $1) WHERE tenant_id = $2 AND id = $3',
         [revokedAtIso, tid, oldTokenId],
       );
-      if (Number(revoked.rowCount ?? 0) === 0) {
-        return false;
-      }
+      if (Number(revoked.rowCount ?? 0) === 0) return false;
       await tx.query(
         `INSERT INTO tokens (
            tenant_id, id, name, token_hash, user_id, role, base_role, auth_type,
@@ -536,10 +356,7 @@ export class PostgresPersistenceStore implements PersistenceStore {
     });
   }
 
-  // =========================================================================
   // Single-use stream/WS tickets
-  // =========================================================================
-
   public async createStreamTicket(record: PersistedStreamTicketRecord): Promise<void> {
     await this.ensureTenant(record.tenantId);
     await this.withTenantTransaction(record.tenantId, async (tx, tid) => {
@@ -581,8 +398,7 @@ export class PostgresPersistenceStore implements PersistenceStore {
         [tid, ticketHash, channel],
       );
       const row = sel.rows[0];
-      if (!row) return null;
-      if (row.used_at) return null;
+      if (!row || row.used_at) return null;
       if (Date.parse(row.expires_at) <= Date.parse(nowIso)) return null;
       if (row.resource_id && resourceId && row.resource_id !== resourceId) return null;
 
@@ -593,15 +409,11 @@ export class PostgresPersistenceStore implements PersistenceStore {
         [nowIso, tid, row.id],
       );
       if (Number(upd.rowCount ?? 0) !== 1) return null;
-
       return { ...mapPgTicket(row), usedAt: nowIso };
     });
   }
 
-  // =========================================================================
   // Chat Sessions
-  // =========================================================================
-
   public async listChatSessions(tenantId: string): Promise<PersistedChatSessionRecord[]> {
     return this.withTenantTransaction(tenantId, async (tx, tid) => {
       const res = await tx.query<PgChatRow>(
@@ -662,25 +474,16 @@ export class PostgresPersistenceStore implements PersistenceStore {
     });
   }
 
-  // =========================================================================
   // Encrypted Settings & Quarantine
-  // =========================================================================
-
   public async getSettings(tenantId: string): Promise<PersistedSettingsRecord | null> {
     return this.withTenantTransaction(tenantId, async (tx, tid) => {
       const res = await tx.query<PgSettingsRow>(
-        `SELECT tenant_id, payload_json, updated_at
-         FROM user_settings
-         WHERE tenant_id = $1`,
+        'SELECT tenant_id, payload_json, updated_at FROM user_settings WHERE tenant_id = $1',
         [tid],
       );
       const row = res.rows[0];
       if (!row) return null;
-      return {
-        tenantId: row.tenant_id,
-        payloadJson: row.payload_json,
-        updatedAt: row.updated_at,
-      };
+      return { tenantId: row.tenant_id, payloadJson: row.payload_json, updatedAt: row.updated_at };
     });
   }
 
@@ -760,343 +563,16 @@ export class PostgresPersistenceStore implements PersistenceStore {
     });
   }
 
-  // =========================================================================
-  // Durable Workspaces
-  // =========================================================================
-
-  private async hydrateWorkspace(
-    tx: PgQueryExecutor,
-    tid: string,
-    row: PgWorkspaceRow,
-  ): Promise<PersistedWorkspaceSnapshot> {
-    const nodeRes = await tx.query<{ payload_json: string }>(
-      `SELECT payload_json FROM blueprint_nodes
-       WHERE tenant_id = $1 AND workspace_id = $2
-       ORDER BY sort_order ASC`,
-      [tid, row.id],
-    );
-    const claimRes = await tx.query<{
-      node_id: string;
-      user_id: string;
-      user_name: string;
-      user_color: string;
-      claimed_at: number | string;
-      expires_at: number | string;
-      agent_type: AgentType;
-      notes: string | null;
-    }>(
-      `SELECT node_id, user_id, user_name, user_color, claimed_at, expires_at, agent_type, notes
-       FROM node_claims
-       WHERE tenant_id = $1 AND workspace_id = $2`,
-      [tid, row.id],
-    );
-    const claimMap = new Map(claimRes.rows.map((c) => [c.node_id, c]));
-
-    const nodes: BlueprintNode[] = nodeRes.rows.map((nr) => {
-      const parsed = JSON.parse(nr.payload_json) as BlueprintNode;
-      const claimRow = claimMap.get(parsed.id);
-      if (!claimRow) {
-        const { claim: _dropped, ...withoutClaim } = parsed;
-        void _dropped;
-        return withoutClaim;
-      }
-      return normalizeNodeRowToBlueprintNode(parsed, {
-        userId: claimRow.user_id,
-        userName: claimRow.user_name,
-        userColor: claimRow.user_color,
-        claimedAt: Number(claimRow.claimed_at),
-        expiresAt: Number(claimRow.expires_at),
-        agentType: claimRow.agent_type,
-        ...(claimRow.notes !== null ? { notes: claimRow.notes } : {}),
-      });
-    });
-
-    const edgeRes = await tx.query<{
-      id: string;
-      from_node: string;
-      to_node: string;
-      role: EdgeRole;
-      description: string | null;
-    }>(
-      `SELECT id, from_node, to_node, role, description FROM blueprint_edges
-       WHERE tenant_id = $1 AND workspace_id = $2`,
-      [tid, row.id],
-    );
-    const edges: BlueprintEdge[] = edgeRes.rows.map((er) => ({
-      id: er.id,
-      from: er.from_node,
-      to: er.to_node,
-      role: er.role,
-      ...(er.description !== null ? { description: er.description } : {}),
-    }));
-
-    const roadmapRes = await tx.query<{
-      id: string;
-      title: string;
-      description: string;
-      target_node_ids_json: string;
-      completed: boolean;
-      sort_order: number | string;
-    }>(
-      `SELECT id, title, description, target_node_ids_json, completed, sort_order
-       FROM workspace_roadmap
-       WHERE tenant_id = $1 AND workspace_id = $2
-       ORDER BY sort_order ASC`,
-      [tid, row.id],
-    );
-    const roadmap: RoadmapMilestone[] = roadmapRes.rows.map((rr) => ({
-      id: rr.id,
-      title: rr.title,
-      description: rr.description,
-      targetNodeIds: JSON.parse(rr.target_node_ids_json) as string[],
-      completed: Boolean(rr.completed),
-      order: Number(rr.sort_order),
-    }));
-
-    const collabRes = await tx.query<{
-      user_id: string;
-      user_name: string;
-      user_color: string;
-      status: CollaboratorPresence['status'];
-      active_node_id: string | null;
-      last_seen: number | string;
-      client_type: CollaboratorPresence['clientType'];
-    }>(
-      `SELECT user_id, user_name, user_color, status, active_node_id, last_seen, client_type
-       FROM workspace_collaborators
-       WHERE tenant_id = $1 AND workspace_id = $2`,
-      [tid, row.id],
-    );
-    const collaborators: CollaboratorPresence[] = collabRes.rows.map((cr) => ({
-      userId: cr.user_id,
-      userName: cr.user_name,
-      userColor: cr.user_color,
-      status: cr.status,
-      ...(cr.active_node_id ? { activeNodeId: cr.active_node_id } : {}),
-      lastSeen: Number(cr.last_seen),
-      clientType: cr.client_type,
-    }));
-
-    const ledgerRes = await tx.query<{
-      seq: number | string;
-      id: string;
-      timestamp: number | string;
-      author_json: string;
-      type: LedgerEntryType;
-      node_id: string | null;
-      payload_json: string;
-      prev_hash: string;
-      integrity_hash: string;
-    }>(
-      `SELECT seq, id, timestamp, author_json, type, node_id, payload_json, prev_hash, integrity_hash
-       FROM workspace_ledger
-       WHERE tenant_id = $1 AND workspace_id = $2
-       ORDER BY seq ASC`,
-      [tid, row.id],
-    );
-    const ledger: LedgerEntry[] = ledgerRes.rows.map((lr) => ({
-      seq: Number(lr.seq),
-      id: lr.id,
-      timestamp: Number(lr.timestamp),
-      author: JSON.parse(lr.author_json) as LedgerEntry['author'],
-      type: lr.type,
-      ...(lr.node_id ? { nodeId: lr.node_id } : {}),
-      payload: JSON.parse(lr.payload_json) as Record<string, unknown>,
-      prevHash: lr.prev_hash,
-      integrityHash: lr.integrity_hash,
-    }));
-
-    const hydrated: ArchonWorkspace = {
-      id: row.id,
-      name: row.name,
-      description: row.description,
-      rootPath: row.root_path,
-      toolchain: row.toolchain,
-      budget: JSON.parse(row.budget_json) as ArchonWorkspace['budget'],
-      createdAt: Number(row.created_at),
-      updatedAt: Number(row.updated_at),
-      nodes,
-      edges,
-      roadmap,
-      collaborators,
-      ledger,
-    };
-    const migrated = migrateWorkspaceHashesToV2(hydrated, { tenantId: tid });
-    return {
-      workspace: migrated.workspace,
-      version: Number(row.version),
-      lastMigrationReport: migrated.report,
-    };
-  }
-
-  private async writeWorkspaceParts(
-    tx: PgQueryExecutor,
-    tid: string,
-    workspace: ArchonWorkspace,
-    nextVersion: number,
-  ): Promise<void> {
-    await tx.query(
-      `INSERT INTO workspaces (
-         tenant_id, id, name, description, root_path, toolchain, budget_json, version, created_at, updated_at
-       )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-       ON CONFLICT (tenant_id, id) DO UPDATE SET
-         name = EXCLUDED.name,
-         description = EXCLUDED.description,
-         root_path = EXCLUDED.root_path,
-         toolchain = EXCLUDED.toolchain,
-         budget_json = EXCLUDED.budget_json,
-         version = EXCLUDED.version,
-         updated_at = EXCLUDED.updated_at`,
-      [
-        tid,
-        workspace.id,
-        workspace.name,
-        workspace.description,
-        workspace.rootPath,
-        workspace.toolchain,
-        JSON.stringify(workspace.budget),
-        nextVersion,
-        workspace.createdAt,
-        workspace.updatedAt,
-      ],
-    );
-
-    await tx.query('DELETE FROM blueprint_nodes WHERE tenant_id = $1 AND workspace_id = $2', [tid, workspace.id]);
-    await tx.query('DELETE FROM node_claims WHERE tenant_id = $1 AND workspace_id = $2', [tid, workspace.id]);
-
-    for (let idx = 0; idx < workspace.nodes.length; idx++) {
-      const node = workspace.nodes[idx]!;
-      const { claim, ...nodeWithoutClaim } = node;
-      await tx.query(
-        `INSERT INTO blueprint_nodes (tenant_id, workspace_id, id, payload_json, sort_order)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [tid, workspace.id, node.id, JSON.stringify(nodeWithoutClaim), idx],
-      );
-      if (claim) {
-        const expiresAt = claim.expiresAt ?? claim.claimedAt + 1_800_000;
-        await tx.query(
-          `INSERT INTO node_claims (
-             tenant_id, workspace_id, node_id, user_id, user_name, user_color,
-             claimed_at, expires_at, agent_type, notes
-           )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-          [
-            tid,
-            workspace.id,
-            node.id,
-            claim.userId,
-            claim.userName,
-            claim.userColor,
-            claim.claimedAt,
-            expiresAt,
-            claim.agentType,
-            claim.notes ?? null,
-          ],
-        );
-      }
-    }
-
-    await tx.query('DELETE FROM blueprint_edges WHERE tenant_id = $1 AND workspace_id = $2', [tid, workspace.id]);
-    for (const edge of workspace.edges) {
-      await tx.query(
-        `INSERT INTO blueprint_edges (tenant_id, workspace_id, id, from_node, to_node, role, description)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [tid, workspace.id, edge.id, edge.from, edge.to, edge.role, edge.description ?? null],
-      );
-    }
-
-    await tx.query('DELETE FROM workspace_roadmap WHERE tenant_id = $1 AND workspace_id = $2', [tid, workspace.id]);
-    for (const [idx, m] of workspace.roadmap.entries()) {
-      await tx.query(
-        `INSERT INTO workspace_roadmap (
-           tenant_id, workspace_id, id, title, description, target_node_ids_json, completed, sort_order
-         )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [
-          tid,
-          workspace.id,
-          m.id,
-          m.title,
-          m.description,
-          JSON.stringify(m.targetNodeIds),
-          Boolean(m.completed),
-          m.order ?? idx,
-        ],
-      );
-    }
-
-    await tx.query('DELETE FROM workspace_collaborators WHERE tenant_id = $1 AND workspace_id = $2', [tid, workspace.id]);
-    for (const c of workspace.collaborators) {
-      await tx.query(
-        `INSERT INTO workspace_collaborators (
-           tenant_id, workspace_id, user_id, user_name, user_color, status, active_node_id, last_seen, client_type
-         )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [
-          tid,
-          workspace.id,
-          c.userId,
-          c.userName,
-          c.userColor,
-          c.status,
-          c.activeNodeId ?? null,
-          c.lastSeen,
-          c.clientType,
-        ],
-      );
-    }
-
-    for (const entry of workspace.ledger) {
-      await tx.query(
-        `INSERT INTO workspace_ledger (
-           tenant_id, workspace_id, seq, id, timestamp, author_json, type, node_id, payload_json, prev_hash, integrity_hash
-         )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
-         ON CONFLICT (tenant_id, workspace_id, seq) DO NOTHING`,
-        [
-          tid,
-          workspace.id,
-          entry.seq,
-          entry.id,
-          entry.timestamp,
-          JSON.stringify(entry.author),
-          entry.type,
-          entry.nodeId ?? null,
-          JSON.stringify(entry.payload),
-          entry.prevHash,
-          entry.integrityHash,
-        ],
-      );
-    }
-  }
-
+  // Durable Workspaces (all executed strictly inside withTenantTransaction for RLS)
   public async listWorkspaces(tenantId: string): Promise<PersistedWorkspaceSnapshot[]> {
-    return this.withTenantTransaction(tenantId, async (tx, tid) => {
-      const res = await tx.query<PgWorkspaceRow>(
-        'SELECT * FROM workspaces WHERE tenant_id = $1 ORDER BY created_at ASC',
-        [tid],
-      );
-      const out: PersistedWorkspaceSnapshot[] = [];
-      for (const row of res.rows) {
-        out.push(await this.hydrateWorkspace(tx, tid, row));
-      }
-      return out;
-    });
+    return this.withTenantTransaction(tenantId, (tx, tid) => listPgWorkspacesInTx(tx, tid));
   }
 
   public async getWorkspace(
     tenantId: string,
     workspaceId: string,
   ): Promise<PersistedWorkspaceSnapshot | null> {
-    return this.withTenantTransaction(tenantId, async (tx, tid) => {
-      const res = await tx.query<PgWorkspaceRow>(
-        'SELECT * FROM workspaces WHERE tenant_id = $1 AND id = $2',
-        [tid, workspaceId],
-      );
-      const row = res.rows[0];
-      return row ? this.hydrateWorkspace(tx, tid, row) : null;
-    });
+    return this.withTenantTransaction(tenantId, (tx, tid) => getPgWorkspaceInTx(tx, tid, workspaceId));
   }
 
   public async createWorkspace(
@@ -1104,24 +580,7 @@ export class PostgresPersistenceStore implements PersistenceStore {
     workspace: ArchonWorkspace,
   ): Promise<PersistedWorkspaceSnapshot> {
     await this.ensureTenant(tenantId);
-    return this.withTenantTransaction(tenantId, async (tx, tid) => {
-      const check = await tx.query<{ version: number | string }>(
-        'SELECT version FROM workspaces WHERE tenant_id = $1 AND id = $2',
-        [tid, workspace.id],
-      );
-      if (check.rows[0]) {
-        throw new Error('WORKSPACE_ALREADY_EXISTS');
-      }
-      await this.writeWorkspaceParts(tx, tid, workspace, DEFAULT_WORKSPACE_VERSION_FALLBACK);
-      const saved = await tx.query<PgWorkspaceRow>(
-        'SELECT * FROM workspaces WHERE tenant_id = $1 AND id = $2',
-        [tid, workspace.id],
-      );
-      if (saved.rows[0]) {
-        return this.hydrateWorkspace(tx, tid, saved.rows[0]);
-      }
-      return { workspace, version: DEFAULT_WORKSPACE_VERSION_FALLBACK };
-    });
+    return this.withTenantTransaction(tenantId, (tx, tid) => createPgWorkspaceInTx(tx, tid, workspace));
   }
 
   public async saveWorkspace(
@@ -1130,26 +589,9 @@ export class PostgresPersistenceStore implements PersistenceStore {
     expectedVersion?: number,
   ): Promise<PersistedWorkspaceSnapshot> {
     await this.ensureTenant(tenantId);
-    return this.withTenantTransaction(tenantId, async (tx, tid) => {
-      const existing = await tx.query<{ version: number | string }>(
-        'SELECT version FROM workspaces WHERE tenant_id = $1 AND id = $2 FOR UPDATE',
-        [tid, workspace.id],
-      );
-      const currentVersion = existing.rows[0] ? Number(existing.rows[0].version) : 0;
-      if (expectedVersion !== undefined && currentVersion !== expectedVersion) {
-        throw new Error('WORKSPACE_VERSION_CONFLICT');
-      }
-      const nextVersion = currentVersion + 1;
-      await this.writeWorkspaceParts(tx, tid, workspace, nextVersion);
-      const saved = await tx.query<PgWorkspaceRow>(
-        'SELECT * FROM workspaces WHERE tenant_id = $1 AND id = $2',
-        [tid, workspace.id],
-      );
-      if (saved.rows[0]) {
-        return this.hydrateWorkspace(tx, tid, saved.rows[0]);
-      }
-      return { workspace, version: nextVersion };
-    });
+    return this.withTenantTransaction(tenantId, (tx, tid) =>
+      savePgWorkspaceInTx(tx, tid, workspace, expectedVersion),
+    );
   }
 
   public async reconcileExpiredClaims(
@@ -1157,53 +599,9 @@ export class PostgresPersistenceStore implements PersistenceStore {
     workspaceId?: string,
     nowMs = Date.now(),
   ): Promise<string[]> {
-    return this.withTenantTransaction(tenantId, async (tx, tid) => {
-      const rowsRes = workspaceId
-        ? await tx.query<{ workspace_id: string; node_id: string; payload_json: string }>(
-            `SELECT nc.workspace_id, nc.node_id, bn.payload_json
-             FROM node_claims nc
-             JOIN blueprint_nodes bn
-               ON bn.tenant_id = nc.tenant_id AND bn.workspace_id = nc.workspace_id AND bn.id = nc.node_id
-             WHERE nc.tenant_id = $1 AND nc.workspace_id = $2 AND nc.expires_at <= $3`,
-            [tid, workspaceId, nowMs],
-          )
-        : await tx.query<{ workspace_id: string; node_id: string; payload_json: string }>(
-            `SELECT nc.workspace_id, nc.node_id, bn.payload_json
-             FROM node_claims nc
-             JOIN blueprint_nodes bn
-               ON bn.tenant_id = nc.tenant_id AND bn.workspace_id = nc.workspace_id AND bn.id = nc.node_id
-             WHERE nc.tenant_id = $1 AND nc.expires_at <= $2`,
-            [tid, nowMs],
-          );
-
-      const expired: string[] = [];
-      const touched = new Set<string>();
-      for (const r of rowsRes.rows) {
-        expired.push(`${r.workspace_id}:${r.node_id}`);
-        touched.add(r.workspace_id);
-        const nodeObj = JSON.parse(r.payload_json) as BlueprintNode;
-        const resetNode: BlueprintNode = {
-          ...nodeObj,
-          status: nodeObj.status === 'kernel_verified' ? 'kernel_verified' : 'unproven',
-        };
-        await tx.query(
-          'UPDATE blueprint_nodes SET payload_json = $1 WHERE tenant_id = $2 AND workspace_id = $3 AND id = $4',
-          [JSON.stringify(resetNode), tid, r.workspace_id, r.node_id],
-        );
-        await tx.query(
-          'DELETE FROM node_claims WHERE tenant_id = $1 AND workspace_id = $2 AND node_id = $3',
-          [tid, r.workspace_id, r.node_id],
-        );
-      }
-
-      for (const wsId of touched) {
-        await tx.query(
-          'UPDATE workspaces SET updated_at = $1, version = version + 1 WHERE tenant_id = $2 AND id = $3',
-          [nowMs, tid, wsId],
-        );
-      }
-      return expired;
-    });
+    return this.withTenantTransaction(tenantId, (tx, tid) =>
+      reconcilePgExpiredClaimsInTx(tx, tid, workspaceId, nowMs),
+    );
   }
 
   public async appendWorkspaceLedgerEntry(
@@ -1211,45 +609,12 @@ export class PostgresPersistenceStore implements PersistenceStore {
     workspaceId: string,
     entry: LedgerEntry,
   ): Promise<LedgerEntry> {
-    return this.withTenantTransaction(tenantId, async (tx, tid) => {
-      const wsRes = await tx.query<{ id: string }>(
-        'SELECT id FROM workspaces WHERE tenant_id = $1 AND id = $2 FOR UPDATE',
-        [tid, workspaceId],
-      );
-      if (!wsRes.rows[0]) {
-        throw new Error('WORKSPACE_NOT_FOUND');
-      }
-      await tx.query(
-        `INSERT INTO workspace_ledger (
-           tenant_id, workspace_id, seq, id, timestamp, author_json, type, node_id, payload_json, prev_hash, integrity_hash
-         )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-        [
-          tid,
-          workspaceId,
-          entry.seq,
-          entry.id,
-          entry.timestamp,
-          JSON.stringify(entry.author),
-          entry.type,
-          entry.nodeId ?? null,
-          JSON.stringify(entry.payload),
-          entry.prevHash,
-          entry.integrityHash,
-        ],
-      );
-      await tx.query(
-        'UPDATE workspaces SET updated_at = $1, version = version + 1 WHERE tenant_id = $2 AND id = $3',
-        [entry.timestamp, tid, workspaceId],
-      );
-      return entry;
-    });
+    return this.withTenantTransaction(tenantId, (tx, tid) =>
+      appendPgWorkspaceLedgerEntryInTx(tx, tid, workspaceId, entry),
+    );
   }
 
-  // =========================================================================
   // Collab Snapshots
-  // =========================================================================
-
   public async getCollabSnapshot(
     tenantId: string,
     workspaceKey: string,

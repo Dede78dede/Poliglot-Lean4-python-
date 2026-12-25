@@ -11,10 +11,16 @@ import type { AiSuggestionRequest, AiSuggestion } from '../../../../shared/ai/ai
 import type { StorageResult } from '../../../types/storage';
 import { PROVIDER_CAPABILITIES_MAP, type ProviderCapabilities } from './provider-capabilities';
 
+function requireDeepSeekCapabilities(): ProviderCapabilities {
+  const caps = PROVIDER_CAPABILITIES_MAP['deepseek'];
+  if (!caps) throw new Error('Missing capability entry for provider "deepseek".');
+  return caps;
+}
+
 export class DeepSeekProvider extends BaseFreeLlmProvider {
   public readonly id = 'deepseek';
   public readonly name = 'DeepSeek V3 / R1';
-  public readonly capabilities: ProviderCapabilities = PROVIDER_CAPABILITIES_MAP['deepseek']!;
+  public readonly capabilities: ProviderCapabilities = requireDeepSeekCapabilities();
   public readonly config: FreeProviderConfig = {
     providerId: 'deepseek',
     name: 'DeepSeek',

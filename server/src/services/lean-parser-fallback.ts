@@ -20,6 +20,80 @@ export interface LeanSyntaxParseResult {
  * - Does NOT resolve external package imports or verify mathematical proofs.
  * - verified is ALWAYS strictly false.
  */
+interface DelimiterScanState {
+  parenDepth: number;
+  bracketDepth: number;
+  braceDepth: number;
+  inBlockComment: boolean;
+}
+
+const DELIMITER_DELTA: Readonly<Record<string, { key: 'parenDepth' | 'bracketDepth' | 'braceDepth'; delta: number }>> = {
+  '(': { key: 'parenDepth', delta: 1 },
+  ')': { key: 'parenDepth', delta: -1 },
+  '[': { key: 'bracketDepth', delta: 1 },
+  ']': { key: 'bracketDepth', delta: -1 },
+  '{': { key: 'braceDepth', delta: 1 },
+  '}': { key: 'braceDepth', delta: -1 },
+};
+
+function scanLeanLineDelimiters(
+  line: string,
+  filePath: string,
+  lineNumber: number,
+  state: DelimiterScanState,
+  errors: string[],
+): void {
+  if (line.trim().startsWith('--')) return;
+
+  for (let i = 0; i < line.length; i++) {
+    const pair = i < line.length - 1 ? `${line[i]}${line[i + 1]}` : '';
+    if (pair === '/-') {
+      state.inBlockComment = true;
+      i++;
+      continue;
+    }
+    if (pair === '-/') {
+      state.inBlockComment = false;
+      i++;
+      continue;
+    }
+    if (state.inBlockComment) continue;
+
+    const char = line[i];
+    if (char === undefined) continue;
+    const change = DELIMITER_DELTA[char];
+    if (!change) continue;
+
+    state[change.key] += change.delta;
+    if (state[change.key] < 0) {
+      errors.push(`${filePath}:${lineNumber}: Unmatched closing delimiter "${char}".`);
+      state.parenDepth = Math.max(0, state.parenDepth);
+      state.bracketDepth = Math.max(0, state.bracketDepth);
+      state.braceDepth = Math.max(0, state.braceDepth);
+    }
+  }
+}
+
+function scanLeanFileDelimiters(file: { readonly path: string; readonly content: string }, errors: string[]): void {
+  const lines = file.content.split('\n');
+  const state: DelimiterScanState = {
+    parenDepth: 0,
+    bracketDepth: 0,
+    braceDepth: 0,
+    inBlockComment: false,
+  };
+
+  for (let lineNum = 0; lineNum < lines.length; lineNum++) {
+    scanLeanLineDelimiters(lines[lineNum] ?? '', file.path, lineNum + 1, state, errors);
+  }
+
+  if (state.parenDepth !== 0 || state.bracketDepth !== 0 || state.braceDepth !== 0) {
+    errors.push(
+      `${file.path}: End of file reached with unclosed delimiters (parentheses: ${state.parenDepth}, brackets: ${state.bracketDepth}, braces: ${state.braceDepth}).`,
+    );
+  }
+}
+
 export function parseLeanProjectSyntax(
   files: readonly { readonly path: string; readonly content: string }[],
 ): LeanSyntaxParseResult {
@@ -29,59 +103,7 @@ export function parseLeanProjectSyntax(
     if (!file.path.endsWith('.lean') && file.path !== 'lakefile.lean') {
       continue;
     }
-
-    const lines = file.content.split('\n');
-    let parenDepth = 0;
-    let bracketDepth = 0;
-    let braceDepth = 0;
-    let inBlockComment = false;
-
-    for (let lineNum = 0; lineNum < lines.length; lineNum++) {
-      const line = lines[lineNum] ?? '';
-      const trimmed = line.trim();
-
-      if (trimmed.startsWith('--')) continue; // single-line comment
-
-      for (let i = 0; i < line.length; i++) {
-        // Block comment check
-        if (i < line.length - 1 && line[i] === '/' && line[i + 1] === '-') {
-          inBlockComment = true;
-          i++;
-          continue;
-        }
-        if (i < line.length - 1 && line[i] === '-' && line[i + 1] === '/') {
-          inBlockComment = false;
-          i++;
-          continue;
-        }
-        if (inBlockComment) continue;
-
-        const char = line[i];
-        if (char === undefined) continue;
-        if (char === '(') parenDepth++;
-        else if (char === ')') parenDepth--;
-        else if (char === '[') bracketDepth++;
-        else if (char === ']') bracketDepth--;
-        else if (char === '{') braceDepth++;
-        else if (char === '}') braceDepth--;
-
-        if (parenDepth < 0 || bracketDepth < 0 || braceDepth < 0) {
-          errors.push(
-            `${file.path}:${lineNum + 1}: Unmatched closing delimiter "${char}".`,
-          );
-          // reset to prevent cascades
-          parenDepth = Math.max(0, parenDepth);
-          bracketDepth = Math.max(0, bracketDepth);
-          braceDepth = Math.max(0, braceDepth);
-        }
-      }
-    }
-
-    if (parenDepth !== 0 || bracketDepth !== 0 || braceDepth !== 0) {
-      errors.push(
-        `${file.path}: End of file reached with unclosed delimiters (parentheses: ${parenDepth}, brackets: ${bracketDepth}, braces: ${braceDepth}).`,
-      );
-    }
+    scanLeanFileDelimiters(file, errors);
   }
 
   return {

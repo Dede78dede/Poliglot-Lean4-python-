@@ -218,12 +218,12 @@ describe('CI #25 Branch Closure — Lean Router', () => {
 
     const validDigest = sha256Hex('theorem clean : True := trivial');
 
-    // Whitespace-only code with no files -> unconfirmed early exit
+    // Whitespace-only code with no files -> rejected with RFC 9457 HTTP 400
     const emptyRes = await request(app)
       .post('/api/v1/lean/consensus')
       .send(makeBaseConsensusBody(validDigest, { code: '   ' }));
-    expect(emptyRes.status).toBe(200);
-    expect(emptyRes.body.verdict).toBe('unconfirmed');
+    expect(emptyRes.status).toBe(400);
+    expect(emptyRes.body.type).toContain('invalid-consensus-payload');
 
     // Invalid SHA-256 digest format
     const badDigestRes = await request(app)

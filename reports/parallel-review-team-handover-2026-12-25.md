@@ -1,0 +1,296 @@
+# Handover per il Team di Revisione Parallelo — Checkpoint Pre-Fase 5 (`2.3.0-rc`)
+
+- **Data**: `2026-12-25`
+- **Repository**: `Dede78dede/Poliglot-Lean4-python-` (Polyglot Code Studio)
+- **Versione corrente**: `2.3.0-rc`
+- **Stato di rilascio**: **`HOLD`** (nessun rilascio GA fino al superamento di **Fase 5** e **Fase 6** su un unico commit SHA immutabile)
+- **Target di piattaforma ufficiale**: `linux-x64`
+- **`SonarCloud`**: **`EXCLUDED`** (non toccato `.github/workflows/sonar.yml`; nessuna suppression o claim Sonar)
+- **`package-lock.json`**: **100% read-only / invariato**
+  - SHA-256 verificato: `2d6140173b7e7354d957e4c9a62a9dce482edc4cd59e1e515549065b8941bcbf`
+  - Stato corrente: `lockfileVersion: 3`, `724` entry, `28` pin di produzione esatti, `130` entry prive di `integrity`/`resolved` (da rigenerare esclusivamente in **Fase 5** senza `--package-lock-only`)
+- **Replay Lean esterno**: opzionale salvo `REQUIRE_LEAN_REPLAY=true`
+
+---
+
+## 1. Riepilogo Esecutivo
+
+Tutte le attività locali previste dalle **Fasi 0–4** del piano di rilascio sono **completate e verificate localmente**. Il repository è pronto per:
+
+1. **Analisi indipendente del team di revisione parallelo** sulle modifiche strutturali, di sicurezza, persistenza, collaborazione, MCP, runner e CI.
+2. **Esecuzione esterna di Fase 5** (rigenerazione pulita di `package-lock.json` su Node 22 / `npm@10.8.2` + rigenerazione SBOM + promozione `--strict-integrity` in CI).
+3. **Esecuzione esterna di Fase 6** (esecuzione completa di tutti i job CI e gate Docker/Playwright/coverage su un unico `TARGET_SHA` immutabile).
+
+---
+
+## 2. Riepilogo delle Modifiche (Fasi 0–4)
+
+### Fase 0 — Fix CI, Audit, Collaborazione e Bundle
+- **`/server/src/services/collaboration/hocuspocus-server.ts`**: corretti i riferimenti diretti a `options.*` in `createInternalRoomShell` (`fnsParamsOver7: 2 → 0`).
+- **`/scripts/audit-multilayer.ts`**: escluso `server/src/routes/helpers/` dal conteggio `fatRoutes`; allineati i target `mypy` del Layer 5 con il job `python-qa` di `ci.yml`.
+- **`/.github/workflows/meta-scan.yml`, `mutation.yml`, `codeql.yml`**: pinnati `actions/checkout` e `actions/setup-node` usando gli SHA già verificati in `ci.yml`:
+  - `actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2`
+  - `actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0`
+  - Aggiunto step di build client+server prima di `audit:full` in `meta-scan.yml`.
+- **`/.github/workflows/ci.yml` (`playwright-w4-collab`)**: aggiunto `CORS_ORIGINS: http://127.0.0.1:3000` e `npx --yes playwright install-deps chromium`.
+- **`/server.ts`**: aggiunto `resolveServerPort(rawPort = process.env.PORT)` (validazione range `1..65535`, fallback `3000`).
+
+### Fase 1 — Eliminazione Non-Null Assertion e Cleanup Catch Vuoti
+- Eliminati tutti i **`22`** `nonNullAssertions` (`22 → 0`): `9` client, `7` server, `6` shared.
+- Corretto codice errore in `server/src/routes/notebook.ts:91` (`'RESOURCE_NOT_FOUND'`).
+- Eliminati entrambi i blocchi `emptyCatchCleanup` (`2 → 0`): `src/components/debug/DebugModeDrawer.tsx`, `server/src/services/session-manager.ts`.
+- Mantenuti i 2 commenti `eslint-disable` WAI-ARIA giustificati (`DesktopWorkspaceLayout.tsx:99`, `SidePanel.tsx:167`).
+- **Misurazione `exactOptionalPropertyTypes: true` (dry run, NON attivato su root/server)**:
+  - `server`: **`106`** errori
+  - `root`: **`147`** errori
+  - Totale debito post-GA: **`253`** errori
+  - Mantenuti `strict: true` e `noUncheckedIndexedAccess: true` su tutte e 3 le configurazioni tsconfig; `exactOptionalPropertyTypes: true` resta attivo su `tsconfig.app.json`.
+
+### Fase 2 — Riduzione Complessità (`CC > 25`), Fat Hooks e Fat Routes
+- Estratti helper per eliminare tutte le funzioni con `CC > 25` (`CC>25 → 0`):
+  - `lean-parser-fallback.ts`, `config-repository.ts`, `lean-lexical-preflight.ts`, `symbol-service.ts`, `lean-project-runner.ts`, `bridge-envelope-registry.ts`.
+- Decomposti hook e route pesanti (`fatHooks: 2 → 0`, `fatRoutes: 5 → 0`):
+  - `useAutoCorrection.ts` → `autoCorrectionHelpers.ts`
+  - `usePyodide.ts` → `pyodideWorkerController.ts`
+  - `server/src/routes/chat.ts` → `helpers/chat-helpers.ts`
+  - `server/src/routes/contracts.ts` → `helpers/contracts-helpers.ts`
+
+### Fase 3 — Decomposizione dei Moduli Monolitici Principali
+- `src/components/chat/ChatPanel.tsx` (`461`L) → `ChatPanelParts.tsx` (`423`L)
+- `src/services/storage/github-provider.ts` (`397`L) → `github-git-ops.ts` (`297`L)
+- `shared/mcp/lean-beam-client.ts` (`509`L) → `lean-beam-protocol.ts` (`415`L)
+- `server/src/services/collaboration/hocuspocus-server.ts` (`617`L) → `hocuspocus-persistence.ts` (`224`L) + spostati `wireCollabSocket` e `attachCollabUpgradeHandler` in `hocuspocus-helpers.ts` (`650`L)
+- `server/src/services/mcp/mcp-server.ts` (`528`L) → `mcp-proposals.ts` (`739`L; tutti gli export pubblici riesportati da `mcp-server.ts`)
+- `server/src/persistence/sqlite-persistence.ts` (`678`L) → `sqlite-schema.ts` (`394`L) + `sqlite-workspace-dao.ts` (`540`L)
+- `server/src/persistence/postgres-persistence.ts` (`705`L) → `postgres-mappers.ts` (`210`L) + `postgres-workspace-dao.ts` (`517`L; preservati al 100% i boundary RLS `withTenantTransaction` con `SELECT set_config('app.tenant_id', $1, true)`)
+- Aggiornati **3 test di source-scanning** per includere i nuovi file estratti:
+  - `/tests/phase-14/suite-168-modular-ide-workspace.test.ts` (`src/components/shell/AppShellSections.tsx`)
+  - `/tests/phase-14/suite-169-touch-usability-and-navigation.test.ts` (`AppShellSections.tsx`, `NavigationDrawerParts.tsx`)
+  - `/tests/phase-14/suite-171-epistemic-authority.test.ts` (`server/src/services/mcp/mcp-proposals.ts`)
+
+### Fase 4 — Refactoring Runner Daemon e Profilo Compose CI
+- **`/server/src/runners/lean-runner-daemon.ts`** (CC `43 → <15`):
+  - Estratto `/server/src/runners/lean-runner-audit.ts`.
+  - Decomposta `handleBuildRequest` in `authorizeBuildRequest`, `parseAndValidateBuildRequest`, `parseExpectedTargets`, `resolveBuildAxiomEnvelope`.
+  - Mantenuta strict allowlist in `buildLeanSubprocessEnv` (zero forwarding dell'environment padre).
+  - Risolti `normalizeExitCode` (`ExecFileException.code` nullable) e `ValidatedBuildRequest.expectedTargets` per `exactOptionalPropertyTypes`.
+  - Rigenerato bundle `docker/lean-runner/server.mjs` (`26.7 KB`).
+- **`/server/src/runners/femev-runner-daemon.ts`** (CC `35 → <10`):
+  - Estratti `authorizeFemevRequest`, `parseRunAtRequest`, `handleFemevHealth`, `handleFemevReadyz`, `handleFemevRunAt`.
+  - Rigenerato bundle `docker/femev-runner/server.mjs` (`10.2 KB`).
+- **`/docker-compose.ci.yml`**: aggiunto override dimensionato per runner GitHub `ubuntu-latest` (`16 GB` RAM / `4 vCPU`):
+  - `studio`: `1536M / 1.0 vCPU`
+  - `kimina-backend`: `4G / 1.0 vCPU`
+  - `lean-runner`: `5G / 1.5 vCPU`
+  - `pantograph`: `3584M / 0.5 vCPU`
+  - Totale allocato: `14 GB / 4.0 vCPU` (documentata l'opzione self-hosted `34 GB` / 8 toolchain per parità di produzione).
+- **`/scripts/ci-docker-gate.sh`**: aggiunto `READYZ_TIMEOUT_SEC` (default `120`s invece di `60`s) e flag opzionale `CI_RESOURCE_PROFILE=true` che applica `-f docker-compose.ci.yml`.
+
+---
+
+## 3. Confronto Metriche Prima / Dopo (`audit:full`)
+
+| Metrica | Baseline Pre-Fase 0 (`2026-12-25T15:30:11.643Z`) | Finale Fasi 0–4 (`2026-12-25T18:04:48.745Z`) | Delta |
+| --- | ---: | ---: | ---: |
+| Stato globale | `WARN` | `WARN` | Invariato (debito residuo advisory/medium) |
+| Critical | `0` | `0` | `0` |
+| High | `0` | `0` | `0` |
+| Medium | `75` | **`64`** | **`-11`** |
+| Advisory | `93` | **`60`** | **`-33`** |
+| Layer 1 (Complessità / Struttura) | `M:75 A:60` | `M:64 A:56` | `M:-11, A:-4` |
+| Layer 2 (Tipi / Igiene) | `A:26` | **`A:4`** | **`-22`** |
+| Layer 3 (Architettura / Coupling) | `A:7` | **`PASS (0)`** | **`-7`** |
+| Layer 4 (Build & Bundle) | — | **`PASS (0)`** | Verde |
+| Layer 5 (Python QA esteso) | — | **`SKIPPED-ENV`** | `ruff`/`mypy`/`pytest` assenti localmente |
+| Layer 6 (Contratti & Test Inventory) | — | **`PASS (0)`** | Verde (`241` file test, `36` script) |
+| Layer 7 (Governance & Sicurezza) | `PASS` | **`PASS (0)`** | Verde |
+| `filesOver650` | `12` | **`9`** | `-3` (inclusi i 4 registri SSOT dichiarativi) |
+| `fnsCcOver25` | `8` | **`0`** | **`-8`** |
+| `fnsParamsOver7` | `2` | **`0`** | **`-2`** |
+| `nonNullAssertions` | `22` | **`0`** | **`-22`** |
+| `emptyCatchCleanup` | `2` | **`0`** | **`-2`** |
+| `fatRoutes` | `5` | **`0`** | **`-5`** |
+| `fatHooks` | `2` | **`0`** | **`-2`** |
+
+### Dettaglio Layer Finale (`2026-12-25T18:04:48.745Z`)
+- **Layer 1**: `551` file (`98010` LOC), `4805` funzioni, `>80L=184`, `>150L=55`, `CC>15=70`, `CC>25=0`, `emptyCatch=56` (`cleanup=0`, `expected=56`, `other=0`, `swallowed=0`, `undocumented=0`), `asyncEffectNoCancel=0`, `fnsParamsOver7=0`, `filesOver400=43`, `filesOver650=9`.
+- **Layer 2**: `any=0`, `asUnknownAs=0`, `nonNull=0`, `tsIgnore=0`, `eslintDisable=2` (`0` unjustified), `console=0`, `rawRegExp=0`, `tsconfigParityGaps=2` (`exactOptionalPropertyTypes` disattivato su `root` e `server`).
+- **Layer 3**: `crossLayerImports=0`, `fatRoutes=0`, `fatHooks=0`.
+- **Layer 4 (`reports/bundle-post-15.json`)**: **PASS**
+  - Main Entry: `3.53 KB` gzip (`<= 180 KB`)
+  - Total JS: `391.71 KB` gzip (`22` chunk JS, `17` route chunk; legacy `290 KB` advisory ritirato)
+  - O1 Max Chunk: `55.65 KB` gzip (`<= 100 KB`)
+  - O2 Init Load: `218.1 KB` / audit `218.11 KB` gzip (`<= 220 KB`, `7` script iniziali)
+  - O3 Delta: `0 KB` (`<= 0.5 KB`)
+  - Client bundle leaks: `0`
+  - Artifact server/runner: `dist-server/server.mjs` (`1153.9 KB`), `docker/lean-runner/server.mjs` (`26.7 KB`), `docker/femev-runner/server.mjs` (`10.2 KB`).
+- **Top 10 Hotspot residui** (nessuna funzione oltre `CC=25`, max `CC=24`):
+  `AuthModal.tsx` (`71.3`), `ProjectDiscoveryModal.tsx` (`69.8`), `FileExplorer.tsx` (`68.9`), `pyodide.worker.ts` (`67.6`), `DesktopWorkspaceLayout.tsx` (`67`), `useWorkbenchOverlays.ts` (`67`), `CommandPalette.tsx` (`65.9`), `EditorPane.tsx` (`65.4`), `verification-formula.ts` (`65.4`), `tier5-cold-storage.ts` (`65.1`).
+
+---
+
+## 4. Matrice Verifiche Locali Eseguite vs Pendenti Esterne
+
+### Verificato Localmente (PASS — `2026-12-25`)
+| Verifica | Esito | Dettagli |
+| --- | --- | --- |
+| `compile_applet` | **PASS** | Compilazione pulita |
+| `lint_applet` | **PASS** | `tsc --noEmit` (root/app/server) + `eslint src server shared server.ts scripts`, 0 errori |
+| `npm run build && npm run build:server && npm run build:runners && npm run bundle:measure` | **PASS** | Client, server (`1153.9 KB`), lean-runner (`26.7 KB`), femev-runner (`10.2 KB`), budget PASS |
+| `bash -n scripts/ci-docker-gate.sh` | **PASS** | Sintassi shell valida |
+| Runner unit tests (3 file mirati) | **PASS** | `p0-consensus-xor-and-runner-env`, `sprint2-docker-gate-contracts`, `backend-runners-and-docker` (`18/18`) |
+| `npm test` | **PASS** | Exit 0, incluse suite aggiornate `168`, `169`, `171` |
+| `npm run test:extended` | **PASS** | `28/28` suite, `137` check (`11480ms`) |
+| `npm run test:phase15` | **PASS** | `4/4` suite, `21` check (`73144ms`; Suite 201: `29` router, `50` entry, `27` mounted, `53` endpoint; Suite 203: `285` moduli, `113/131` UI, `18` esclusioni, `0` orfani; Suite 204: `419/553` module-load, `0` `server.listen`) |
+| `npm run test:mcp` | **PASS** | `6/6` sub-test (Suite 156) |
+| `npm run check:version` | **PASS** | `2.3.0-rc`, `7` artefatti allineati |
+| `npm run check:node-toolchain` | **PASS** | `v22.24.0`, `8` file allineati |
+| `npm run check-flag-expiry:strict` | **PASS** | `50` flag attivi, `14` archiviati, `0` scaduti |
+| `npm run check:py-pep` | **PASS** | `9` file Python, `0` errori, `0` warning |
+| `python3 scripts/verify-python-contracts.py` | **PASS** | `14/14` (`0.067s`, `stdlib-ast-parity`) |
+| `npm run contracts:check` | **PASS** | Zod ↔ Pydantic v2 ↔ OpenAPI 3.1.0 |
+| `npm run check:no-skips` | **PASS** | `0` skip/todo/focused/coverage-ignore |
+| `npm run scan:secrets` | **PASS** | `0` leak su `910` file tracciati |
+| `npm run test:security:lockfile-policy` | **PASS** | `10/10` |
+| `bash scripts/seal-integrity-sweep.sh` | **PASS** | `0` violazioni |
+| `npm run audit:full` | **WARN (exit 0)** | `C:0 H:0 M:64 A:60`, `L3/L4/L6/L7 PASS`, `L5 SKIPPED-ENV` |
+| `sha256sum package-lock.json` | **PASS** | `2d6140173b7e7354d957e4c9a62a9dce482edc4cd59e1e515549065b8941bcbf` |
+
+### Pendente Esterno (Fasi 5–6)
+- **Fase 5**: rigenerazione pulita di `package-lock.json` (rimozione delle `130` entry senza `integrity`/`resolved`), SBOM rigenerato, promozione `--strict-integrity` in `ci.yml`.
+- **Fase 6**: `verify` (con `--strict-integrity`), `python-qa` (`ruff`, `mypy`, `pytest` reali), `npm run test:coverage` (generazione `coverage-summary.json`), `release-provenance-g0`, `docker-integration-g1-g2`, `playwright-w4-collab`, e opzionale `lean-external-replay`.
+
+---
+
+## 5. Checklist per il Team di Revisione Parallelo
+
+Verificare in modalità read-only e indipendente i seguenti perimetri critici:
+
+1. **Sicurezza Runner & Env Allowlist**
+   - `server/src/runners/lean-runner-daemon.ts` e `server/src/runners/lean-runner-audit.ts`: confermare allowlist rigorosa in `buildLeanSubprocessEnv`, autorizzazione fail-closed (`authorizeBuildRequest`), validazione target (`parseExpectedTargets`) e integrità di `docker/lean-runner/server.mjs`.
+   - `server/src/runners/femev-runner-daemon.ts`: confermare auth, validazione payload in `parseRunAtRequest`, handler `/health`, `/readyz`, `/run-at` e integrità di `docker/femev-runner/server.mjs`.
+2. **Persistenza SQLite / PostgreSQL & Isolamento Multi-Tenant RLS**
+   - `server/src/persistence/sqlite-persistence.ts`, `sqlite-schema.ts`, `sqlite-workspace-dao.ts`: verifica transazioni, schema parity e assenza di regressioni nelle query DAO.
+   - `server/src/persistence/postgres-persistence.ts`, `postgres-mappers.ts`, `postgres-workspace-dao.ts`: confermare che **ogni** percorso di accesso tenant esegua `withTenantTransaction` con `SELECT set_config('app.tenant_id', $1, true)` e che nessun mapper perda campi/nullability.
+3. **Collaborazione Realtime (WebSocket / Hocuspocus)**
+   - `server/src/services/collaboration/hocuspocus-server.ts`, `hocuspocus-persistence.ts`, `hocuspocus-helpers.ts`: verifica ticket auth, controllo `Origin` / `CORS_ORIGINS`, ACL room, upgrade handler e cleanup socket.
+   - `server.ts`: verifica `resolveServerPort` su input invalidi, vuoti e fuori range (`1..65535`).
+4. **MCP Two-Phase Commit & Barriera Epistemica**
+   - `server/src/services/mcp/mcp-server.ts` e `mcp-proposals.ts`: verifica che tutti gli export pubblici restino compatibili, che le proposte rispettino la barriera epistemica (Suite 171) e che non vi siano bypass nel commit handler.
+5. **Workflow CI & Compose Resource Profile**
+   - `.github/workflows/meta-scan.yml`, `mutation.yml`, `codeql.yml`, `ci.yml`: confermare pin SHA coerenti, `CORS_ORIGINS` e `install-deps chromium` in `playwright-w4-collab`, assenza di modifiche a `.github/workflows/sonar.yml`.
+   - `docker-compose.ci.yml` e `scripts/ci-docker-gate.sh`: verificare limiti memoria/CPU (`14 GB / 4.0 vCPU` totali), `READYZ_TIMEOUT_SEC` default `120`s e attivazione opt-in tramite `CI_RESOURCE_PROFILE=true`.
+6. **Qualità Code Split & Test Aggiornati**
+   - Campionare i file estratti in Fase 2–3 (`ChatPanelParts.tsx`, `github-git-ops.ts`, `lean-beam-protocol.ts`, `chat-helpers.ts`, `contracts-helpers.ts`, `autoCorrectionHelpers.ts`, `pyodideWorkerController.ts`).
+   - Confermare che gli aggiornamenti ai test `suite-168`, `suite-169`, `suite-171` riflettano fedelmente i file reali senza indebolire le asserzioni.
+
+---
+
+## 6. Playbook Operativo — Fase 5 (Lockfile Pulito)
+
+> **Divieto assoluto**: NON usare `npm install --package-lock-only`. Usare esclusivamente Node 22 / `npm@10.8.2` su `linux-x64` in ambiente pulito con accesso al registry npm.
+
+```bash
+# 1. Verifica prerequisiti toolchain
+node -v   # atteso v22.x (reference: v22.24.0)
+npm -v    # atteso 10.8.2
+
+# 2. Backup hash del lockfile pre-rigenerazione
+sha256sum package-lock.json
+# atteso: 2d6140173b7e7354d957e4c9a62a9dce482edc4cd59e1e515549065b8941bcbf
+
+# 3. Rigenerazione pulita completa (senza --package-lock-only)
+rm -rf node_modules package-lock.json
+npm install --ignore-scripts
+
+# 4. Controllo diff e assenza entry prive di integrity/resolved
+git diff --stat package.json package-lock.json
+node -e "const l=require('./package-lock.json'); const miss=Object.entries(l.packages||{}).filter(([k,v])=>k!==''&&(!v.integrity||!v.resolved)); console.log('missing integrity/resolved:', miss.length);"
+
+# 5. Verifica installazione deterministica + policy lockfile strict
+rm -rf node_modules
+npm ci --ignore-scripts
+npm run check:lockfile -- --strict-integrity --forbid-ignored-bun-lock
+npm run test:security:lockfile-policy
+
+# 6. Rigenerazione SBOM (usare lo script/workflow previsto dal repository)
+npm run sbom:generate 2>/dev/null || echo "Eseguire step SBOM via workflow release-provenance-g0"
+```
+
+7. **Aggiornamento `ci.yml`**: promuovere lo step di verifica lockfile nel job `verify` aggiungendo `--strict-integrity`.
+8. **Commit unico**: committare `package-lock.json`, eventuale SBOM e aggiornamento `ci.yml` su branch di release e registrare il **`TARGET_SHA`** immutabile per la Fase 6.
+
+---
+
+## 7. Playbook Operativo — Fase 6 (Gate CI su un Unico `TARGET_SHA`)
+
+Eseguire **tutti** i seguenti job/controlli sullo stesso identico commit SHA (`TARGET_SHA`):
+
+| Job / Gate | Comando / Workflow | Note & Criteri di Passaggio |
+| --- | --- | --- |
+| `verify` | `.github/workflows/ci.yml` (`verify`) | Include `check:lockfile -- --strict-integrity --forbid-ignored-bun-lock`, build client/server/runners, lint, test, audit |
+| `python-qa` | `.github/workflows/ci.yml` (`python-qa`) | `ruff`, `mypy`, `pytest` reali (chiude `L5 SKIPPED-ENV`) |
+| `test:coverage` | `npm run test:coverage` | Produce `coverage-summary.json` reale e rispetta le soglie CI |
+| `release-provenance-g0` | `.github/workflows/release-provenance-g0.yml` | Provenance, SBOM, signature/seal su `TARGET_SHA` |
+| `docker-integration-g1-g2` | `CI_RESOURCE_PROFILE=true READYZ_TIMEOUT_SEC=120 bash scripts/ci-docker-gate.sh` | Per runner `ubuntu-latest` (`16 GB / 4 vCPU`). Opzione alternativa: runner self-hosted `34 GB` / 8 toolchain per parità produzione completa |
+| `playwright-w4-collab` | `.github/workflows/ci.yml` (`playwright-w4-collab`) | Con `CORS_ORIGINS: http://127.0.0.1:3000` e `playwright install-deps chromium` |
+| `lean-external-replay` | Workflow replay Lean (se richiesto) | **Opzionale** salvo `REQUIRE_LEAN_REPLAY=true` |
+
+Solo dopo che tutti i gate obbligatori risultano **`PASS`** sullo stesso `TARGET_SHA`, rimuovere lo stato `HOLD` dalla release `2.3.0`.
+
+---
+
+## 8. Esclusioni Permanenti e Vincoli
+
+- **`SonarCloud`: `EXCLUDED`** — fuori scope permanente; `.github/workflows/sonar.yml` invariato, nessuna suppression o claim di copertura Sonar.
+- **Target piattaforma**: `linux-x64`.
+- **`package-lock.json`**: non modificato nelle Fasi 0–4 (`sha256:2d6140173b7e7354d957e4c9a62a9dce482edc4cd59e1e515549065b8941bcbf`).
+- **Stato corrente**: `2.3.0-rc` resta su **`HOLD`** finché Fase 5 e Fase 6 non risultano `PASS` su un singolo commit SHA immutabile.
+- **Debito post-GA noto e tracciato**: abilitazione di `exactOptionalPropertyTypes: true` su `server` (`106` errori) e `root` (`147` errori), più hotspot residui sotto `CC=25`.
+
+---
+
+## 9. Template Return-Report (da Compilare dal Team)
+
+```markdown
+# Return Report — Team di Revisione Parallelo & Fase 5–6 (`2.3.0-rc`)
+
+- **Data revisione**: YYYY-MM-DD
+- **Revisori**:
+- **`TARGET_SHA` immutabile**: `<40-char git sha>`
+- **Esito complessivo**: `[ ] PASS (pronto per rimozione HOLD)` / `[ ] FAIL` / `[ ] BLOCKED`
+
+## 1. Revisione Statica & Sicurezza (Fasi 0–4)
+| Area | Esito (`PASS`/`FAIL`/`BLOCKED`) | Note / Evidenze |
+| --- | --- | --- |
+| Runner daemon & env allowlist (`lean-runner`, `femev-runner`) | | |
+| SQLite / Postgres & RLS `withTenantTransaction` | | |
+| Collab WS / Hocuspocus / `resolveServerPort` | | |
+| MCP two-phase commit & barriera epistemica | | |
+| Workflow CI & `docker-compose.ci.yml` | | |
+| Test aggiornati (`168`, `169`, `171`) & split Fase 2–3 | | |
+
+## 2. Fase 5 — Lockfile & SBOM
+- **Node / npm utilizzati**:
+- **Nuovo `sha256sum package-lock.json`**:
+- **Entry prive di `integrity`/`resolved`**: `0` (atteso `0`)
+- **`npm ci --ignore-scripts`**: `[ ] PASS` / `[ ] FAIL`
+- **`check:lockfile -- --strict-integrity --forbid-ignored-bun-lock`**: `[ ] PASS` / `[ ] FAIL`
+- **SBOM rigenerato (link/path)**:
+
+## 3. Fase 6 — Gate CI su `TARGET_SHA`
+| Job | Esito | URL Run CI | Note |
+| --- | --- | --- | --- |
+| `verify` (con `--strict-integrity`) | | | |
+| `python-qa` (`ruff`, `mypy`, `pytest`) | | | |
+| `test:coverage` (`coverage-summary.json`) | | | |
+| `release-provenance-g0` | | | |
+| `docker-integration-g1-g2` (`CI_RESOURCE_PROFILE=true` o self-hosted) | | | |
+| `playwright-w4-collab` | | | |
+| `lean-external-replay` (opzionale) | | | |
+
+## 4. Osservazioni, Blocchi e Raccomandazione Finale
+- **Esclusioni confermate**: `SonarCloud: EXCLUDED`, `linux-x64`.
+- **Decisione `HOLD`**: `[ ] Mantenere HOLD` / `[ ] Rimuovere HOLD per 2.3.0 GA`
+- **Azioni correttive richieste (se presenti)**:
+```

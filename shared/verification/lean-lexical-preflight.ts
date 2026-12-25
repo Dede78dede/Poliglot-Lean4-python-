@@ -61,122 +61,146 @@ function isIdentChar(ch: string): boolean {
  * Scans a single Lean 4 snippet or file for unproven `sorry` / `admit` tokens
  * outside comments and string literals.
  */
+interface LexerCursor {
+  readonly source: string;
+  readonly filePath: string;
+  readonly len: number;
+  readonly issues: PreflightIssue[];
+  state: LeanLexicalState;
+  blockCommentDepth: number;
+  line: number;
+  column: number;
+  index: number;
+}
+
+function advanceCursor(cursor: LexerCursor, count = 1): void {
+  for (let k = 0; k < count && cursor.index < cursor.len; k++) {
+    if (cursor.source[cursor.index] === '\n') {
+      cursor.line++;
+      cursor.column = 1;
+    } else {
+      cursor.column++;
+    }
+    cursor.index++;
+  }
+}
+
+function stepLineComment(cursor: LexerCursor, ch: string): void {
+  if (ch === '\n') {
+    cursor.state = 'normal';
+  }
+  advanceCursor(cursor, 1);
+}
+
+function stepBlockComment(cursor: LexerCursor, ch: string, next: string): void {
+  if (ch === '/' && next === '-') {
+    cursor.blockCommentDepth++;
+    advanceCursor(cursor, 2);
+    return;
+  }
+  if (ch === '-' && next === '/') {
+    cursor.blockCommentDepth--;
+    advanceCursor(cursor, 2);
+    if (cursor.blockCommentDepth <= 0) {
+      cursor.blockCommentDepth = 0;
+      cursor.state = 'normal';
+    }
+    return;
+  }
+  advanceCursor(cursor, 1);
+}
+
+function stepStringLiteral(cursor: LexerCursor, ch: string): void {
+  if (ch === '\\') {
+    // Consume backslash and escaped char (if present on same/next pos)
+    advanceCursor(cursor, cursor.index + 1 < cursor.len ? 2 : 1);
+    return;
+  }
+  if (ch === '"') {
+    cursor.state = 'normal';
+  }
+  advanceCursor(cursor, 1);
+}
+
+function stepNormalState(cursor: LexerCursor, ch: string, next: string): void {
+  if (ch === '-' && next === '-') {
+    cursor.state = 'line_comment';
+    advanceCursor(cursor, 2);
+    return;
+  }
+  if (ch === '/' && next === '-') {
+    cursor.state = 'block_comment';
+    cursor.blockCommentDepth = 1;
+    advanceCursor(cursor, 2);
+    return;
+  }
+  if (ch === '"') {
+    cursor.state = 'string_literal';
+    advanceCursor(cursor, 1);
+    return;
+  }
+  if (isIdentChar(ch)) {
+    const tokenLine = cursor.line;
+    const tokenCol = cursor.column;
+    let token = '';
+    while (cursor.index < cursor.len) {
+      const cur = cursor.source[cursor.index];
+      if (cur === undefined || !isIdentChar(cur)) break;
+      token += cur;
+      advanceCursor(cursor, 1);
+    }
+    if (UNPROVEN_TOKENS.has(token)) {
+      cursor.issues.push({
+        path: cursor.filePath,
+        line: tokenLine,
+        column: tokenCol,
+        token: token as UnprovenToken,
+      });
+    }
+    return;
+  }
+  advanceCursor(cursor, 1);
+}
+
 export function scanLeanSnippetPreflight(
   source: string,
   filePath = 'Main.lean',
 ): LeanPreflightResult {
-  const issues: PreflightIssue[] = [];
-  let state: LeanLexicalState = 'normal';
-  let blockCommentDepth = 0;
-
-  let line = 1;
-  let column = 1;
-  const len = source.length;
-  let i = 0;
-
-  const advance = (count = 1): void => {
-    for (let k = 0; k < count && i < len; k++) {
-      if (source[i] === '\n') {
-        line++;
-        column = 1;
-      } else {
-        column++;
-      }
-      i++;
-    }
+  const cursor: LexerCursor = {
+    source,
+    filePath,
+    len: source.length,
+    issues: [],
+    state: 'normal',
+    blockCommentDepth: 0,
+    line: 1,
+    column: 1,
+    index: 0,
   };
 
-  while (i < len) {
-    const ch = source[i] ?? '';
-    const next = i + 1 < len ? source[i + 1] : '';
+  while (cursor.index < cursor.len) {
+    const ch = source[cursor.index] ?? '';
+    const next = cursor.index + 1 < cursor.len ? (source[cursor.index + 1] ?? '') : '';
 
-    if (state === 'line_comment') {
-      if (ch === '\n') {
-        state = 'normal';
-      }
-      advance(1);
-      continue;
+    switch (cursor.state) {
+      case 'line_comment':
+        stepLineComment(cursor, ch);
+        break;
+      case 'block_comment':
+        stepBlockComment(cursor, ch, next);
+        break;
+      case 'string_literal':
+        stepStringLiteral(cursor, ch);
+        break;
+      case 'normal':
+        stepNormalState(cursor, ch, next);
+        break;
     }
-
-    if (state === 'block_comment') {
-      if (ch === '/' && next === '-') {
-        blockCommentDepth++;
-        advance(2);
-        continue;
-      }
-      if (ch === '-' && next === '/') {
-        blockCommentDepth--;
-        advance(2);
-        if (blockCommentDepth <= 0) {
-          blockCommentDepth = 0;
-          state = 'normal';
-        }
-        continue;
-      }
-      advance(1);
-      continue;
-    }
-
-    if (state === 'string_literal') {
-      if (ch === '\\') {
-        // Consume backslash and escaped char (if present on same/next pos)
-        advance(i + 1 < len ? 2 : 1);
-        continue;
-      }
-      if (ch === '"') {
-        state = 'normal';
-      }
-      advance(1);
-      continue;
-    }
-
-    // state === 'normal'
-    if (ch === '-' && next === '-') {
-      state = 'line_comment';
-      advance(2);
-      continue;
-    }
-
-    if (ch === '/' && next === '-') {
-      state = 'block_comment';
-      blockCommentDepth = 1;
-      advance(2);
-      continue;
-    }
-
-    if (ch === '"') {
-      state = 'string_literal';
-      advance(1);
-      continue;
-    }
-
-    if (isIdentChar(ch)) {
-      const tokenLine = line;
-      const tokenCol = column;
-      let token = '';
-      while (i < len) {
-        const cur = source[i];
-        if (cur === undefined || !isIdentChar(cur)) break;
-        token += cur;
-        advance(1);
-      }
-      if (UNPROVEN_TOKENS.has(token)) {
-        issues.push({
-          path: filePath,
-          line: tokenLine,
-          column: tokenCol,
-          token: token as UnprovenToken,
-        });
-      }
-      continue;
-    }
-
-    advance(1);
   }
 
   return {
-    ok: issues.length === 0,
-    issues,
+    ok: cursor.issues.length === 0,
+    issues: cursor.issues,
   };
 }
 

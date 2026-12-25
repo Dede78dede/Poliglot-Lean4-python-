@@ -77,8 +77,8 @@ export class DefaultHealthService implements IHealthService {
     }
 
     // If mock override is present (for testing/dev simulation)
-    if (this.mockStatuses.has(id)) {
-      const mock = this.mockStatuses.get(id)!;
+    const mock = this.mockStatuses.get(id);
+    if (mock) {
       return {
         id: desc.id,
         port: desc.port,

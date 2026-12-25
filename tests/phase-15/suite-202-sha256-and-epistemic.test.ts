@@ -841,8 +841,8 @@ if (process.env.VITEST) {
             sourceDigest: sha256Hex('x'),
             environment: { leanToolchain: 'v4.35.0-rc4' },
           });
-        expect(emptyCons.status).toBe(200);
-        expect(emptyCons.body.verified).toBe(false);
+        expect(emptyCons.status).toBe(400);
+        expect(emptyCons.body.type).toBe('https://polyglot.dev/errors/invalid-consensus-payload');
 
         const badDigestCons = await request(harness.app)
           .post('/api/v1/lean/consensus')

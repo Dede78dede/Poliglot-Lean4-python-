@@ -299,6 +299,98 @@ export class LeanProjectRunner {
     }
   }
 
+  private buildRunnerPayload(
+    sessionId: string,
+    toolchain: string,
+    buildContext?: LeanBuildContext,
+  ): Record<string, unknown> {
+    return {
+      sessionId,
+      target: 'default',
+      toolchain,
+      ...(buildContext?.requestId !== undefined ? { requestId: buildContext.requestId } : {}),
+      ...(buildContext?.sourceDigest !== undefined ? { sourceDigest: buildContext.sourceDigest } : {}),
+      ...(buildContext?.manifestDigest !== undefined ? { manifestDigest: buildContext.manifestDigest } : {}),
+      ...(buildContext?.expectedTargets !== undefined ? { expectedTargets: buildContext.expectedTargets } : {}),
+    };
+  }
+
+  private detectToolchainMismatch(
+    files: readonly LeanProjectFile[],
+    runnerToolchain?: string,
+    runnerToolchainsRaw?: unknown,
+  ): { required: string; current: string } | undefined {
+    const toolchainFile = files.find(
+      (f) => f.path === 'lean-toolchain' || f.path.endsWith('/lean-toolchain'),
+    );
+    if (!toolchainFile) return undefined;
+    const required = toolchainFile.content.trim().replace(/^leanprover\/lean4:/, '');
+    const runnerToolchains: string[] = Array.isArray(runnerToolchainsRaw) ? runnerToolchainsRaw : [];
+    const current =
+      runnerToolchain ||
+      (runnerToolchains.includes(required) ? required : DEFAULT_LEAN_TOOLCHAIN);
+    const isSupported =
+      runnerToolchains.length > 0
+        ? runnerToolchains.includes(required)
+        : (AVAILABLE_LEAN_TOOLCHAINS as readonly string[]).includes(required);
+    return isSupported ? undefined : { required, current };
+  }
+
+  private formatRunnerBuildResult(
+    files: readonly LeanProjectFile[],
+    json: {
+      stdout?: string;
+      stderr?: string;
+      exitCode?: number;
+      durationMs?: number;
+      memoryBytes?: number;
+      toolchain?: string;
+      toolchains?: string[];
+      axioms?: string[];
+      axiomAuditEnvelope?: LeanAxiomAuditEnvelope;
+      imageDigest?: string;
+    },
+    startTime: number,
+  ): LeanBuildResultData {
+    const durationMs = json.durationMs ?? Math.round(performance.now() - startTime);
+    const stdout = json.stdout ?? '';
+    const stderr = json.stderr ?? '';
+
+    if (typeof json.exitCode !== 'number') {
+      throw new LakeProcessExecutionError(
+        'Lake runner upstream response did not contain an explicit integer exitCode.',
+        1,
+        stderr || 'Missing exitCode from Lake runner process.',
+      );
+    }
+    const exitCode = json.exitCode;
+    const toolchainMismatch = this.detectToolchainMismatch(files, json.toolchain, json.toolchains);
+
+    const evalResult = evaluateFormalVerification({
+      codeOrFiles: files,
+      stdout,
+      stderr,
+      exitCode,
+      simulated: false,
+      ...(toolchainMismatch !== undefined ? { toolchainMismatch } : {}),
+    });
+
+    return {
+      status: exitCode === 0 ? 'success' : 'error',
+      stdout: evalResult.reason ? `${stdout}\n[Formal Verification Notice] ${evalResult.reason}` : stdout,
+      stderr,
+      exitCode,
+      durationMs,
+      verified: evalResult.verified,
+      fallback: false,
+      ...(json.memoryBytes !== undefined ? { memoryBytes: json.memoryBytes } : {}),
+      ...(json.toolchain !== undefined ? { toolchain: json.toolchain } : {}),
+      ...(json.imageDigest !== undefined ? { imageDigest: json.imageDigest } : {}),
+      ...(json.axioms !== undefined ? { axioms: json.axioms } : {}),
+      ...(json.axiomAuditEnvelope !== undefined ? { axiomAuditEnvelope: json.axiomAuditEnvelope } : {}),
+    };
+  }
+
   private async buildReal(
     sessionId: string,
     files: readonly LeanProjectFile[],
@@ -312,24 +404,14 @@ export class LeanProjectRunner {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      ...(this.config.authToken ? { Authorization: `Bearer ${this.config.authToken}` } : {}),
     };
-    if (this.config.authToken) {
-      headers['Authorization'] = `Bearer ${this.config.authToken}`;
-    }
 
     try {
       const response = await fetch(`${this.config.runnerUrl}/build`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({
-          sessionId,
-          target: 'default',
-          toolchain,
-          ...(buildContext?.requestId !== undefined ? { requestId: buildContext.requestId } : {}),
-          ...(buildContext?.sourceDigest !== undefined ? { sourceDigest: buildContext.sourceDigest } : {}),
-          ...(buildContext?.manifestDigest !== undefined ? { manifestDigest: buildContext.manifestDigest } : {}),
-          ...(buildContext?.expectedTargets !== undefined ? { expectedTargets: buildContext.expectedTargets } : {}),
-        }),
+        body: JSON.stringify(this.buildRunnerPayload(sessionId, toolchain, buildContext)),
         signal: controller.signal,
       });
 
@@ -340,74 +422,8 @@ export class LeanProjectRunner {
         throw new Error(`Lake runner HTTP ${response.status}: ${errText}`);
       }
 
-      const json = (await response.json()) as {
-        stdout?: string;
-        stderr?: string;
-        exitCode?: number;
-        durationMs?: number;
-        memoryBytes?: number;
-        toolchain?: string;
-        toolchains?: string[];
-        axioms?: string[];
-        axiomAuditEnvelope?: LeanAxiomAuditEnvelope;
-        imageDigest?: string;
-      };
-
-      const durationMs = json.durationMs ?? Math.round(performance.now() - startTime);
-      const stdout = json.stdout ?? '';
-      const stderr = json.stderr ?? '';
-
-      if (typeof json.exitCode !== 'number') {
-        throw new LakeProcessExecutionError(
-          'Lake runner upstream response did not contain an explicit integer exitCode.',
-          1,
-          stderr || 'Missing exitCode from Lake runner process.',
-        );
-      }
-      const exitCode = json.exitCode;
-
-      const toolchainFile = files.find(
-        (f) => f.path === 'lean-toolchain' || f.path.endsWith('/lean-toolchain'),
-      );
-      let toolchainMismatch: { required: string; current: string } | undefined;
-      if (toolchainFile) {
-        const required = toolchainFile.content.trim().replace(/^leanprover\/lean4:/, '');
-        const runnerToolchains: string[] = Array.isArray(json.toolchains) ? json.toolchains : [];
-        const current =
-          (json.toolchain as string) ||
-          (runnerToolchains.includes(required) ? required : DEFAULT_LEAN_TOOLCHAIN);
-        const isSupported =
-          runnerToolchains.length > 0
-            ? runnerToolchains.includes(required)
-            : (AVAILABLE_LEAN_TOOLCHAINS as readonly string[]).includes(required);
-        if (!isSupported) {
-          toolchainMismatch = { required, current };
-        }
-      }
-
-      const evalResult = evaluateFormalVerification({
-        codeOrFiles: files,
-        stdout,
-        stderr,
-        exitCode,
-        simulated: false,
-        ...(toolchainMismatch !== undefined ? { toolchainMismatch } : {}),
-      });
-
-      return {
-        status: exitCode === 0 ? 'success' : 'error',
-        stdout: evalResult.reason ? `${stdout}\n[Formal Verification Notice] ${evalResult.reason}` : stdout,
-        stderr,
-        exitCode,
-        durationMs,
-        verified: evalResult.verified,
-        fallback: false,
-        ...(json.memoryBytes !== undefined ? { memoryBytes: json.memoryBytes } : {}),
-        ...(json.toolchain !== undefined ? { toolchain: json.toolchain } : {}),
-        ...(json.imageDigest !== undefined ? { imageDigest: json.imageDigest } : {}),
-        ...(json.axioms !== undefined ? { axioms: json.axioms } : {}),
-        ...(json.axiomAuditEnvelope !== undefined ? { axiomAuditEnvelope: json.axiomAuditEnvelope } : {}),
-      };
+      const json = (await response.json()) as Parameters<LeanProjectRunner['formatRunnerBuildResult']>[1];
+      return this.formatRunnerBuildResult(files, json, startTime);
     } catch (err: unknown) {
       clearTimeout(timeout);
       throw err;

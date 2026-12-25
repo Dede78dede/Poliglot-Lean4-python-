@@ -31,7 +31,7 @@ build-backend = "setuptools.build_meta"
 [tool.ruff]
 line-length = 88
 target-version = "py311"
-exclude = ["scripts/archive/**"]
+extend-exclude = ["scripts/archive"]
 
 [tool.ruff.lint]
 select = [
@@ -69,7 +69,8 @@ convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["S101", "ANN", "D100", "D101", "D102", "D103"]
-"schemas/generated_contracts.py" = ["D", "E501"]
+# Wire-format parity with TypeScript Zod schemas requires camelCase fields here.
+"schemas/generated_contracts.py" = ["D", "E501", "N815"]
 
 [tool.mypy]
 python_version = "3.11"

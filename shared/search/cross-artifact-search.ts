@@ -144,11 +144,12 @@ export class CrossArtifactSearchEngine {
    * Executes sub-millisecond search across selected corpora.
    */
   public search(query: string, options?: SearchOptions): readonly SearchHit[] {
+    const corporaFilter = options?.corpora;
     const rawResults = this.miniSearch.search(query, {
       prefix: options?.prefix ?? true,
       fuzzy: options?.fuzzy ?? 0.2,
-      ...(options?.corpora
-        ? { filter: (result) => options.corpora!.includes(result.corpus as SearchCorpus) }
+      ...(corporaFilter
+        ? { filter: (result) => corporaFilter.includes(result.corpus as SearchCorpus) }
         : {}),
     });
 

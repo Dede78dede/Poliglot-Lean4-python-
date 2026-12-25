@@ -158,7 +158,9 @@ export const DuperPanel: React.FC<DuperPanelProps> = ({
                 <KernelVerificationBadge certificate={proveResult.certificate} />
                 <button
                   type="button"
-                  onClick={() => onApplyCode(proveResult.proofTerm!)}
+                  onClick={() => {
+                    if (proveResult.proofTerm) onApplyCode(proveResult.proofTerm);
+                  }}
                   className="flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs transition-colors"
                 >
                   <Check className="w-3.5 h-3.5" />

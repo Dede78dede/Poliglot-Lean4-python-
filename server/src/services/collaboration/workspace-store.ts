@@ -297,8 +297,12 @@ export class WorkspaceStore {
   }
 
   public updatePresence(workspaceId: string, presence: CollaboratorPresence): void {
-    if (!this.activePresences.has(workspaceId)) this.activePresences.set(workspaceId, new Map());
-    this.activePresences.get(workspaceId)!.set(presence.userId, presence);
+    let map = this.activePresences.get(workspaceId);
+    if (!map) {
+      map = new Map();
+      this.activePresences.set(workspaceId, map);
+    }
+    map.set(presence.userId, presence);
   }
 
   public removePresence(workspaceId: string, userId: string): void {

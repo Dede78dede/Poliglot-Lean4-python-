@@ -14,10 +14,22 @@ cd "$ROOT_DIR"
 REPORT_PATH="${DOCKER_GATE_REPORT:-reports/docker-gate-summary.json}"
 RUN_COMPOSE_STACK="${RUN_COMPOSE_STACK:-false}"
 RUN_PLAYWRIGHT_W4="${RUN_PLAYWRIGHT_W4:-false}"
+READYZ_TIMEOUT_SEC="${READYZ_TIMEOUT_SEC:-120}"
+CI_RESOURCE_PROFILE="${CI_RESOURCE_PROFILE:-false}"
+
+COMPOSE_ARGS=(-f docker-compose.yml)
+if [ "$CI_RESOURCE_PROFILE" = "true" ] && [ -f "docker-compose.ci.yml" ]; then
+  COMPOSE_ARGS+=(-f docker-compose.ci.yml)
+fi
+
+log_phase() {
+  printf '[%s] [G1/G2] %s\n' "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" "$1"
+}
 
 cleanup() {
   if [ "$RUN_COMPOSE_STACK" = "true" ] && command -v docker >/dev/null 2>&1; then
-    docker compose down --remove-orphans >/dev/null 2>&1 || true
+    log_phase "teardown: docker compose down --remove-orphans"
+    docker compose "${COMPOSE_ARGS[@]}" down --remove-orphans >/dev/null 2>&1 || true
   fi
 }
 trap cleanup EXIT
@@ -107,35 +119,46 @@ if command -v docker >/dev/null 2>&1; then
 
   if [ "$KIMINA_DIGEST_STATUS" = "validated_digest" ]; then
     export KIMINA_SERVER_IMAGE="$RAW_KIMINA_IMAGE"
-    docker compose config -q
+    log_phase "topology: validating docker compose config (docker=$(docker --version 2>/dev/null || echo unknown), ciProfile=${CI_RESOURCE_PROFILE})"
+    docker compose "${COMPOSE_ARGS[@]}" config -q
     COMPOSE_VALIDATED="true"
-    echo "✓ Docker Compose topology validated (isolated lean-isolated-net + non-root containers)"
+    log_phase "topology: PASS (isolated lean-isolated-net + non-root containers)"
   else
     KIMINA_GATE_STATUS="blocked_missing_kimina_digest"
     LEAN_RUNNER_GATE_STATUS="blocked_missing_kimina_digest"
-    echo "ℹ KIMINA_SERVER_IMAGE not set to a verified digest — skipping live Compose config validation."
+    log_phase "topology: SKIPPED (KIMINA_SERVER_IMAGE missing or invalid digest)"
   fi
 
   if [ "$RUN_COMPOSE_STACK" = "true" ] || [ "${RUN_DOCKER_BUILD:-false}" = "true" ]; then
+    log_phase "build: building polyglot-code-studio:ga-gate"
     docker build -t polyglot-code-studio:ga-gate .
-    echo "✓ Multi-stage Node 22 Studio container built cleanly"
+    log_phase "build: PASS"
   else
-    echo "ℹ Static mode — skipping docker build (set RUN_COMPOSE_STACK=true or RUN_DOCKER_BUILD=true to build)."
+    log_phase "build: SKIPPED (static mode; set RUN_COMPOSE_STACK=true or RUN_DOCKER_BUILD=true)"
   fi
 
   if [ "$RUN_COMPOSE_STACK" = "true" ]; then
-    docker compose up -d studio lean-runner kimina-backend pantograph
-    for attempt in $(seq 1 30); do
+    log_phase "boot: docker compose ${COMPOSE_ARGS[*]} up -d studio lean-runner kimina-backend pantograph"
+    if ! docker compose "${COMPOSE_ARGS[@]}" up -d studio lean-runner kimina-backend pantograph; then
+      log_phase "boot: FAIL — dumping compose status and container logs"
+      docker compose "${COMPOSE_ARGS[@]}" ps || true
+      docker compose "${COMPOSE_ARGS[@]}" logs --tail=100 || true
+      exit 1
+    fi
+    MAX_READYZ_ATTEMPTS=$(( (READYZ_TIMEOUT_SEC + 1) / 2 ))
+    log_phase "readiness: polling http://127.0.0.1:3000/readyz (max ${READYZ_TIMEOUT_SEC}s)"
+    for attempt in $(seq 1 "$MAX_READYZ_ATTEMPTS"); do
       if curl -fsS http://127.0.0.1:3000/readyz >/dev/null 2>&1; then
         STACK_READY="true"
+        log_phase "readiness: PASS on attempt ${attempt}/${MAX_READYZ_ATTEMPTS}"
         break
       fi
       sleep 2
     done
     if [ "$STACK_READY" != "true" ]; then
-      echo "❌ G1/G2 FAILED: Studio stack did not reach /readyz within 60s."
-      docker compose ps || true
-      docker compose logs --tail=100 || true
+      log_phase "readiness: FAIL — /readyz did not become ready within ${READYZ_TIMEOUT_SEC}s"
+      docker compose "${COMPOSE_ARGS[@]}" ps || true
+      docker compose "${COMPOSE_ARGS[@]}" logs --tail=100 || true
       exit 1
     fi
     curl -fsS http://127.0.0.1:3000/healthz >/dev/null
@@ -143,13 +166,13 @@ if command -v docker >/dev/null 2>&1; then
     echo "$READY_JSON" | grep -q '"status":"ready"'
     KIMINA_GATE_STATUS="passed"
     LEAN_RUNNER_GATE_STATUS="passed"
-    echo "✓ G1/G2 Live Compose readiness verified against Kimina & Lean runner"
+    log_phase "isolation+health: PASS against Kimina & Lean runner"
   fi
 elif [ "$RUN_COMPOSE_STACK" = "true" ]; then
-  echo "❌ G1/G2 FAILED: Docker daemon unavailable while RUN_COMPOSE_STACK=true."
+  log_phase "FAIL: Docker daemon unavailable while RUN_COMPOSE_STACK=true"
   exit 1
 else
-  echo "ℹ Docker daemon unavailable locally — static Compose hygiene verified; G1/G2 live stack requires Docker + verified KIMINA_SERVER_IMAGE."
+  log_phase "SKIPPED-ENV: Docker daemon unavailable locally — static Compose hygiene verified"
 fi
 
 # ------------------------------------------------------------------------------

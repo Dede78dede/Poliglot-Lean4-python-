@@ -40,20 +40,24 @@ export async function runSuite171(): Promise<void> {
   );
   console.log('  ✓ 171.2 no verified: true inside lean-lsp-client.ts');
 
-  // 171.3: no `kernelSeal` in server mcp-server.ts without preceding adjudicator call
+  // 171.3: no `kernelSeal` in server mcp-server.ts / mcp-proposals.ts without preceding adjudicator call
   const mcpServerPath = path.join(rootDir, 'server/src/services/mcp/mcp-server.ts');
-  const mcpServerCode = fs.readFileSync(mcpServerPath, 'utf-8');
+  const mcpProposalsPath = path.join(rootDir, 'server/src/services/mcp/mcp-proposals.ts');
+  const mcpServerCode = [
+    fs.readFileSync(mcpServerPath, 'utf-8'),
+    fs.readFileSync(mcpProposalsPath, 'utf-8'),
+  ].join('\n');
   const proposeHandlerMatch = mcpServerCode.match(/polyglot_propose_proof[\s\S]*?consumeConfirmationProposal[\s\S]*?return\s*\{/);
-  assert.ok(proposeHandlerMatch, 'Must find propose_proof commit handler in server mcp-server.ts');
+  assert.ok(proposeHandlerMatch, 'Must find propose_proof commit handler in server mcp-server.ts / mcp-proposals.ts');
   assert.ok(
     mcpServerCode.includes('orchestrator.executeConsensus'),
-    'mcp-server.ts commit handler must invoke orchestrator.executeConsensus'
+    'mcp-proposals.ts commit handler must invoke orchestrator.executeConsensus'
   );
   assert.ok(
     mcpServerCode.includes('kernelSeal: isCertified ? adjResult.seal : null'),
-    'mcp-server.ts must gate kernelSeal strictly behind isCertified check'
+    'mcp-proposals.ts must gate kernelSeal strictly behind isCertified check'
   );
-  console.log('  ✓ 171.3 no kernelSeal in server mcp-server.ts without consensus orchestrator call');
+  console.log('  ✓ 171.3 no kernelSeal in server mcp-server.ts / mcp-proposals.ts without consensus orchestrator call');
 
   // 171.4: the only production file in server/src/ containing both `verified: true` and `SEAL_KERNEL_VERIFIED_TIER5` is hybrid-adjudicator.ts
   const serverSrcDir = path.join(rootDir, 'server/src');
@@ -146,8 +150,11 @@ if (process.env.VITEST) {
       expect(code).not.toMatch(/verified:\s*true/);
     });
 
-    it('171.3 no kernelSeal in server mcp-server.ts without consensus orchestrator call', () => {
-      const code = fs.readFileSync(path.join(process.cwd(), 'server/src/services/mcp/mcp-server.ts'), 'utf-8');
+    it('171.3 no kernelSeal in server mcp-server.ts / mcp-proposals.ts without consensus orchestrator call', () => {
+      const code = [
+        fs.readFileSync(path.join(process.cwd(), 'server/src/services/mcp/mcp-server.ts'), 'utf-8'),
+        fs.readFileSync(path.join(process.cwd(), 'server/src/services/mcp/mcp-proposals.ts'), 'utf-8'),
+      ].join('\n');
       expect(code).toContain('orchestrator.executeConsensus');
       expect(code).toContain('kernelSeal: isCertified ? adjResult.seal : null');
     });

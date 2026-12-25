@@ -12,6 +12,7 @@
  * - Timing-safe Bearer authentication on POST /build
  * - Strict path-containment inside SESSION_STORE_ROOT (zero traversal)
  * - No shell interpolation (`execFile` / `spawn` with `shell: false`)
+ * - Strict subprocess env allowlist (never forwards full parent environment)
  * - Never fabricates axioms or epistemic seals
  */
 
@@ -27,11 +28,56 @@ import {
   DEFAULT_LEAN_TOOLCHAIN,
   formatElanToolchain,
 } from '../../../shared/config/toolchain-policy';
+import {
+  AXIOM_AUDIT_SCHEMA_VERSION,
+  buildAxiomAuditEnvelope,
+  buildIsolatedAxiomAuditEnvelope,
+  computeAxiomAuditDigest,
+  extractObservedAxioms,
+  verifyAxiomAuditEnvelopeDigest,
+  type AxiomAuditBindingOptions,
+  type AxiomAuditTargetRecord,
+  type LeanAxiomAuditEnvelope,
+} from './lean-runner-audit';
+
+export {
+  AXIOM_AUDIT_SCHEMA_VERSION,
+  buildAxiomAuditEnvelope,
+  buildIsolatedAxiomAuditEnvelope,
+  computeAxiomAuditDigest,
+  extractObservedAxioms,
+  verifyAxiomAuditEnvelopeDigest,
+  type AxiomAuditBindingOptions,
+  type AxiomAuditTargetRecord,
+  type LeanAxiomAuditEnvelope,
+};
 
 const MAX_REQUEST_BYTES = 1024 * 1024; // 1 MiB
 const MAX_OUTPUT_BYTES = 5 * 1024 * 1024; // 5 MiB capture cap
 const DEFAULT_BUILD_TIMEOUT_MS = 240_000;
 const SAFE_ID_RE = /^[a-zA-Z0-9._-]+$/;
+const SMOKE_PROBE_TIMEOUT_MS = 10_000;
+const SMOKE_PROBE_SOURCE = [
+  'theorem __polyglot_smoke : True := trivial',
+  '#print axioms __polyglot_smoke',
+  '',
+].join('\n');
+
+const LEAN_SUBPROCESS_ENV_ALLOWLIST = [
+  'PATH',
+  'HOME',
+  'TMPDIR',
+  'TEMP',
+  'TMP',
+  'ELAN_HOME',
+  'RUSTUP_HOME',
+  'CARGO_HOME',
+  'LANG',
+  'LC_ALL',
+  'LC_CTYPE',
+  'SSL_CERT_FILE',
+  'SSL_CERT_DIR',
+] as const;
 
 export interface LeanRunnerBuildInput {
   readonly sessionId: string;
@@ -40,12 +86,6 @@ export interface LeanRunnerBuildInput {
   readonly toolchain: string;
   readonly timeoutMs: number;
   readonly mathlibCacheDir: string;
-}
-
-export interface AxiomAuditTargetRecord {
-  readonly target: string;
-  readonly status: 'audited' | 'missing' | 'inconclusive';
-  readonly axioms: readonly string[];
 }
 
 export interface LeanRunnerCommandOutput {
@@ -58,42 +98,6 @@ export interface LeanRunnerCommandOutput {
     readonly targetRecords: readonly AxiomAuditTargetRecord[];
     readonly source?: 'isolated_kernel_channel';
   };
-}
-
-export const AXIOM_AUDIT_SCHEMA_VERSION = 'polyglot.axiom-audit.v2' as const;
-const SMOKE_PROBE_TIMEOUT_MS = 10_000;
-const SMOKE_PROBE_SOURCE = [
-  'theorem __polyglot_smoke : True := trivial',
-  '#print axioms __polyglot_smoke',
-  '',
-].join('\n');
-
-export interface AxiomAuditBindingOptions {
-  readonly expectedTargets?: readonly string[];
-  readonly requestId?: string;
-  readonly sourceDigest?: string;
-  readonly manifestDigest?: string;
-  readonly toolchain?: string;
-  readonly runnerImageDigest?: string;
-}
-
-export interface LeanAxiomAuditEnvelope {
-  readonly schemaVersion: typeof AXIOM_AUDIT_SCHEMA_VERSION;
-  readonly source: 'isolated_kernel_channel' | 'structured_kernel_output' | 'unreported';
-  readonly status: 'reported' | 'not_reported' | 'incomplete';
-  readonly declarationsAudited: number;
-  readonly observedAxioms: readonly string[];
-  readonly expectedTargets: readonly string[];
-  readonly auditedTargets: readonly string[];
-  readonly missingTargets: readonly string[];
-  readonly duplicateTargets: readonly string[];
-  readonly targetRecords: readonly AxiomAuditTargetRecord[];
-  readonly requestId?: string;
-  readonly sourceDigest?: string;
-  readonly manifestDigest?: string;
-  readonly toolchain?: string;
-  readonly runnerImageDigest?: string;
-  readonly digestSha256: string;
 }
 
 export interface LeanRunnerSmokeResult {
@@ -122,6 +126,27 @@ export interface LeanRunnerHttpResponse {
   readonly body: Record<string, unknown>;
 }
 
+interface LeanRunnerRuntimeContext {
+  readonly sessionStoreRoot: string;
+  readonly mathlibCacheDir: string;
+  readonly authToken: string;
+  readonly isProduction: boolean;
+  readonly installedToolchains: readonly string[];
+  readonly imageDigest: string | undefined;
+  readonly buildTimeoutMs: number;
+  readonly executeBuild: NonNullable<LeanRunnerDaemonDependencies['executeBuild']>;
+  readonly runSmokeCheck: NonNullable<LeanRunnerDaemonDependencies['runSmokeCheck']>;
+}
+
+interface ValidatedBuildRequest {
+  readonly sessionId: string;
+  readonly projectDir: string;
+  readonly target: string;
+  readonly toolchain: string;
+  readonly expectedTargets?: readonly string[] | undefined;
+  readonly auditBinding: AxiomAuditBindingOptions;
+}
+
 export function safeCompareBearer(suppliedHeader: string | undefined, expectedToken: string): boolean {
   if (!suppliedHeader || !suppliedHeader.startsWith('Bearer ')) {
     return false;
@@ -145,337 +170,10 @@ export function assertSafeSessionDirectory(sessionStoreRoot: string, sessionId: 
   const rel = path.relative(rootResolved, candidate);
 
   if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
-    throw new Error(`PATH_TRAVERSAL_BLOCKED: Session path escapes SESSION_STORE_ROOT.`);
+    throw new Error('PATH_TRAVERSAL_BLOCKED: Session path escapes SESSION_STORE_ROOT.');
   }
   return candidate;
 }
-
-export function computeAxiomAuditDigest(input: {
-  readonly schemaVersion: typeof AXIOM_AUDIT_SCHEMA_VERSION;
-  readonly source: 'isolated_kernel_channel' | 'structured_kernel_output' | 'unreported';
-  readonly status: 'reported' | 'not_reported' | 'incomplete';
-  readonly declarationsAudited: number;
-  readonly observedAxioms: readonly string[];
-  readonly expectedTargets: readonly string[];
-  readonly auditedTargets: readonly string[];
-  readonly missingTargets: readonly string[];
-  readonly duplicateTargets: readonly string[];
-  readonly targetRecords: readonly AxiomAuditTargetRecord[];
-  readonly requestId?: string;
-  readonly sourceDigest?: string;
-  readonly manifestDigest?: string;
-  readonly toolchain?: string;
-  readonly runnerImageDigest?: string;
-}): string {
-  const canonicalRecords = [...input.targetRecords]
-    .map((r) => ({
-      target: r.target,
-      status: r.status,
-      axioms: [...r.axioms].sort(),
-    }))
-    .sort((a, b) => (a.target < b.target ? -1 : a.target > b.target ? 1 : 0));
-
-  const canonical = JSON.stringify({
-    schemaVersion: input.schemaVersion,
-    source: input.source,
-    status: input.status,
-    declarationsAudited: input.declarationsAudited,
-    observedAxioms: [...input.observedAxioms].sort(),
-    expectedTargets: [...input.expectedTargets].sort(),
-    auditedTargets: [...input.auditedTargets].sort(),
-    missingTargets: [...input.missingTargets].sort(),
-    duplicateTargets: [...input.duplicateTargets].sort(),
-    targetRecords: canonicalRecords,
-    requestId: input.requestId ?? null,
-    sourceDigest: input.sourceDigest ?? null,
-    manifestDigest: input.manifestDigest ?? null,
-    toolchain: input.toolchain ?? null,
-    runnerImageDigest: input.runnerImageDigest ?? null,
-  });
-  return crypto.createHash('sha256').update(canonical, 'utf8').digest('hex');
-}
-
-function finalizeAxiomAuditEnvelope(params: {
-  readonly source: 'isolated_kernel_channel' | 'structured_kernel_output' | 'unreported';
-  readonly status: 'reported' | 'not_reported' | 'incomplete';
-  readonly declarationsAudited: number;
-  readonly observedAxioms: readonly string[];
-  readonly expectedTargets: readonly string[];
-  readonly auditedTargets: readonly string[];
-  readonly missingTargets: readonly string[];
-  readonly duplicateTargets: readonly string[];
-  readonly targetRecords: readonly AxiomAuditTargetRecord[];
-  readonly binding?: AxiomAuditBindingOptions;
-}): LeanAxiomAuditEnvelope {
-  const b = params.binding;
-  const bindingFields = {
-    ...(b?.requestId !== undefined ? { requestId: b.requestId } : {}),
-    ...(b?.sourceDigest !== undefined ? { sourceDigest: b.sourceDigest } : {}),
-    ...(b?.manifestDigest !== undefined ? { manifestDigest: b.manifestDigest } : {}),
-    ...(b?.toolchain !== undefined ? { toolchain: b.toolchain } : {}),
-    ...(b?.runnerImageDigest !== undefined ? { runnerImageDigest: b.runnerImageDigest } : {}),
-  };
-  const digestSha256 = computeAxiomAuditDigest({
-    schemaVersion: AXIOM_AUDIT_SCHEMA_VERSION,
-    source: params.source,
-    status: params.status,
-    declarationsAudited: params.declarationsAudited,
-    observedAxioms: params.observedAxioms,
-    expectedTargets: params.expectedTargets,
-    auditedTargets: params.auditedTargets,
-    missingTargets: params.missingTargets,
-    duplicateTargets: params.duplicateTargets,
-    targetRecords: params.targetRecords,
-    ...bindingFields,
-  });
-  return {
-    schemaVersion: AXIOM_AUDIT_SCHEMA_VERSION,
-    source: params.source,
-    status: params.status,
-    declarationsAudited: params.declarationsAudited,
-    observedAxioms: [...params.observedAxioms],
-    expectedTargets: [...params.expectedTargets],
-    auditedTargets: [...params.auditedTargets],
-    missingTargets: [...params.missingTargets],
-    duplicateTargets: [...params.duplicateTargets],
-    targetRecords: [...params.targetRecords],
-    ...bindingFields,
-    digestSha256,
-  };
-}
-
-/**
- * Builds a structured per-target axiom audit envelope from the runner's isolated
- * machine-readable kernel channel (preferred over raw build stdout/stderr).
- */
-export function buildIsolatedAxiomAuditEnvelope(
-  records: readonly AxiomAuditTargetRecord[],
-  binding: AxiomAuditBindingOptions = {},
-): LeanAxiomAuditEnvelope {
-  const expectedTargets = Array.from(
-    new Set((binding.expectedTargets ?? []).map((t) => t.trim()).filter(Boolean)),
-  ).sort();
-  const seenCounts = new Map<string, number>();
-  const observed = new Set<string>();
-  const normalizedRecords: AxiomAuditTargetRecord[] = [];
-  let hasInconclusive = false;
-
-  for (const rec of records) {
-    const target = rec.target.trim();
-    if (!target) continue;
-    seenCounts.set(target, (seenCounts.get(target) ?? 0) + 1);
-    const cleanedAxioms = Array.from(
-      new Set(rec.axioms.map((a) => a.trim()).filter(Boolean)),
-    ).sort();
-    for (const ax of cleanedAxioms) {
-      observed.add(ax);
-    }
-    if (rec.status !== 'audited') {
-      hasInconclusive = true;
-    }
-    normalizedRecords.push({
-      target,
-      status: rec.status,
-      axioms: cleanedAxioms,
-    });
-  }
-
-  const duplicateTargets = [...seenCounts.entries()]
-    .filter(([, count]) => count > 1)
-    .map(([target]) => target)
-    .sort();
-  const auditedTargets = normalizedRecords
-    .filter((r) => r.status === 'audited')
-    .map((r) => r.target)
-    .sort();
-  const uniqueAuditedSet = new Set(auditedTargets);
-  const missingTargets = expectedTargets.filter((t) => !uniqueAuditedSet.has(t));
-  const observedAxioms = Array.from(observed).sort();
-  const declarationsAudited = normalizedRecords.filter((r) => r.status === 'audited').length;
-
-  const isComplete =
-    expectedTargets.length > 0 &&
-    missingTargets.length === 0 &&
-    duplicateTargets.length === 0 &&
-    !hasInconclusive &&
-    uniqueAuditedSet.size === expectedTargets.length &&
-    normalizedRecords.every((r) => expectedTargets.includes(r.target));
-
-  const status: 'reported' | 'not_reported' | 'incomplete' =
-    normalizedRecords.length === 0
-      ? 'not_reported'
-      : isComplete
-        ? 'reported'
-        : 'incomplete';
-
-  return finalizeAxiomAuditEnvelope({
-    source: status === 'not_reported' ? 'unreported' : 'isolated_kernel_channel',
-    status,
-    declarationsAudited,
-    observedAxioms,
-    expectedTargets,
-    auditedTargets: [...uniqueAuditedSet].sort(),
-    missingTargets,
-    duplicateTargets,
-    targetRecords: normalizedRecords,
-    binding,
-  });
-}
-
-export function buildAxiomAuditEnvelope(
-  output: string,
-  binding?: AxiomAuditBindingOptions,
-): LeanAxiomAuditEnvelope {
-  const observed = new Set<string>();
-  const targetRecords: AxiomAuditTargetRecord[] = [];
-  const seenCounts = new Map<string, number>();
-  let declarationsAudited = 0;
-
-  const listRe = /(?:'([^']+)'\s+)?depends on axioms:\s*\[([^\]]*)\]/gi;
-  let match: RegExpExecArray | null;
-  while ((match = listRe.exec(output)) !== null) {
-    declarationsAudited += 1;
-    const rawTarget = (match[1] ?? '').trim();
-    const rawList = match[2] ?? '';
-    const declAxioms: string[] = [];
-    for (const item of rawList.split(',')) {
-      const cleaned = item.trim();
-      if (cleaned) {
-        observed.add(cleaned);
-        declAxioms.push(cleaned);
-      }
-    }
-    if (rawTarget) {
-      seenCounts.set(rawTarget, (seenCounts.get(rawTarget) ?? 0) + 1);
-      targetRecords.push({
-        target: rawTarget,
-        status: 'audited',
-        axioms: Array.from(new Set(declAxioms)).sort(),
-      });
-    }
-  }
-
-  const zeroRe = /(?:'([^']+)'\s+)?does not depend on any axioms/gi;
-  while ((match = zeroRe.exec(output)) !== null) {
-    declarationsAudited += 1;
-    const rawTarget = (match[1] ?? '').trim();
-    if (rawTarget) {
-      seenCounts.set(rawTarget, (seenCounts.get(rawTarget) ?? 0) + 1);
-      targetRecords.push({
-        target: rawTarget,
-        status: 'audited',
-        axioms: [],
-      });
-    }
-  }
-
-  const observedAxioms = Array.from(observed).sort();
-  const expectedTargets = Array.from(
-    new Set((binding?.expectedTargets ?? []).map((t) => t.trim()).filter(Boolean)),
-  ).sort();
-  const auditedTargets = Array.from(
-    new Set(targetRecords.map((r) => r.target)),
-  ).sort();
-  const duplicateTargets = [...seenCounts.entries()]
-    .filter(([, count]) => count > 1)
-    .map(([target]) => target)
-    .sort();
-  const missingTargets = expectedTargets.filter((t) => !auditedTargets.includes(t));
-
-  let status: 'reported' | 'not_reported' | 'incomplete';
-  if (declarationsAudited === 0) {
-    status = 'not_reported';
-  } else if (
-    expectedTargets.length > 0 &&
-    (missingTargets.length > 0 || duplicateTargets.length > 0)
-  ) {
-    status = 'incomplete';
-  } else {
-    status = 'reported';
-  }
-
-  const source: 'structured_kernel_output' | 'unreported' =
-    declarationsAudited > 0 ? 'structured_kernel_output' : 'unreported';
-
-  return finalizeAxiomAuditEnvelope({
-    source,
-    status,
-    declarationsAudited,
-    observedAxioms,
-    expectedTargets,
-    auditedTargets,
-    missingTargets,
-    duplicateTargets,
-    targetRecords,
-    ...(binding !== undefined ? { binding } : {}),
-  });
-}
-
-export function verifyAxiomAuditEnvelopeDigest(
-  envelope: LeanAxiomAuditEnvelope,
-): boolean {
-  if (envelope.schemaVersion !== AXIOM_AUDIT_SCHEMA_VERSION) {
-    return false;
-  }
-  if (
-    !Array.isArray(envelope.observedAxioms) ||
-    !Array.isArray(envelope.expectedTargets) ||
-    !Array.isArray(envelope.auditedTargets) ||
-    !Array.isArray(envelope.missingTargets) ||
-    !Array.isArray(envelope.duplicateTargets) ||
-    !Array.isArray(envelope.targetRecords)
-  ) {
-    return false;
-  }
-  if (!Number.isInteger(envelope.declarationsAudited) || envelope.declarationsAudited < 0) {
-    return false;
-  }
-  if (envelope.source === 'unreported' && envelope.status === 'reported') {
-    return false;
-  }
-  const expected = computeAxiomAuditDigest({
-    schemaVersion: envelope.schemaVersion,
-    source: envelope.source,
-    status: envelope.status,
-    declarationsAudited: envelope.declarationsAudited,
-    observedAxioms: envelope.observedAxioms,
-    expectedTargets: envelope.expectedTargets,
-    auditedTargets: envelope.auditedTargets,
-    missingTargets: envelope.missingTargets,
-    duplicateTargets: envelope.duplicateTargets,
-    targetRecords: envelope.targetRecords,
-    ...(envelope.requestId !== undefined ? { requestId: envelope.requestId } : {}),
-    ...(envelope.sourceDigest !== undefined ? { sourceDigest: envelope.sourceDigest } : {}),
-    ...(envelope.manifestDigest !== undefined ? { manifestDigest: envelope.manifestDigest } : {}),
-    ...(envelope.toolchain !== undefined ? { toolchain: envelope.toolchain } : {}),
-    ...(envelope.runnerImageDigest !== undefined ? { runnerImageDigest: envelope.runnerImageDigest } : {}),
-  });
-  return envelope.digestSha256 === expected;
-}
-
-export function extractObservedAxioms(output: string): string[] | undefined {
-  const envelope = buildAxiomAuditEnvelope(output);
-  if (envelope.status !== 'reported') {
-    return undefined;
-  }
-  return [...envelope.observedAxioms];
-}
-
-const LEAN_SUBPROCESS_ENV_ALLOWLIST = [
-  'PATH',
-  'HOME',
-  'TMPDIR',
-  'TEMP',
-  'TMP',
-  'ELAN_HOME',
-  'RUSTUP_HOME',
-  'CARGO_HOME',
-  'LANG',
-  'LC_ALL',
-  'LC_CTYPE',
-  'SSL_CERT_FILE',
-  'SSL_CERT_DIR',
-] as const;
 
 export function buildLeanSubprocessEnv(
   mathlibCacheDir?: string,
@@ -494,6 +192,11 @@ export function buildLeanSubprocessEnv(
     sanitized['MATHLIB_CACHE_DIR'] = sourceEnv['MATHLIB_CACHE_DIR'];
   }
   return sanitized;
+}
+
+function normalizeExitCode(err: { readonly code?: string | number | null }): number {
+  const code = err.code;
+  return typeof code === 'number' && Number.isInteger(code) ? code : 1;
 }
 
 export async function defaultExecuteBuild(input: LeanRunnerBuildInput): Promise<LeanRunnerCommandOutput> {
@@ -519,26 +222,15 @@ export async function defaultExecuteBuild(input: LeanRunnerBuildInput): Promise<
       (err, stdout, stderr) => {
         const durationMs = Math.max(1, Math.round(performance.now() - startedAt));
         if (!err) {
-          resolve({
-            stdout,
-            stderr,
-            exitCode: 0,
-            durationMs,
-          });
+          resolve({ stdout, stderr, exitCode: 0, durationMs });
           return;
         }
-
-        const errWithCode = err as NodeJS.ErrnoException & { code?: number | string; killed?: boolean };
-        const numericCode =
-          typeof errWithCode.code === 'number' && Number.isInteger(errWithCode.code)
-            ? errWithCode.code
-            : 1;
-        const messageSuffix = errWithCode.killed ? `\n[Process terminated after ${input.timeoutMs}ms timeout]` : '';
-        const errText = stderr || err.message;
+        const killed = Boolean((err as { killed?: boolean }).killed);
+        const suffix = killed ? `\n[Process terminated after ${input.timeoutMs}ms timeout]` : '';
         resolve({
           stdout,
-          stderr: `${errText}${messageSuffix}`.trim(),
-          exitCode: numericCode,
+          stderr: `${stderr || err.message}${suffix}`.trim(),
+          exitCode: normalizeExitCode(err),
           durationMs,
         });
       },
@@ -546,8 +238,8 @@ export async function defaultExecuteBuild(input: LeanRunnerBuildInput): Promise<
   });
 }
 
-export async function defaultRunSmokeCheck(toolchains: readonly string[]): Promise<LeanRunnerSmokeResult> {
-  const installedLines = await new Promise<{ ok: boolean; lines: string[]; detail?: string }>((resolve) => {
+async function listInstalledElanToolchains(): Promise<{ ok: boolean; lines: string[]; detail?: string }> {
+  return new Promise((resolve) => {
     execFile(
       'elan',
       ['toolchain', 'list'],
@@ -565,50 +257,18 @@ export async function defaultRunSmokeCheck(toolchains: readonly string[]): Promi
       },
     );
   });
+}
 
-  if (!installedLines.ok) {
-    return {
-      ok: false,
-      toolchainsAvailable: false,
-      smokeBuildPassed: false,
-      availableToolchains: [],
-      detail: installedLines.detail ?? 'Failed to list elan toolchains.',
-    };
-  }
-
-  const matched = toolchains.filter((tc) =>
-    installedLines.lines.some((line) => line.includes(tc)),
-  );
-
-  if (matched.length === 0) {
-    return {
-      ok: false,
-      toolchainsAvailable: false,
-      smokeBuildPassed: false,
-      availableToolchains: [],
-      detail: `None of the requested Lean toolchains (${toolchains.join(', ')}) are installed.`,
-    };
-  }
-
-  const probeToolchain = matched[0];
-  if (!probeToolchain) {
-    return {
-      ok: false,
-      toolchainsAvailable: false,
-      smokeBuildPassed: false,
-      availableToolchains: [],
-      detail: `None of the requested Lean toolchains (${toolchains.join(', ')}) are installed.`,
-    };
-  }
+async function runSmokeKernelProbe(probeToolchain: string): Promise<{
+  exitCode: number;
+  stdout: string;
+  stderr: string;
+  durationMs: number;
+}> {
   const elanRef = formatElanToolchain(probeToolchain);
   const probeStart = performance.now();
 
-  const smokeProbe = await new Promise<{
-    exitCode: number;
-    stdout: string;
-    stderr: string;
-    durationMs: number;
-  }>((resolve) => {
+  return new Promise((resolve) => {
     const child = execFile(
       'elan',
       ['run', elanRef, 'lean', '--stdin'],
@@ -619,13 +279,8 @@ export async function defaultRunSmokeCheck(toolchains: readonly string[]): Promi
           resolve({ exitCode: 0, stdout, stderr, durationMs });
           return;
         }
-        const errWithCode = err as NodeJS.ErrnoException & { code?: number | string };
-        const numericCode =
-          typeof errWithCode.code === 'number' && Number.isInteger(errWithCode.code)
-            ? errWithCode.code
-            : 1;
         resolve({
-          exitCode: numericCode,
+          exitCode: normalizeExitCode(err),
           stdout,
           stderr: stderr || err.message,
           durationMs,
@@ -640,12 +295,36 @@ export async function defaultRunSmokeCheck(toolchains: readonly string[]): Promi
       child.stdin.end();
     }
   });
+}
 
+export async function defaultRunSmokeCheck(toolchains: readonly string[]): Promise<LeanRunnerSmokeResult> {
+  const installedLines = await listInstalledElanToolchains();
+  if (!installedLines.ok) {
+    return {
+      ok: false,
+      toolchainsAvailable: false,
+      smokeBuildPassed: false,
+      availableToolchains: [],
+      detail: installedLines.detail ?? 'Failed to list elan toolchains.',
+    };
+  }
+
+  const matched = toolchains.filter((tc) => installedLines.lines.some((line) => line.includes(tc)));
+  const probeToolchain = matched[0];
+  if (!probeToolchain) {
+    return {
+      ok: false,
+      toolchainsAvailable: false,
+      smokeBuildPassed: false,
+      availableToolchains: [],
+      detail: `None of the requested Lean toolchains (${toolchains.join(', ')}) are installed.`,
+    };
+  }
+
+  const smokeProbe = await runSmokeKernelProbe(probeToolchain);
   const audit = buildAxiomAuditEnvelope(`${smokeProbe.stdout}\n${smokeProbe.stderr}`);
   const smokePassed =
-    smokeProbe.exitCode === 0 &&
-    audit.status === 'reported' &&
-    audit.observedAxioms.length === 0;
+    smokeProbe.exitCode === 0 && audit.status === 'reported' && audit.observedAxioms.length === 0;
 
   if (!smokePassed) {
     return {
@@ -724,16 +403,121 @@ function writeJson(res: ServerResponse, status: number, body: Record<string, unk
   res.end(JSON.stringify(body));
 }
 
-interface LeanRunnerRuntimeContext {
-  readonly sessionStoreRoot: string;
-  readonly mathlibCacheDir: string;
-  readonly authToken: string;
-  readonly isProduction: boolean;
-  readonly installedToolchains: readonly string[];
-  readonly imageDigest: string | undefined;
-  readonly buildTimeoutMs: number;
-  readonly executeBuild: NonNullable<LeanRunnerDaemonDependencies['executeBuild']>;
-  readonly runSmokeCheck: NonNullable<LeanRunnerDaemonDependencies['runSmokeCheck']>;
+function getHttpErrorStatus(err: unknown): number {
+  if (typeof err === 'object' && err !== null && 'status' in err) {
+    const candidate = (err as { status: unknown }).status;
+    if (typeof candidate === 'number') return candidate;
+  }
+  return 400;
+}
+
+function readOptionalTrimmedString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+function parseExpectedTargets(raw: unknown): readonly string[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  return raw
+    .filter((t): t is string => typeof t === 'string' && SAFE_ID_RE.test(t.trim()) && t.trim().length <= 128)
+    .map((t) => t.trim());
+}
+
+function authorizeBuildRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: LeanRunnerRuntimeContext,
+): boolean {
+  if (!ctx.authToken && !ctx.isProduction) return true;
+  const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined;
+  if (ctx.authToken && safeCompareBearer(authHeader, ctx.authToken)) return true;
+  writeJson(res, 401, {
+    error: 'UNAUTHORIZED',
+    detail: 'Valid Bearer LEAN_RUNNER_AUTH_TOKEN is required.',
+  });
+  return false;
+}
+
+async function parseAndValidateBuildRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: LeanRunnerRuntimeContext,
+): Promise<ValidatedBuildRequest | null> {
+  let body: Record<string, unknown>;
+  try {
+    body = await readJsonBody(req);
+  } catch (err: unknown) {
+    const status = getHttpErrorStatus(err);
+    writeJson(res, status, {
+      error: status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_JSON_INPUT',
+      detail: err instanceof Error ? err.message : 'Invalid request payload',
+    });
+    return null;
+  }
+
+  const sessionId = typeof body['sessionId'] === 'string' ? body['sessionId'] : '';
+  const target = typeof body['target'] === 'string' ? body['target'].trim() : 'default';
+  const rawToolchain = typeof body['toolchain'] === 'string' ? body['toolchain'].trim() : DEFAULT_LEAN_TOOLCHAIN;
+  const toolchain = rawToolchain.replace(/^leanprover\/lean4:/, '') || DEFAULT_LEAN_TOOLCHAIN;
+
+  let projectDir: string;
+  try {
+    projectDir = assertSafeSessionDirectory(ctx.sessionStoreRoot, sessionId);
+  } catch (err: unknown) {
+    writeJson(res, 400, {
+      error: 'INVALID_SESSION_PATH',
+      detail: err instanceof Error ? err.message : 'Invalid session identifier',
+    });
+    return null;
+  }
+
+  if (!target || !SAFE_ID_RE.test(target) || target.length > 64) {
+    writeJson(res, 400, {
+      error: 'INVALID_TARGET',
+      detail: 'Build target must be a safe alphanumeric Lake target name.',
+    });
+    return null;
+  }
+
+  if (!ctx.installedToolchains.includes(toolchain)) {
+    writeJson(res, 409, {
+      error: 'TOOLCHAIN_NOT_INSTALLED',
+      requested: toolchain,
+      available: ctx.installedToolchains,
+    });
+    return null;
+  }
+
+  const expectedTargets = parseExpectedTargets(body['expectedTargets']);
+  const requestId = readOptionalTrimmedString(body['requestId']);
+  const sourceDigest = readOptionalTrimmedString(body['sourceDigest']);
+  const manifestDigest = readOptionalTrimmedString(body['manifestDigest']);
+  const auditBinding: AxiomAuditBindingOptions = {
+    ...(expectedTargets !== undefined ? { expectedTargets } : {}),
+    ...(requestId !== undefined ? { requestId } : {}),
+    ...(sourceDigest !== undefined ? { sourceDigest } : {}),
+    ...(manifestDigest !== undefined ? { manifestDigest } : {}),
+    toolchain,
+    ...(ctx.imageDigest !== undefined ? { runnerImageDigest: ctx.imageDigest } : {}),
+  };
+
+  return { sessionId: sessionId.trim(), projectDir, target, toolchain, expectedTargets, auditBinding };
+}
+
+function resolveBuildAxiomEnvelope(
+  result: LeanRunnerCommandOutput,
+  expectedTargets: readonly string[] | undefined,
+  auditBinding: AxiomAuditBindingOptions,
+): LeanAxiomAuditEnvelope {
+  // Security invariant (EPI-01): when expectedTargets are explicitly requested,
+  // ONLY trust the runner's isolated machine-readable kernel channel — never infer
+  // target completion from untrusted project stdout/stderr.
+  if (result.isolatedAxiomAudit) {
+    return buildIsolatedAxiomAuditEnvelope(result.isolatedAxiomAudit.targetRecords, auditBinding);
+  }
+  if (expectedTargets !== undefined && expectedTargets.length > 0) {
+    return buildIsolatedAxiomAuditEnvelope([], auditBinding);
+  }
+  return buildAxiomAuditEnvelope(`${result.stdout}\n${result.stderr}`, auditBinding);
 }
 
 async function handleReadyzRequest(res: ServerResponse, ctx: LeanRunnerRuntimeContext): Promise<void> {
@@ -776,107 +560,33 @@ async function handleBuildRequest(
   res: ServerResponse,
   ctx: LeanRunnerRuntimeContext,
 ): Promise<void> {
-  if (ctx.authToken || ctx.isProduction) {
-    const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined;
-    if (!ctx.authToken || !safeCompareBearer(authHeader, ctx.authToken)) {
-      writeJson(res, 401, {
-        error: 'UNAUTHORIZED',
-        detail: 'Valid Bearer LEAN_RUNNER_AUTH_TOKEN is required.',
-      });
-      return;
-    }
-  }
+  if (!authorizeBuildRequest(req, res, ctx)) return;
+  const validated = await parseAndValidateBuildRequest(req, res, ctx);
+  if (!validated) return;
 
-  let body: Record<string, unknown>;
-  try {
-    body = await readJsonBody(req);
-  } catch (err: unknown) {
-    const status =
-      typeof err === 'object' && err !== null && 'status' in err && typeof (err as { status: unknown }).status === 'number'
-        ? (err as { status: number }).status
-        : 400;
-    writeJson(res, status, {
-      error: status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_JSON_INPUT',
-      detail: err instanceof Error ? err.message : 'Invalid request payload',
-    });
-    return;
-  }
-
-  const sessionId = typeof body['sessionId'] === 'string' ? body['sessionId'] : '';
-  const rawTarget = typeof body['target'] === 'string' ? body['target'].trim() : 'default';
-  const rawToolchain = typeof body['toolchain'] === 'string' ? body['toolchain'].trim() : DEFAULT_LEAN_TOOLCHAIN;
-  const requestedToolchain = rawToolchain.replace(/^leanprover\/lean4:/, '') || DEFAULT_LEAN_TOOLCHAIN;
-
-  let projectDir: string;
-  try {
-    projectDir = assertSafeSessionDirectory(ctx.sessionStoreRoot, sessionId);
-  } catch (err: unknown) {
-    writeJson(res, 400, {
-      error: 'INVALID_SESSION_PATH',
-      detail: err instanceof Error ? err.message : 'Invalid session identifier',
-    });
-    return;
-  }
-
-  if (!rawTarget || !SAFE_ID_RE.test(rawTarget) || rawTarget.length > 64) {
-    writeJson(res, 400, {
-      error: 'INVALID_TARGET',
-      detail: 'Build target must be a safe alphanumeric Lake target name.',
-    });
-    return;
-  }
-
-  if (!ctx.installedToolchains.includes(requestedToolchain)) {
-    writeJson(res, 409, {
-      error: 'TOOLCHAIN_NOT_INSTALLED',
-      requested: requestedToolchain,
-      available: ctx.installedToolchains,
-    });
-    return;
-  }
-
-  const requestId = typeof body['requestId'] === 'string' && body['requestId'].trim() ? body['requestId'].trim() : undefined;
-  const sourceDigest = typeof body['sourceDigest'] === 'string' && body['sourceDigest'].trim() ? body['sourceDigest'].trim() : undefined;
-  const manifestDigest = typeof body['manifestDigest'] === 'string' && body['manifestDigest'].trim() ? body['manifestDigest'].trim() : undefined;
-  const expectedTargets = Array.isArray(body['expectedTargets'])
-    ? body['expectedTargets']
-        .filter((t): t is string => typeof t === 'string' && SAFE_ID_RE.test(t.trim()) && t.trim().length <= 128)
-        .map((t) => t.trim())
-    : undefined;
-
-  const auditBinding: AxiomAuditBindingOptions = {
-    ...(expectedTargets !== undefined ? { expectedTargets } : {}),
-    ...(requestId !== undefined ? { requestId } : {}),
-    ...(sourceDigest !== undefined ? { sourceDigest } : {}),
-    ...(manifestDigest !== undefined ? { manifestDigest } : {}),
-    toolchain: requestedToolchain,
-    ...(ctx.imageDigest !== undefined ? { runnerImageDigest: ctx.imageDigest } : {}),
-  };
-
+  const timeoutMs =
+    Number.isFinite(ctx.buildTimeoutMs) && ctx.buildTimeoutMs > 0 ? ctx.buildTimeoutMs : DEFAULT_BUILD_TIMEOUT_MS;
   const result = await ctx.executeBuild({
-    sessionId: sessionId.trim(),
-    projectDir,
-    target: rawTarget,
-    toolchain: requestedToolchain,
-    timeoutMs: Number.isFinite(ctx.buildTimeoutMs) && ctx.buildTimeoutMs > 0 ? ctx.buildTimeoutMs : DEFAULT_BUILD_TIMEOUT_MS,
+    sessionId: validated.sessionId,
+    projectDir: validated.projectDir,
+    target: validated.target,
+    toolchain: validated.toolchain,
+    timeoutMs,
     mathlibCacheDir: ctx.mathlibCacheDir,
   });
 
-  // Security invariant (EPI-01): when expectedTargets are explicitly requested,
-  // ONLY trust the runner's isolated machine-readable kernel channel — never infer
-  // target completion from untrusted project stdout/stderr.
-  const axiomAuditEnvelope = result.isolatedAxiomAudit
-    ? buildIsolatedAxiomAuditEnvelope(result.isolatedAxiomAudit.targetRecords, auditBinding)
-    : expectedTargets !== undefined && expectedTargets.length > 0
-      ? buildIsolatedAxiomAuditEnvelope([], auditBinding)
-      : buildAxiomAuditEnvelope(`${result.stdout}\n${result.stderr}`, auditBinding);
+  const axiomAuditEnvelope = resolveBuildAxiomEnvelope(
+    result,
+    validated.expectedTargets,
+    validated.auditBinding,
+  );
 
   writeJson(res, 200, {
     stdout: result.stdout,
     stderr: result.stderr,
     exitCode: result.exitCode,
     durationMs: result.durationMs,
-    toolchain: requestedToolchain,
+    toolchain: validated.toolchain,
     toolchains: ctx.installedToolchains,
     ...(ctx.imageDigest ? { imageDigest: ctx.imageDigest } : {}),
     ...(result.memoryBytes !== undefined ? { memoryBytes: result.memoryBytes } : {}),

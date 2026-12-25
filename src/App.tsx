@@ -7,44 +7,35 @@
  * RBAC account/role switching, and full WCAG 2.2 AA touch ergonomics.
  */
 
-import React, { useEffect } from 'react';
+import React from 'react';
 import { ErrorBoundary } from './shared/ui/error-boundary';
 import { Breadcrumbs } from './components/editor/Breadcrumbs';
 import { StatusBar } from './components/navigation/StatusBar';
 import { LeftWorkbenchDock } from './components/shell/LeftWorkbenchDock';
-import { WorkspaceModalsHost } from './components/shell/WorkspaceModalsHost';
 import { GuidedCoreLabBanner } from './components/shell/GuidedCoreLabBanner';
 import { ViewFallback } from './components/shell/ViewFallback';
 import { StudioHeaderBar } from './components/shell/StudioHeaderBar';
-import { EditorTabsStrip } from './components/shell/EditorTabsStrip';
 import { ExecutionStatusPane } from './components/shell/ExecutionStatusPane';
 import { MobileTouchNav } from './components/shell/MobileTouchNav';
+import {
+  AppShellModals,
+  DualEditorTabsStrip,
+  SecondaryWorkspaceView,
+  useGlobalStudioShortcuts,
+  WorkspaceModeToolbar,
+  type WorkbenchShell,
+} from './components/shell/AppShellSections';
 import {
   DEFAULT_WORKBENCH_FILES,
   useWorkbenchShellState,
 } from './hooks/useWorkbenchShellState';
-import { editorTabsStore } from './services/shell/editor-tabs-store';
 import { settingsStore } from './services/settings/settings-store';
 import { AuthProvider } from './context/AuthContext';
 import { PyodideProvider } from './context/PyodideContext';
 import { ProjectProvider } from './context/ProjectContext';
 import { StorageProvider } from './context/StorageContext';
-import {
-  VIEWS,
-  LANGUAGES,
-  DEFAULT_FILE_NAMES,
-  NAVIGATION_SECTIONS,
-} from './constants/navigation';
+import { VIEWS, LANGUAGES } from './constants/navigation';
 
-const DesignSystemShowcase = React.lazy(() =>
-  import('./shared/ui/showcase').then((m) => ({ default: m.DesignSystemShowcase })),
-);
-const FEMEVView = React.lazy(() =>
-  import('./components/femev/FEMEVView').then((m) => ({ default: m.FEMEVView })),
-);
-const NotebookPanel = React.lazy(() =>
-  import('./components/notebook/NotebookPanel').then((m) => ({ default: m.NotebookPanel })),
-);
 const CollaborationPanel = React.lazy(() =>
   import('./components/collaboration/CollaborationPanel').then((m) => ({
     default: m.CollaborationPanel,
@@ -63,166 +54,27 @@ const NavigationDrawer = React.lazy(() =>
     default: m.NavigationDrawer,
   })),
 );
-const ProofLedgerView = React.lazy(() =>
-  import('./components/shell/ProofLedgerView').then((m) => ({ default: m.ProofLedgerView })),
-);
-const StudioPreferencesView = React.lazy(() =>
-  import('./components/shell/StudioPreferencesView').then((m) => ({
-    default: m.StudioPreferencesView,
-  })),
-);
-
-function useGlobalStudioShortcuts(shell: ReturnType<typeof useWorkbenchShellState>): void {
-  const {
-    handleExecute,
-    handleReopenClosedTab,
-    navigateToView,
-    setIsCommandPaletteOpen,
-    setIsDrawerOpen,
-  } = shell;
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        e.preventDefault();
-        void handleExecute();
-      } else if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
-        e.preventDefault();
-        setIsCommandPaletteOpen((prev) => !prev);
-      } else if ((e.ctrlKey || e.metaKey) && (e.key === 'm' || e.key === 'M')) {
-        e.preventDefault();
-        setIsDrawerOpen((prev) => !prev);
-      } else if ((e.ctrlKey || e.metaKey) && e.key === ',') {
-        e.preventDefault();
-        settingsStore.openModal('editor');
-      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 't' || e.key === 'T')) {
-        e.preventDefault();
-        handleReopenClosedTab();
-      } else if (e.altKey && e.key >= '1' && e.key <= '6') {
-        e.preventDefault();
-        const index = parseInt(e.key, 10) - 1;
-        const target = NAVIGATION_SECTIONS[index];
-        if (target) {
-          navigateToView(target.id);
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleExecute, handleReopenClosedTab, navigateToView, setIsCommandPaletteOpen, setIsDrawerOpen]);
-}
-
-function WorkspaceModeToolbar({
-  workspaceMode,
-  activeTab,
-  onChangeMode,
-}: {
-  readonly workspaceMode: 'core' | 'lab';
-  readonly activeTab: string;
-  readonly onChangeMode: (mode: 'core' | 'lab') => void;
-}): React.JSX.Element {
-  return (
-    <div className="border-b border-slate-800 bg-[#0b1220] px-3 sm:px-6 min-h-[38px] flex items-center justify-between gap-3 text-xs shrink-0">
-      <div className="text-[11px] font-mono text-slate-400 truncate">
-        <span>
-          Spazio di lavoro:{' '}
-          <span className="text-slate-200 font-semibold">
-            {workspaceMode === 'lab' ? 'Laboratorio avanzato' : 'Core'}
-          </span>
-        </span>
-        <span className="mx-1.5 text-slate-600" aria-hidden="true">·</span>
-        <span className="text-slate-300">{activeTab}</span>
-      </div>
-
-      <div
-        role="group"
-        aria-label="Modalita spazio di lavoro"
-        className="inline-flex items-center rounded-lg border border-slate-800 bg-slate-950/90 p-0.5 shrink-0"
-      >
-        <button
-          type="button"
-          aria-pressed={workspaceMode === 'core'}
-          onClick={() => onChangeMode('core')}
-          className={`min-h-[28px] px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap focus:outline-hidden focus:ring-2 focus:ring-blue-500 ${
-            workspaceMode === 'core' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          Core
-        </button>
-        <button
-          type="button"
-          aria-pressed={workspaceMode === 'lab'}
-          onClick={() => onChangeMode('lab')}
-          className={`min-h-[28px] px-2.5 py-1 rounded-md text-[11px] font-medium transition-colors whitespace-nowrap focus:outline-hidden focus:ring-2 focus:ring-blue-500 ${
-            workspaceMode === 'lab' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          Laboratorio avanzato
-        </button>
-      </div>
-    </div>
-  );
-}
 
 function DualEditorView({
   shell,
 }: {
-  readonly shell: ReturnType<typeof useWorkbenchShellState>;
+  readonly shell: WorkbenchShell;
 }): React.JSX.Element {
   const {
-    auth,
-    pyodide,
-    projectCtx,
-    openTabs,
     activeTab,
-    setActiveTab,
     currentCode,
     currentLanguage,
-    tabsState,
-    executionState,
     monacoEditor,
-    setMonacoEditor,
-    zipInputRef,
-    isCollabDrawerOpen,
-    setIsCollabDrawerOpen,
-    isLeftDockOpen,
-    setIsLeftDockOpen,
-    handleCancelPython,
-    isCancellingPython,
-    handleCloseTab,
-    handleNewTab,
-    handleReopenClosedTab,
-    handleExecute,
-    updateCurrentBuffer,
-    applyCodeInEditor,
-    setIsDiffMode,
     isDiffMode,
+    isLeftDockOpen,
+    isCollabDrawerOpen,
+    updateCurrentBuffer,
+    handleExecute,
   } = shell;
 
   return (
     <div className="flex flex-col flex-1 min-h-0 min-w-0 h-full overflow-hidden">
-      <EditorTabsStrip
-        openTabs={openTabs}
-        activeTab={activeTab}
-        tabsState={tabsState}
-        isLeftDockOpen={isLeftDockOpen}
-        isDiffMode={isDiffMode}
-        isCollabDrawerOpen={isCollabDrawerOpen}
-        workspaceMode={shell.workspaceMode}
-        onToggleLeftDock={() => setIsLeftDockOpen((prev) => !prev)}
-        onSelectTab={(tab) => {
-          setActiveTab(tab);
-          projectCtx.openFile(tab);
-        }}
-        onCloseTab={handleCloseTab}
-        onNewTab={handleNewTab}
-        onReopenClosedTab={handleReopenClosedTab}
-        onOpenAutoCorrect={() => shell.setIsAutoCorrectOpen(true)}
-        onOpenProofAutomation={() => shell.setIsProofAutomationOpen(true)}
-        onToggleDiffMode={() => setIsDiffMode((prev) => !prev)}
-        onToggleCollabDrawer={() => setIsCollabDrawerOpen((prev) => !prev)}
-        onToggleSplit={() => editorTabsStore.toggleSplit(activeTab)}
-      />
+      <DualEditorTabsStrip shell={shell} />
 
       <div className="border-b border-slate-800/80 bg-slate-950/80 px-3 sm:px-4 py-1.5 shrink-0 overflow-x-auto touch-pan-x">
         <Breadcrumbs
@@ -238,11 +90,11 @@ function DualEditorView({
           <LeftWorkbenchDock
             leftDockTab={shell.leftDockTab}
             onSelectTab={shell.setLeftDockTab}
-            projectName={projectCtx.currentProject?.name ?? 'Polyglot'}
+            projectName={shell.projectCtx.currentProject?.name ?? 'Polyglot'}
             blueprintNodes={shell.blueprintNodes}
             blueprintEdges={shell.blueprintEdges}
-            onImportZipClick={() => zipInputRef.current?.click()}
-            onApplyCode={applyCodeInEditor}
+            onImportZipClick={() => shell.zipInputRef.current?.click()}
+            onApplyCode={shell.applyCodeInEditor}
             onSelectBlueprintNode={shell.handleSelectBlueprintNode}
             workspaceMode={shell.workspaceMode}
           />
@@ -265,7 +117,7 @@ function DualEditorView({
                     language={currentLanguage === LANGUAGES.LEAN4 ? 'lean4' : 'python'}
                     onApplyModified={updateCurrentBuffer}
                     onRevertToOriginal={updateCurrentBuffer}
-                    onClose={() => setIsDiffMode(false)}
+                    onClose={() => shell.setIsDiffMode(false)}
                   />
                 ) : (
                   <EditorPane
@@ -275,7 +127,7 @@ function DualEditorView({
                     onRunRequested={() => {
                       void handleExecute();
                     }}
-                    onEditorMounted={setMonacoEditor}
+                    onEditorMounted={shell.setMonacoEditor}
                   />
                 )}
               </React.Suspense>
@@ -284,11 +136,11 @@ function DualEditorView({
 
           <ExecutionStatusPane
             currentLanguage={currentLanguage}
-            executionState={executionState}
-            pyodide={pyodide}
-            isCancellingPython={isCancellingPython}
-            onCancelPython={handleCancelPython}
-            onOpenAuthModal={() => auth.openAuthModal()}
+            executionState={shell.executionState}
+            pyodide={shell.pyodide}
+            isCancellingPython={shell.isCancellingPython}
+            onCancelPython={shell.handleCancelPython}
+            onOpenAuthModal={() => shell.auth.openAuthModal()}
           />
 
           {isCollabDrawerOpen && (
@@ -321,9 +173,7 @@ function AppShell(): React.JSX.Element {
     auth,
     projectCtx,
     activeView,
-    files,
     activeTab,
-    currentCode,
     currentLanguage,
     executionState,
     zipInputRef,
@@ -331,8 +181,6 @@ function AppShell(): React.JSX.Element {
     setIsDrawerOpen,
     navigateToView,
     handleExecute,
-    updateCurrentBuffer,
-    applyCodeInEditor,
     setIsCommandPaletteOpen,
   } = shell;
 
@@ -384,49 +232,10 @@ function AppShell(): React.JSX.Element {
             onFocusRun={() => void handleExecute()}
           />
 
-          {activeView === VIEWS.EDITOR && <DualEditorView shell={shell} />}
-
-          {activeView === VIEWS.NOTEBOOK && (
-            <div className="h-full w-full overflow-hidden">
-              <React.Suspense fallback={<ViewFallback />}>
-                <NotebookPanel />
-              </React.Suspense>
-            </div>
-          )}
-
-          {activeView === VIEWS.FEMEV && (
-            <React.Suspense fallback={<ViewFallback />}>
-              <FEMEVView
-                leanCode={files[DEFAULT_FILE_NAMES.LEAN_MAIN] ?? currentCode}
-                theoremName="add_comm_polyglot"
-                onInsertCode={(code) => applyCodeInEditor(code, 'lean4')}
-                onOpenFullDrawer={() => shell.setIsFemevDrawerOpen(true)}
-              />
-            </React.Suspense>
-          )}
-
-          {activeView === VIEWS.LEDGER && (
-            <React.Suspense fallback={<ViewFallback />}>
-              <ProofLedgerView />
-            </React.Suspense>
-          )}
-
-          {activeView === VIEWS.SHOWCASE && (
-            <div className="h-full overflow-y-auto">
-              <React.Suspense fallback={<ViewFallback />}>
-                <DesignSystemShowcase />
-              </React.Suspense>
-            </div>
-          )}
-
-          {activeView === VIEWS.SETTINGS && (
-            <React.Suspense fallback={<ViewFallback />}>
-              <StudioPreferencesView
-                activeRole={auth.activeRole}
-                onOpenAuthModal={() => auth.openAuthModal()}
-                onOpenSettingsModal={() => settingsStore.openModal('editor')}
-              />
-            </React.Suspense>
+          {activeView === VIEWS.EDITOR ? (
+            <DualEditorView shell={shell} />
+          ) : (
+            <SecondaryWorkspaceView shell={shell} />
           )}
         </main>
 
@@ -457,41 +266,7 @@ function AppShell(): React.JSX.Element {
           </React.Suspense>
         )}
 
-        <WorkspaceModalsHost
-          isAuthModalOpen={auth.isAuthModalOpen}
-          onCloseAuthModal={() => auth.closeAuthModal()}
-          isCommandPaletteOpen={shell.isCommandPaletteOpen}
-          onCloseCommandPalette={() => setIsCommandPaletteOpen(false)}
-          isProjectDrawerOpen={shell.isProjectDrawerOpen}
-          onCloseProjectDrawer={() => shell.setIsProjectDrawerOpen(false)}
-          onOpenZipDialog={() => zipInputRef.current?.click()}
-          isAutoCorrectOpen={shell.isAutoCorrectOpen}
-          onCloseAutoCorrect={() => shell.setIsAutoCorrectOpen(false)}
-          currentCode={currentCode}
-          currentLanguage={currentLanguage}
-          compilerOutputText={shell.compilerOutputText}
-          onUpdateBuffer={updateCurrentBuffer}
-          isProofAutomationOpen={shell.isProofAutomationOpen}
-          onCloseProofAutomation={() => shell.setIsProofAutomationOpen(false)}
-          currentProject={projectCtx.currentProject}
-          isFemevDrawerOpen={shell.isFemevDrawerOpen}
-          onCloseFemevDrawer={() => shell.setIsFemevDrawerOpen(false)}
-          onApplyCodeInEditor={applyCodeInEditor}
-          isBlueprintModalOpen={shell.isBlueprintModalOpen}
-          onCloseBlueprintModal={() => shell.setIsBlueprintModalOpen(false)}
-          isSecretsOpen={shell.isSecretsOpen}
-          onCloseSecrets={() => shell.setIsSecretsOpen(false)}
-          isMcpDrawerOpen={shell.isMcpDrawerOpen}
-          onCloseMcpDrawer={() => shell.setIsMcpDrawerOpen(false)}
-          isMemoryDrawerOpen={shell.isMemoryDrawerOpen}
-          onCloseMemoryDrawer={() => shell.setIsMemoryDrawerOpen(false)}
-          onRestoreProject={(proj) => void projectCtx.loadProject(proj)}
-          isDiscoveryModalOpen={shell.isDiscoveryModalOpen}
-          onCloseDiscoveryModal={() => shell.setIsDiscoveryModalOpen(false)}
-          isNewProjectModalOpen={shell.isNewProjectModalOpen}
-          onCloseNewProjectModal={() => shell.setIsNewProjectModalOpen(false)}
-          onNavigateEditor={() => navigateToView(VIEWS.EDITOR)}
-        />
+        <AppShellModals shell={shell} />
       </div>
     </ErrorBoundary>
   );

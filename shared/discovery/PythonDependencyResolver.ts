@@ -33,7 +33,7 @@ export function parseRequirementsTxt(content: string): readonly ParsedRequiremen
     }
 
     // Strip inline comment
-    const cleanLine = line.split('#')[0]!.trim();
+    const cleanLine = (line.split('#')[0] ?? '').trim();
     // Match package name and optional specifier (e.g. numpy>=1.24.0 or sympy==1.12)
     const match = cleanLine.match(/^([a-zA-Z0-9_.-]+)(.*)$/);
     if (match && match[1]) {

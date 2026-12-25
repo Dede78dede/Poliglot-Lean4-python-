@@ -11,10 +11,16 @@ import type { AiSuggestionRequest, AiSuggestion } from '../../../../shared/ai/ai
 import type { StorageResult } from '../../../types/storage';
 import { PROVIDER_CAPABILITIES_MAP, type ProviderCapabilities } from './provider-capabilities';
 
+function requireKimiCapabilities(): ProviderCapabilities {
+  const caps = PROVIDER_CAPABILITIES_MAP['kimi'];
+  if (!caps) throw new Error('Missing capability entry for provider "kimi".');
+  return caps;
+}
+
 export class KimiProvider extends BaseFreeLlmProvider {
   public readonly id = 'kimi';
   public readonly name = 'Moonshot Kimi (k2.6/k3)';
-  public readonly capabilities: ProviderCapabilities = PROVIDER_CAPABILITIES_MAP['kimi']!;
+  public readonly capabilities: ProviderCapabilities = requireKimiCapabilities();
   public readonly config: FreeProviderConfig = {
     providerId: 'kimi',
     name: 'Moonshot Kimi',

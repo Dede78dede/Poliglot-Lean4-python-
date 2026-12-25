@@ -474,8 +474,19 @@ export function DebugModeDrawer({ isOpen, onClose }: DebugModeDrawerProps): Reac
     setExpandedIndex(null);
     try {
       await authorizedFetch(API_ENDPOINTS.debug.clear, { method: 'DELETE' });
-    } catch {
+    } catch (err: unknown) {
       // Local clear still succeeds even if server is momentarily unreachable
+      const message = err instanceof Error ? err.message : String(err);
+      setEntries((prev) => [
+        ...prev,
+        {
+          timestamp: new Date().toISOString(),
+          level: 'warn',
+          service: 'debug-drawer',
+          message: `Remote log buffer clear failed: ${message}`,
+          correlationId: 'local-ui',
+        },
+      ]);
     }
   };
 

@@ -97,7 +97,8 @@ export class ArchiveService {
       let currentLevel: Record<string, unknown> = zipData as Record<string, unknown>;
 
       for (let i = 0; i < segments.length; i++) {
-        const seg = segments[i]!;
+        const seg = segments[i];
+        if (seg === undefined) continue;
         if (i === segments.length - 1) {
           currentLevel[seg] = bytes;
         } else {

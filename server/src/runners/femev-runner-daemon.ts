@@ -51,6 +51,21 @@ export interface FemevDaemonDependencies {
   }) => Promise<FemevCommandResult>;
 }
 
+interface FemevRuntimeContext {
+  readonly authToken: string;
+  readonly isProduction: boolean;
+  readonly toolchains: readonly string[];
+  readonly probeReadiness: () => Promise<FemevReadinessResult>;
+  readonly executeRunAt: NonNullable<FemevDaemonDependencies['executeRunAt']>;
+}
+
+interface ParsedRunAtInput {
+  readonly code: string;
+  readonly line: number;
+  readonly column: number;
+  readonly toolchain: string;
+}
+
 function safeCompareBearer(suppliedHeader: string | undefined, expectedToken: string): boolean {
   if (!suppliedHeader || !suppliedHeader.startsWith('Bearer ')) return false;
   const supplied = suppliedHeader.slice(7).trim();
@@ -203,125 +218,155 @@ function writeJson(res: ServerResponse, status: number, body: Record<string, unk
   res.end(JSON.stringify(body));
 }
 
+function getHttpErrorStatus(err: unknown): number {
+  if (typeof err === 'object' && err !== null && 'status' in err) {
+    const candidate = (err as { status: unknown }).status;
+    if (typeof candidate === 'number') return candidate;
+  }
+  return 400;
+}
+
+function readSafeInt(value: unknown, min: number, fallback: number): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= min ? value : fallback;
+}
+
+function authorizeFemevRequest(req: IncomingMessage, res: ServerResponse, ctx: FemevRuntimeContext): boolean {
+  if (!ctx.authToken && !ctx.isProduction) return true;
+  const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined;
+  if (ctx.authToken && safeCompareBearer(authHeader, ctx.authToken)) return true;
+  writeJson(res, 401, {
+    error: 'UNAUTHORIZED',
+    detail: 'Valid Bearer FEMEV_RUNNER_AUTH_TOKEN is required.',
+  });
+  return false;
+}
+
+async function parseRunAtRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  toolchains: readonly string[],
+): Promise<ParsedRunAtInput | null> {
+  let body: Record<string, unknown>;
+  try {
+    body = await readJsonBody(req);
+  } catch (err: unknown) {
+    const status = getHttpErrorStatus(err);
+    writeJson(res, status, {
+      error: status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_JSON_INPUT',
+      detail: err instanceof Error ? err.message : 'Invalid JSON body',
+    });
+    return null;
+  }
+
+  const code = typeof body['code'] === 'string' ? body['code'] : '';
+  if (!code.trim()) {
+    writeJson(res, 400, {
+      error: 'EMPTY_CODE',
+      detail: 'code must be a non-empty Lean snippet.',
+    });
+    return null;
+  }
+
+  const toolchain = (typeof body['toolchain'] === 'string' ? body['toolchain'] : toolchains[0] ?? 'v4.34.0-rc1')
+    .trim()
+    .replace(/^leanprover\/lean4:/, '');
+  if (!toolchains.includes(toolchain)) {
+    writeJson(res, 422, {
+      error: 'LEAN_BEAM_TOOLCHAIN_UNSUPPORTED',
+      requested: toolchain,
+      supported: toolchains,
+    });
+    return null;
+  }
+
+  return {
+    code,
+    line: readSafeInt(body['line'], 1, 1),
+    column: readSafeInt(body['column'], 0, 0),
+    toolchain,
+  };
+}
+
+async function handleFemevHealth(res: ServerResponse, ctx: FemevRuntimeContext): Promise<void> {
+  const readiness = await ctx.probeReadiness();
+  writeJson(res, 200, {
+    status: 'ok',
+    service: 'femev-runner',
+    toolchains: ctx.toolchains,
+    leanBeam: readiness.beamAvailable,
+    nodeVersion: process.version,
+    timestamp: new Date().toISOString(),
+  });
+}
+
+async function handleFemevReadyz(res: ServerResponse, ctx: FemevRuntimeContext): Promise<void> {
+  const readiness = await ctx.probeReadiness();
+  if (readiness.ok) {
+    writeJson(res, 200, {
+      status: 'ready',
+      smokeBuildPassed: true,
+      toolchains: ctx.toolchains,
+      leanBeam: readiness.beamAvailable,
+      ...(readiness.leanVersion ? { leanVersion: readiness.leanVersion } : {}),
+      timestamp: new Date().toISOString(),
+    });
+    return;
+  }
+  writeJson(res, 503, {
+    status: 'not_ready',
+    smokeBuildPassed: false,
+    leanBeam: readiness.beamAvailable,
+    error: readiness.error ?? 'FEMEV Lean runtime unavailable',
+    timestamp: new Date().toISOString(),
+  });
+}
+
+async function handleFemevRunAt(req: IncomingMessage, res: ServerResponse, ctx: FemevRuntimeContext): Promise<void> {
+  if (!authorizeFemevRequest(req, res, ctx)) return;
+  const parsed = await parseRunAtRequest(req, res, ctx.toolchains);
+  if (!parsed) return;
+
+  const result = await ctx.executeRunAt({
+    code: parsed.code,
+    line: parsed.line,
+    column: parsed.column,
+    toolchain: parsed.toolchain,
+    timeoutMs: DEFAULT_RUN_TIMEOUT_MS,
+  });
+
+  writeJson(res, 200, {
+    stdout: result.stdout,
+    stderr: result.stderr,
+    exitCode: result.exitCode,
+    durationMs: result.durationMs,
+    toolchain: parsed.toolchain,
+    usedBeam: result.usedBeam,
+  });
+}
+
 export function createFemevRunnerHandler(deps: FemevDaemonDependencies = {}) {
-  const authToken = (deps.authToken ?? process.env['FEMEV_RUNNER_AUTH_TOKEN'] ?? '').trim();
-  const isProduction = deps.isProduction ?? process.env['NODE_ENV'] === 'production';
-  const toolchains = deps.toolchains ?? [...QUALIFIED_TOOLCHAINS];
-  const probeReadiness = deps.probeReadiness ?? (() => defaultProbeFemevReadiness(deps.beamBinary));
-  const executeRunAt =
-    deps.executeRunAt ?? ((input) => defaultExecuteFemevRunAt(input, deps.beamBinary));
+  const ctx: FemevRuntimeContext = {
+    authToken: (deps.authToken ?? process.env['FEMEV_RUNNER_AUTH_TOKEN'] ?? '').trim(),
+    isProduction: deps.isProduction ?? process.env['NODE_ENV'] === 'production',
+    toolchains: deps.toolchains ?? [...QUALIFIED_TOOLCHAINS],
+    probeReadiness: deps.probeReadiness ?? (() => defaultProbeFemevReadiness(deps.beamBinary)),
+    executeRunAt: deps.executeRunAt ?? ((input) => defaultExecuteFemevRunAt(input, deps.beamBinary)),
+  };
 
   return async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
     const method = (req.method ?? 'GET').toUpperCase();
 
     if (method === 'GET' && reqUrl.pathname === '/health') {
-      const readiness = await probeReadiness();
-      writeJson(res, 200, {
-        status: 'ok',
-        service: 'femev-runner',
-        toolchains,
-        leanBeam: readiness.beamAvailable,
-        nodeVersion: process.version,
-        timestamp: new Date().toISOString(),
-      });
+      await handleFemevHealth(res, ctx);
       return;
     }
-
     if (method === 'GET' && reqUrl.pathname === '/readyz') {
-      const readiness = await probeReadiness();
-      if (readiness.ok) {
-        writeJson(res, 200, {
-          status: 'ready',
-          smokeBuildPassed: true,
-          toolchains,
-          leanBeam: readiness.beamAvailable,
-          ...(readiness.leanVersion ? { leanVersion: readiness.leanVersion } : {}),
-          timestamp: new Date().toISOString(),
-        });
-      } else {
-        writeJson(res, 503, {
-          status: 'not_ready',
-          smokeBuildPassed: false,
-          leanBeam: readiness.beamAvailable,
-          error: readiness.error ?? 'FEMEV Lean runtime unavailable',
-          timestamp: new Date().toISOString(),
-        });
-      }
+      await handleFemevReadyz(res, ctx);
       return;
     }
-
     if (method === 'POST' && reqUrl.pathname === '/run-at') {
-      if (authToken || isProduction) {
-        const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : undefined;
-        if (!authToken || !safeCompareBearer(authHeader, authToken)) {
-          writeJson(res, 401, {
-            error: 'UNAUTHORIZED',
-            detail: 'Valid Bearer FEMEV_RUNNER_AUTH_TOKEN is required.',
-          });
-          return;
-        }
-      }
-
-      let body: Record<string, unknown>;
-      try {
-        body = await readJsonBody(req);
-      } catch (err: unknown) {
-        const status =
-          typeof err === 'object' && err !== null && 'status' in err && typeof (err as { status: unknown }).status === 'number'
-            ? (err as { status: number }).status
-            : 400;
-        writeJson(res, status, {
-          error: status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_JSON_INPUT',
-          detail: err instanceof Error ? err.message : 'Invalid JSON body',
-        });
-        return;
-      }
-
-      const code = typeof body['code'] === 'string' ? body['code'] : '';
-      const line = typeof body['line'] === 'number' && Number.isInteger(body['line']) && body['line'] >= 1 ? body['line'] : 1;
-      const column =
-        typeof body['column'] === 'number' && Number.isInteger(body['column']) && body['column'] >= 0
-          ? body['column']
-          : 0;
-      const requestedTc =
-        (typeof body['toolchain'] === 'string' ? body['toolchain'] : toolchains[0] ?? 'v4.34.0-rc1')
-          .trim()
-          .replace(/^leanprover\/lean4:/, '');
-
-      if (!code.trim()) {
-        writeJson(res, 400, {
-          error: 'EMPTY_CODE',
-          detail: 'code must be a non-empty Lean snippet.',
-        });
-        return;
-      }
-
-      if (!toolchains.includes(requestedTc)) {
-        writeJson(res, 422, {
-          error: 'LEAN_BEAM_TOOLCHAIN_UNSUPPORTED',
-          requested: requestedTc,
-          supported: toolchains,
-        });
-        return;
-      }
-
-      const result = await executeRunAt({
-        code,
-        line,
-        column,
-        toolchain: requestedTc,
-        timeoutMs: DEFAULT_RUN_TIMEOUT_MS,
-      });
-
-      writeJson(res, 200, {
-        stdout: result.stdout,
-        stderr: result.stderr,
-        exitCode: result.exitCode,
-        durationMs: result.durationMs,
-        toolchain: requestedTc,
-        usedBeam: result.usedBeam,
-      });
+      await handleFemevRunAt(req, res, ctx);
       return;
     }
 

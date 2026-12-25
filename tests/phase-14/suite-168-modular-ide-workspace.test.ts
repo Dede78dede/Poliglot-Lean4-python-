@@ -21,6 +21,7 @@ export async function runSuite168(): Promise<void> {
   const rootDir = process.cwd();
   const appContent = [
     'src/App.tsx',
+    'src/components/shell/AppShellSections.tsx',
     'src/components/shell/StudioHeaderBar.tsx',
     'src/components/shell/EditorTabsStrip.tsx',
     'src/components/shell/ExecutionStatusPane.tsx',

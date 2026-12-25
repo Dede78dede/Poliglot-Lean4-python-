@@ -2,7 +2,7 @@
  * Mathesis Autoformalization Provider with LeanScorer (Phase 11.2, 12 & Phase 15 Wave 3)
  *
  * Implements natural language to Lean 4 formalization using remote Mathesis HTTP service.
- * Validates remote payloads with Zod and enforces LeanScorer threshold (>= 0.8).
+ * Validates remote payloads with strict schema checks and enforces LeanScorer threshold (>= 0.8).
  *
  * Fail-closed rules:
  * - ENABLE_MATHESIS=false -> 503 FEATURE_DISABLED
@@ -69,6 +69,80 @@ interface MathesisRemoteResponse {
   candidates: MathesisRemoteCandidate[];
 }
 
+function isUnitNumber(value: unknown): value is number {
+  return typeof value === 'number' && value >= 0 && value <= 1;
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length >= 1;
+}
+
+function validateOptionalUnitField(
+  record: Readonly<Record<string, unknown>>,
+  field: string,
+  prefix = '',
+): string | null {
+  const val = record[field];
+  if (val !== undefined && !isUnitNumber(val)) {
+    return `${prefix}${field}: must be in [0,1]`;
+  }
+  return null;
+}
+
+function parseMathesisCandidate(
+  rawCandidate: unknown,
+  index: number,
+): { success: true; data: MathesisRemoteCandidate } | { success: false; issue: string } {
+  const prefix = `candidates.${index}.`;
+  if (typeof rawCandidate !== 'object' || rawCandidate === null) {
+    return { success: false, issue: `candidates.${index}: expected object` };
+  }
+  const cr = rawCandidate as Record<string, unknown>;
+  if (!isNonEmptyString(cr.declarationName)) {
+    return { success: false, issue: `${prefix}declarationName: required string` };
+  }
+  if (!isNonEmptyString(cr.leanCode)) {
+    return { success: false, issue: `${prefix}leanCode: required string` };
+  }
+  if (!isUnitNumber(cr.leanScorerScore)) {
+    return { success: false, issue: `${prefix}leanScorerScore: number [0,1] required` };
+  }
+  const optionalErr =
+    validateOptionalUnitField(cr, 'rawScore', prefix) ??
+    validateOptionalUnitField(cr, 'fallbackCompilationScore', prefix);
+  if (optionalErr) {
+    return { success: false, issue: optionalErr };
+  }
+  return {
+    success: true,
+    data: {
+      declarationName: cr.declarationName,
+      leanCode: cr.leanCode,
+      leanScorerScore: cr.leanScorerScore,
+      ...(typeof cr.rawScore === 'number' ? { rawScore: cr.rawScore } : {}),
+      ...(typeof cr.fallbackCompilationScore === 'number'
+        ? { fallbackCompilationScore: cr.fallbackCompilationScore }
+        : {}),
+    },
+  };
+}
+
+function validateRootMetadata(r: Readonly<Record<string, unknown>>): string | null {
+  if (r.leanCode !== undefined && !isNonEmptyString(r.leanCode)) {
+    return 'leanCode: must be non-empty string';
+  }
+  if (
+    r.declarations !== undefined &&
+    (!Array.isArray(r.declarations) || r.declarations.some((d) => !isNonEmptyString(d)))
+  ) {
+    return 'declarations: must be string[]';
+  }
+  return (
+    validateOptionalUnitField(r, 'leanScorerScore') ??
+    validateOptionalUnitField(r, 'confidenceScore')
+  );
+}
+
 function parseMathesisRemoteResponse(raw: unknown):
   | { success: true; data: MathesisRemoteResponse }
   | { success: false; issues: string[] } {
@@ -79,48 +153,17 @@ function parseMathesisRemoteResponse(raw: unknown):
   if (!Array.isArray(r.candidates) || r.candidates.length === 0) {
     return { success: false, issues: ['candidates: must be a non-empty array'] };
   }
-  const inUnit = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
   const candidates: MathesisRemoteCandidate[] = [];
   for (let i = 0; i < r.candidates.length; i++) {
-    const c = r.candidates[i];
-    if (typeof c !== 'object' || c === null) {
-      return { success: false, issues: [`candidates.${i}: expected object`] };
+    const parsedCandidate = parseMathesisCandidate(r.candidates[i], i);
+    if (!parsedCandidate.success) {
+      return { success: false, issues: [parsedCandidate.issue] };
     }
-    const cr = c as Record<string, unknown>;
-    if (typeof cr.declarationName !== 'string' || cr.declarationName.length < 1) {
-      return { success: false, issues: [`candidates.${i}.declarationName: required string`] };
-    }
-    if (typeof cr.leanCode !== 'string' || cr.leanCode.length < 1) {
-      return { success: false, issues: [`candidates.${i}.leanCode: required string`] };
-    }
-    if (!inUnit(cr.leanScorerScore)) {
-      return { success: false, issues: [`candidates.${i}.leanScorerScore: number [0,1] required`] };
-    }
-    if (cr.rawScore !== undefined && !inUnit(cr.rawScore)) {
-      return { success: false, issues: [`candidates.${i}.rawScore: must be in [0,1]`] };
-    }
-    if (cr.fallbackCompilationScore !== undefined && !inUnit(cr.fallbackCompilationScore)) {
-      return { success: false, issues: [`candidates.${i}.fallbackCompilationScore: must be in [0,1]`] };
-    }
-    candidates.push({
-      declarationName: cr.declarationName,
-      leanCode: cr.leanCode,
-      leanScorerScore: cr.leanScorerScore,
-      ...(cr.rawScore !== undefined ? { rawScore: cr.rawScore } : {}),
-      ...(cr.fallbackCompilationScore !== undefined ? { fallbackCompilationScore: cr.fallbackCompilationScore } : {}),
-    });
+    candidates.push(parsedCandidate.data);
   }
-  if (r.leanCode !== undefined && (typeof r.leanCode !== 'string' || r.leanCode.length < 1)) {
-    return { success: false, issues: ['leanCode: must be non-empty string'] };
-  }
-  if (r.declarations !== undefined && (!Array.isArray(r.declarations) || r.declarations.some((d) => typeof d !== 'string' || d.length < 1))) {
-    return { success: false, issues: ['declarations: must be string[]'] };
-  }
-  if (r.leanScorerScore !== undefined && !inUnit(r.leanScorerScore)) {
-    return { success: false, issues: ['leanScorerScore: must be in [0,1]'] };
-  }
-  if (r.confidenceScore !== undefined && !inUnit(r.confidenceScore)) {
-    return { success: false, issues: ['confidenceScore: must be in [0,1]'] };
+  const rootErr = validateRootMetadata(r);
+  if (rootErr) {
+    return { success: false, issues: [rootErr] };
   }
   return {
     success: true,
@@ -132,6 +175,81 @@ function parseMathesisRemoteResponse(raw: unknown):
       candidates,
     },
   };
+}
+
+function normalizeCandidates(remoteCandidates: readonly MathesisRemoteCandidate[]): MathesisCandidate[] {
+  return remoteCandidates.map((cand) => {
+    const scorerScore = Number(cand.leanScorerScore);
+    return {
+      declarationName: cand.declarationName,
+      leanCode: cand.leanCode,
+      rawScore: cand.rawScore ?? scorerScore,
+      leanScorerScore: scorerScore,
+      passedThreshold: scorerScore >= MATHESIS_MIN_SCORE,
+      ...(cand.fallbackCompilationScore !== undefined
+        ? { fallbackCompilationScore: cand.fallbackCompilationScore }
+        : {}),
+    };
+  });
+}
+
+function buildMathesisResult(
+  remote: MathesisRemoteResponse,
+  normalizedCandidates: readonly MathesisCandidate[],
+  startTime: number,
+): MathesisFormalizeResult {
+  const bestCandidate = normalizedCandidates.reduce((best, curr) =>
+    curr.leanScorerScore > best.leanScorerScore ? curr : best,
+  );
+  const primaryScore = bestCandidate.leanScorerScore;
+  const declarations =
+    remote.declarations && remote.declarations.length > 0
+      ? remote.declarations
+      : normalizedCandidates.map((c) => c.declarationName);
+
+  return {
+    provider: 'mathesis',
+    leanCode: remote.leanCode ?? bestCandidate.leanCode,
+    declarations,
+    confidenceScore: remote.confidenceScore ?? primaryScore,
+    leanScorerScore: primaryScore,
+    accepted: bestCandidate.passedThreshold,
+    executionDurationMs: Date.now() - startTime,
+    candidates: normalizedCandidates,
+  };
+}
+
+async function readAndValidateMathesisResponse(
+  response: Response,
+  endpoint: string,
+  correlationId: string,
+): Promise<MathesisRemoteResponse> {
+  if (!response.ok) {
+    throw new BridgeError('MATHESIS_UNAVAILABLE', correlationId, {
+      reason: `Remote Mathesis endpoint returned HTTP ${response.status}`,
+      httpStatus: response.status,
+      endpoint,
+    });
+  }
+
+  let rawJson: unknown;
+  try {
+    rawJson = await response.json();
+  } catch (parseErr) {
+    throw new BridgeError('MATHESIS_UNAVAILABLE', correlationId, {
+      reason: 'Remote Mathesis endpoint returned invalid JSON',
+      detail: parseErr instanceof Error ? parseErr.message : String(parseErr),
+    });
+  }
+
+  const parsed = parseMathesisRemoteResponse(rawJson);
+  if (parsed.success === false) {
+    throw new BridgeError('MATHESIS_UNAVAILABLE', correlationId, {
+      reason: 'Remote Mathesis payload failed Zod schema validation',
+      issues: parsed.issues,
+    });
+  }
+  return parsed.data;
 }
 
 export class MathesisProvider {
@@ -226,74 +344,10 @@ export class MathesisProvider {
         signal: controller.signal,
       });
 
-      if (!response.ok) {
-        throw new BridgeError('MATHESIS_UNAVAILABLE', correlationId, {
-          reason: `Remote Mathesis endpoint returned HTTP ${response.status}`,
-          httpStatus: response.status,
-          endpoint,
-        });
-      }
-
-      let rawJson: unknown;
-      try {
-        rawJson = await response.json();
-      } catch (parseErr) {
-        throw new BridgeError('MATHESIS_UNAVAILABLE', correlationId, {
-          reason: 'Remote Mathesis endpoint returned invalid JSON',
-          detail: parseErr instanceof Error ? parseErr.message : String(parseErr),
-        });
-      }
-
-      const parsed = parseMathesisRemoteResponse(rawJson);
-      if (parsed.success === false) {
-        throw new BridgeError('MATHESIS_UNAVAILABLE', correlationId, {
-          reason: 'Remote Mathesis payload failed Zod schema validation',
-          issues: parsed.issues,
-        });
-      }
-
-      const remote = parsed.data;
-      const normalizedCandidates: MathesisCandidate[] = remote.candidates.map((cand) => {
-        const scorerScore = Number(cand.leanScorerScore);
-        return {
-          declarationName: cand.declarationName,
-          leanCode: cand.leanCode,
-          rawScore: cand.rawScore ?? scorerScore,
-          leanScorerScore: scorerScore,
-          passedThreshold: scorerScore >= MATHESIS_MIN_SCORE,
-          ...(cand.fallbackCompilationScore !== undefined
-            ? { fallbackCompilationScore: cand.fallbackCompilationScore }
-            : {}),
-        };
-      });
-
-      // Select highest-scoring candidate for primary result
-      const bestCandidate = normalizedCandidates.reduce((best, curr) =>
-        curr.leanScorerScore > best.leanScorerScore ? curr : best
-      );
-
-      const primaryScore = bestCandidate.leanScorerScore;
-      const accepted = bestCandidate.passedThreshold;
-      const leanCode = remote.leanCode ?? bestCandidate.leanCode;
-      const declarations =
-        remote.declarations && remote.declarations.length > 0
-          ? remote.declarations
-          : normalizedCandidates.map((c) => c.declarationName);
-
-      return {
-        provider: 'mathesis',
-        leanCode,
-        declarations,
-        confidenceScore: remote.confidenceScore ?? primaryScore,
-        leanScorerScore: primaryScore,
-        accepted,
-        executionDurationMs: Date.now() - startTime,
-        candidates: normalizedCandidates,
-      };
+      const remote = await readAndValidateMathesisResponse(response, endpoint, correlationId);
+      return buildMathesisResult(remote, normalizeCandidates(remote.candidates), startTime);
     } catch (err: unknown) {
-      if (err instanceof BridgeError) {
-        throw err;
-      }
+      if (err instanceof BridgeError) throw err;
       const message = err instanceof Error ? err.message : String(err);
       throw new BridgeError('MATHESIS_UNAVAILABLE', correlationId, {
         reason: controller.signal.aborted

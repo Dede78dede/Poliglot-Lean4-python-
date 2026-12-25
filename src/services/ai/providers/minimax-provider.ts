@@ -21,10 +21,16 @@ export interface MiniMaxSuggestionRequest extends AiSuggestionRequest {
   readonly thinking?: MiniMaxThinkingConfig;
 }
 
+function requireMiniMaxCapabilities(): ProviderCapabilities {
+  const caps = PROVIDER_CAPABILITIES_MAP['minimax'];
+  if (!caps) throw new Error('Missing capability entry for provider "minimax".');
+  return caps;
+}
+
 export class MiniMaxProvider extends BaseFreeLlmProvider {
   public readonly id = 'minimax';
   public readonly name = 'MiniMax-Text-01';
-  public readonly capabilities: ProviderCapabilities = PROVIDER_CAPABILITIES_MAP['minimax']!;
+  public readonly capabilities: ProviderCapabilities = requireMiniMaxCapabilities();
   public readonly config: FreeProviderConfig = {
     providerId: 'minimax',
     name: 'MiniMax',

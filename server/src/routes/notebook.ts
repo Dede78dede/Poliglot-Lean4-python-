@@ -86,7 +86,12 @@ notebookRouter.get(
   ensureSessionExists,
   async (req, res) => {
     const { id } = req.params as { id: string };
-    const session = activeSessions.get(id)!;
+    const session = activeSessions.get(id);
+    if (!session) {
+      return sendProblemCode(req, res, 'RESOURCE_NOT_FOUND', {
+        detail: `Notebook session "${id}" was not found.`,
+      });
+    }
 
     return res.json({
       ...session,

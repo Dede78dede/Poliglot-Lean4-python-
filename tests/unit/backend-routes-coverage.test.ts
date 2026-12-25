@@ -424,7 +424,7 @@ describe('Backend Routes Full Coverage Suite (Supertest)', () => {
     featureFlagRegistry.set('ENABLE_LP2', false);
     expect((await request(app).post('/api/v1/translation/lp2').set(authCollab).send({ direction: 'py2lean', source: 'def f(x): return x' })).status).toBe(503);
 
-    // Lean consensus valid digest & empty code
+    // Lean consensus valid digest & missing payload -> RFC 9457 HTTP 400
     const emptyCons = await request(app)
       .post('/api/v1/lean/consensus')
       .set(authVerif)
@@ -439,8 +439,8 @@ describe('Backend Routes Full Coverage Suite (Supertest)', () => {
         axiomPolicyId: 'polyglot.axioms.standard.v1',
         requireConsensus: true,
       });
-    expect(emptyCons.status).toBe(200);
-    expect(emptyCons.body.verdict).toBe('unconfirmed');
+    expect(emptyCons.status).toBe(400);
+    expect(emptyCons.body.type).toBe('https://polyglot.dev/errors/invalid-consensus-payload');
 
     const code = 'theorem a : True := trivial';
     const validCons = await request(app)

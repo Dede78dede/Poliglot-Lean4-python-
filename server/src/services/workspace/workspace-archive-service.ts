@@ -11,15 +11,14 @@ import path from 'node:path';
 import * as fflate from 'fflate';
 import {
   POLYGLOT_ARCHIVE_VERSION,
-  type PolyglotManifest,
   type WorkspaceExportOptions,
   type WorkspaceExportResult,
   type WorkspaceInspectResult,
   type WorkspaceRestoreOptions,
   type WorkspaceRestoreResult,
 } from '../../../../shared/types/workspace-archive-format';
-import { validateZipEntries, ZIP_LIMITS, type ZipValidationEntry } from '../../../../shared/archive/zip-validator';
-import { formatElanToolchain, TOOLCHAIN_VERSIONS } from '../../../../shared/config/toolchain-policy';
+import { validateZipEntries, type ZipValidationEntry } from '../../../../shared/archive/zip-validator';
+import { formatElanToolchain } from '../../../../shared/config/toolchain-policy';
 import { BridgeError } from '../../../../shared/errors/bridge-error';
 import { StructuredLogger } from '../../../../shared/logging/logger';
 import { type HashMigrationReport } from '../../../../shared/collaboration/hash-migration';
@@ -29,6 +28,21 @@ import {
   stageAndVerifyArchiveEntries,
   throwForInvalidArchiveInspection,
 } from './workspace-archive-migration';
+import {
+  appendCollaborationEntries,
+  appendExtraSectionEntries,
+  appendVfsEntries,
+  buildArchiveManifest,
+  checkTotalUncompressedSize,
+  collectArchiveSections,
+  formatStandaloneInspection,
+  packDeterministicZip,
+  parseArchiveManifest,
+  readDirRecursiveIntoMap,
+  verifyArchiveChecksums,
+  type ArchiveAccumulator,
+  type ArchiveExtraSections,
+} from './workspace-archive-helpers';
 
 export class WorkspaceArchiveService {
   private readonly logger = new StructuredLogger('WorkspaceArchiveService');
@@ -46,146 +60,49 @@ export class WorkspaceArchiveService {
   public exportWorkspace(
     options: WorkspaceExportOptions,
     vfsFiles: Record<string, string | Uint8Array>,
-    extraSections: {
-      settings?: unknown;
-      flags?: unknown;
-      audit?: unknown;
-      bibliography?: unknown;
-      blueprint?: unknown;
-      collaboration?: Record<string, Uint8Array>;
-    } = {},
+    extraSections: ArchiveExtraSections = {},
     correlationId = `ws-export-${Date.now()}`
   ): WorkspaceExportResult & { archiveData: Uint8Array } {
     const workspaceId = options.workspaceId;
     const workspaceName = options.workspaceName || workspaceId;
     const deterministicDate = new Date('2026-10-30T00:00:00.000Z');
+    const computeSha = (data: Uint8Array | string) => this.computeSha256(data);
 
-    const zipEntries: Record<string, Uint8Array> = {};
-    const manifestEntries: { path: string; sha256: string; sizeBytes: number }[] = [];
-    const sha256Lines: string[] = [];
-
-    const sortedVfsPaths = Object.keys(vfsFiles).sort();
-    for (const relPath of sortedVfsPaths) {
-      if (
-        relPath.includes('..') ||
-        relPath.startsWith('/') ||
-        relPath.startsWith('\\') ||
-        relPath.includes('\0')
-      ) {
-        throw new BridgeError('WORKSPACE_ARCHIVE_INVALID', correlationId, {
-          reason: `Illegal path in workspace file: ${relPath}`,
-        });
-      }
-
-      const raw = vfsFiles[relPath];
-      if (raw === undefined) continue;
-      const data = typeof raw === 'string' ? fflate.strToU8(raw) : raw;
-
-      if (data.byteLength > ZIP_LIMITS.MAX_FILE_UNCOMPRESSED_BYTES) {
-        throw new BridgeError('WORKSPACE_ARCHIVE_INVALID', correlationId, {
-          reason: `File ${relPath} exceeds maximum uncompressed size of 5 MiB`,
-        });
-      }
-
-      const entryPath = `vfs/${relPath}`;
-      const sha256 = this.computeSha256(data);
-      zipEntries[entryPath] = data;
-      manifestEntries.push({ path: entryPath, sha256, sizeBytes: data.byteLength });
-      sha256Lines.push(`${sha256}  ${entryPath}`);
-    }
-
-    const sectionsToInclude: [string, unknown][] = [
-      ['settings/polyglot-settings.json', extraSections.settings || {}],
-      ['flags.json', extraSections.flags || {}],
-      ['audit/polyglot-audit-log.json', extraSections.audit || []],
-      ['bibliography/bibliography.json', extraSections.bibliography || []],
-      ['blueprint/dag.json', extraSections.blueprint || {}],
-    ];
-
-    for (const [secPath, secData] of sectionsToInclude) {
-      const jsonStr = JSON.stringify(secData, null, 2);
-      const data = fflate.strToU8(jsonStr);
-      const sha256 = this.computeSha256(data);
-      zipEntries[secPath] = data;
-      manifestEntries.push({ path: secPath, sha256, sizeBytes: data.byteLength });
-      sha256Lines.push(`${sha256}  ${secPath}`);
-    }
-
-    if (options.includeCollaboration && extraSections.collaboration) {
-      const collabKeys = Object.keys(extraSections.collaboration).sort();
-      for (const k of collabKeys) {
-        const entryPath = `collaboration/${k}`;
-        const data = extraSections.collaboration[k];
-        if (!data) continue;
-        const sha256 = this.computeSha256(data);
-        zipEntries[entryPath] = data;
-        manifestEntries.push({ path: entryPath, sha256, sizeBytes: data.byteLength });
-        sha256Lines.push(`${sha256}  ${entryPath}`);
-      }
-    }
-
-    sha256Lines.sort();
-    const sha256SumsContent = sha256Lines.join('\n') + '\n';
-    const sha256SumsData = fflate.strToU8(sha256SumsContent);
-    zipEntries['SHA256SUMS'] = sha256SumsData;
-
-    manifestEntries.sort((a, b) => a.path.localeCompare(b.path));
-    const manifest: PolyglotManifest = {
-      schemaVersion: POLYGLOT_ARCHIVE_VERSION,
-      workspaceId,
-      workspaceName,
-      createdAt: '2026-10-30T00:00:00.000Z',
-      appVersion: '1.1.0',
-      gitRef: options.gitRef,
-      files: manifestEntries,
-      integrity: {
-        algorithm: 'sha256',
-        checksumFile: 'SHA256SUMS',
-      },
+    const acc: ArchiveAccumulator = {
+      zipEntries: {},
+      manifestEntries: [],
+      sha256Lines: [],
     };
 
-    const manifestData = fflate.strToU8(JSON.stringify(manifest, null, 2));
-    zipEntries['manifest.json'] = manifestData;
-
-    let totalUncompressed = 0;
-    for (const k of Object.keys(zipEntries)) {
-      const entry = zipEntries[k];
-      if (entry) {
-        totalUncompressed += entry.byteLength;
-      }
-    }
-    if (totalUncompressed > ZIP_LIMITS.MAX_TOTAL_UNCOMPRESSED_BYTES) {
-      throw new BridgeError('WORKSPACE_ARCHIVE_INVALID', correlationId, {
-        reason: `Total uncompressed workspace size (${totalUncompressed} bytes) exceeds manual limit of 50 MiB`,
-      });
+    appendVfsEntries(acc, vfsFiles, computeSha, correlationId);
+    appendExtraSectionEntries(acc, extraSections, computeSha);
+    if (options.includeCollaboration) {
+      appendCollaborationEntries(acc, extraSections.collaboration, computeSha);
     }
 
-    const fflateInput: fflate.AsyncZippable = {};
-    const sortedKeys = Object.keys(zipEntries).sort();
-    for (const k of sortedKeys) {
-      const entry = zipEntries[k];
-      if (entry) {
-        fflateInput[k] = [entry, { mtime: deterministicDate }];
-      }
-    }
+    acc.sha256Lines.sort();
+    acc.zipEntries['SHA256SUMS'] = fflate.strToU8(acc.sha256Lines.join('\n') + '\n');
 
-    const archiveData = fflate.zipSync(fflateInput as fflate.Zippable);
+    const manifest = buildArchiveManifest(options, workspaceId, workspaceName, acc.manifestEntries);
+    acc.zipEntries['manifest.json'] = fflate.strToU8(JSON.stringify(manifest, null, 2));
+
+    checkTotalUncompressedSize(acc.zipEntries, correlationId);
+    const archiveData = packDeterministicZip(acc.zipEntries, deterministicDate);
     const archiveSha256 = this.computeSha256(archiveData);
-
     const outPath = `/tmp/export-${workspaceId}-${archiveSha256.slice(0, 8)}.polyglot`;
 
     this.logger.info('Workspace archive created successfully', correlationId, {
       workspaceId,
       sha256: archiveSha256,
       sizeBytes: archiveData.byteLength,
-      fileCount: manifestEntries.length,
+      fileCount: acc.manifestEntries.length,
     });
 
     return {
       archivePath: outPath,
       sizeBytes: archiveData.byteLength,
       sha256: archiveSha256,
-      fileCount: manifestEntries.length,
+      fileCount: acc.manifestEntries.length,
       manifest,
       archiveData,
     };
@@ -229,25 +146,8 @@ export class WorkspaceArchiveService {
       };
     }
 
-    const manifestBytes = unzipped['manifest.json'];
-    if (!manifestBytes) {
-      errors.push('Missing manifest.json in archive root');
-      return {
-        valid: false,
-        fileCount: valResult.fileCount,
-        totalSizeBytes: valResult.totalSize,
-        sections: [],
-        warnings,
-        errors,
-      };
-    }
-
-    let manifest: PolyglotManifest;
-    try {
-      const manifestStr = fflate.strFromU8(manifestBytes);
-      manifest = JSON.parse(manifestStr) as PolyglotManifest;
-    } catch {
-      errors.push('Failed to parse manifest.json as valid JSON');
+    const manifest = parseArchiveManifest(unzipped, errors);
+    if (!manifest) {
       return {
         valid: false,
         fileCount: valResult.fileCount,
@@ -264,52 +164,14 @@ export class WorkspaceArchiveService {
       );
     }
 
-    const sumsBytes = unzipped['SHA256SUMS'];
-    if (!sumsBytes) {
-      errors.push('Missing SHA256SUMS checksum file');
-    } else {
-      const sumsText = fflate.strFromU8(sumsBytes);
-      const lines = sumsText.split('\n').filter((l) => l.trim().length > 0);
-      for (const line of lines) {
-        const twoSpaceMatch = /^([0-9a-fA-F]{64})\s{2}(.+)$/.exec(line);
-        const parts =
-          twoSpaceMatch && twoSpaceMatch[1] && twoSpaceMatch[2]
-            ? [twoSpaceMatch[1], twoSpaceMatch[2]]
-            : line.split(/\s+/);
-        if (parts.length >= 2) {
-          const expectedSha = parts[0];
-          const filePath = twoSpaceMatch ? parts[1] : parts.slice(1).join(' ');
-          if (!expectedSha || !filePath) continue;
-          const fileData = unzipped[filePath];
-          if (!fileData) {
-            errors.push(`File ${filePath} listed in SHA256SUMS is missing in archive`);
-          } else {
-            const actualSha = this.computeSha256(fileData);
-            if (actualSha !== expectedSha) {
-              errors.push(
-                `Checksum mismatch for ${filePath}: expected ${expectedSha}, got ${actualSha}`
-              );
-            }
-          }
-        }
-      }
-    }
-
-    const sections = new Set<string>();
-    for (const p of Object.keys(unzipped)) {
-      const rootPart = p.split('/')[0];
-      if (rootPart) {
-        sections.add(rootPart);
-      }
-    }
-
+    verifyArchiveChecksums(unzipped, (data) => this.computeSha256(data), errors);
     const isValid = errors.length === 0;
     return {
       valid: isValid,
       manifest: isValid ? manifest : undefined,
       fileCount: valResult.fileCount,
       totalSizeBytes: valResult.totalSize,
-      sections: Array.from(sections),
+      sections: collectArchiveSections(unzipped),
       warnings,
       errors,
     };
@@ -426,19 +288,7 @@ export async function exportWorkspace(options: {
 }): Promise<Buffer> {
   const vfsFiles: Record<string, string | Uint8Array> = {};
   if (options.sourceDirectory && fs.existsSync(options.sourceDirectory)) {
-    const readDirRecursive = (dir: string, base: string = '') => {
-      const entries = fs.readdirSync(dir, { withFileTypes: true });
-      for (const entry of entries) {
-        const fullPath = path.join(dir, entry.name);
-        const relPath = base ? `${base}/${entry.name}` : entry.name;
-        if (entry.isDirectory()) {
-          readDirRecursive(fullPath, relPath);
-        } else {
-          vfsFiles[relPath] = fs.readFileSync(fullPath);
-        }
-      }
-    };
-    readDirRecursive(options.sourceDirectory);
+    readDirRecursiveIntoMap(options.sourceDirectory, vfsFiles);
   }
 
   if (options.leanToolchain && !vfsFiles['lean-toolchain']) {
@@ -481,29 +331,9 @@ export async function inspectArchive(
     };
   }
 
-  const manifest = result.manifest;
-  const manifestRecord: Record<string, unknown> = manifest ? { ...manifest } : {};
-  const files =
-    manifest?.files.map((f) => ({
-      path: f.path.startsWith('vfs/') ? f.path.slice(4) : f.path,
-      sha256: f.sha256,
-    })) ?? [];
-  const manifestToolchain =
-    typeof manifestRecord['toolchain'] === 'string'
-      ? manifestRecord['toolchain']
-      : TOOLCHAIN_VERSIONS.archiveDefault;
-
   return {
     valid: true,
-    manifest: {
-      format: 'polyglot-workspace',
-      version: manifest?.schemaVersion || '1.0.0',
-      toolchain: manifestToolchain,
-      exportedAt: manifest?.createdAt,
-      fileCount: files.length,
-      ...manifestRecord,
-    },
-    files,
+    ...formatStandaloneInspection(result.manifest),
   };
 }
 

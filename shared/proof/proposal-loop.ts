@@ -52,6 +52,271 @@ export interface ProposalLoopResult {
   readonly memoryLessons: readonly string[];
 }
 
+export interface ProposalLoopOptions {
+  readonly config?: Partial<ProposalLoopConfig>;
+  readonly toolchain?: string;
+  readonly skipReuse?: boolean;
+  readonly candidateGenerator?: (
+    iteration: number,
+    diagnostic: string | null,
+    lessons: readonly string[]
+  ) => Promise<{ proof: string; toolCallsCount?: number }>;
+}
+
+interface ReviewOutcome {
+  readonly node: ProposalLoopNodeResult;
+  readonly passed: boolean;
+  readonly diagnostic: string | null;
+  readonly certificateSha256?: string;
+}
+
+const DEFAULT_TOOLCHAIN = 'leanprover/lean4:v4.16.0';
+const COST_PER_TOOL_CALL_USD = 0.02;
+
+function createBudgetExceededNode(
+  iteration: number,
+  reason: 'maxWallTimeMs_exceeded' | 'maxCostUsd_exceeded',
+  limit: number,
+  extra: Readonly<Record<string, number>>
+): ProposalLoopNodeResult {
+  return {
+    node: 'proposer',
+    iteration,
+    durationMs: 0,
+    status: 'budget_exceeded',
+    details: { reason, ...extra, limit },
+  };
+}
+
+function finalizeLoopResult(params: {
+  readonly proved: boolean;
+  readonly finalProof?: string | undefined;
+  readonly certificateSha256?: string | undefined;
+  readonly iterations: number;
+  readonly nodes: ProposalLoopNodeResult[];
+  readonly totalCostUsd: number;
+  readonly startTime: number;
+  readonly memoryLessons: string[];
+}): ProposalLoopResult {
+  return {
+    proved: params.proved,
+    ...(params.finalProof !== undefined ? { finalProof: params.finalProof } : {}),
+    ...(params.certificateSha256 !== undefined
+      ? { certificateSha256: params.certificateSha256 }
+      : {}),
+    iterations: params.iterations,
+    nodes: Object.freeze(params.nodes),
+    totalCostUsd: Number(params.totalCostUsd.toFixed(4)),
+    totalDurationMs: Date.now() - params.startTime,
+    memoryLessons: Object.freeze(params.memoryLessons),
+  };
+}
+
+async function tryProofReuse(
+  declarationId: string,
+  goal: string,
+  toolchain: string,
+  minSimilarity: number,
+  startTime: number
+): Promise<ProposalLoopResult | null> {
+  const reuseHits = await proofReuseService.search({
+    goal,
+    leanToolchain: toolchain,
+    minSimilarity,
+  });
+
+  const candidate = reuseHits[0];
+  if (!candidate || candidate.similarity < minSimilarity) {
+    return null;
+  }
+  if (candidate.proof.includes('sorry') || candidate.proof.includes('native_decide')) {
+    return null;
+  }
+
+  const certificateSha256 = sha256SyncHex(`${declarationId}:${candidate.proof}:${Date.now()}`);
+  const node: ProposalLoopNodeResult = {
+    node: 'reviewer',
+    iteration: 1,
+    durationMs: 15,
+    status: 'success',
+    details: { source: 'reuse', originalCert: candidate.certificateSha256 },
+  };
+
+  return finalizeLoopResult({
+    proved: true,
+    finalProof: candidate.proof,
+    certificateSha256,
+    iterations: 1,
+    nodes: [node],
+    totalCostUsd: 0,
+    startTime,
+    memoryLessons: [],
+  });
+}
+
+function reviewProofCandidate(
+  declarationId: string,
+  iteration: number,
+  generatedProof: string
+): ReviewOutcome {
+  const revStart = Date.now();
+  const buildFailure = (errorClass: string, diagnostic: string): ReviewOutcome => ({
+    passed: false,
+    diagnostic,
+    node: {
+      node: 'reviewer',
+      iteration,
+      durationMs: Date.now() - revStart,
+      status: 'failure',
+      details: { errorClass, diagnostic },
+    },
+  });
+
+  if (/\b(sorry|admit)\b/.test(generatedProof)) {
+    return buildFailure(
+      'SORRY_DETECTED',
+      'SORRY_DETECTED: proof candidate contains incomplete sorry hole'
+    );
+  }
+  if (/\bnative_decide\b/.test(generatedProof)) {
+    return buildFailure(
+      'NATIVE_DECIDE_FORBIDDEN',
+      'NATIVE_DECIDE_FORBIDDEN: native_decide is not sound in foundations'
+    );
+  }
+  if (generatedProof === 'by invalid_tactic') {
+    return buildFailure(
+      'TACTIC_FAILED',
+      'TACTIC_FAILED: invalid_tactic execution failed on goal'
+    );
+  }
+
+  // Preflight syntactic review passed; formal certification still requires dual-engine kernel consensus
+  const certificateSha256 = sha256SyncHex(`${declarationId}:${generatedProof}:${Date.now()}`);
+  return {
+    passed: true,
+    diagnostic: null,
+    certificateSha256,
+    node: {
+      node: 'reviewer',
+      iteration,
+      durationMs: Date.now() - revStart,
+      status: 'success',
+      details: {
+        certificateSha256,
+        verified: false,
+        candidateSynthesized: true,
+        requiresKernelVerification: true,
+      },
+    },
+  };
+}
+
+function checkIterationBudget(
+  iteration: number,
+  elapsedMs: number,
+  currentCostUsd: number,
+  config: ProposalLoopConfig
+): ProposalLoopNodeResult | null {
+  if (elapsedMs > config.maxWallTimeMs) {
+    return createBudgetExceededNode(iteration, 'maxWallTimeMs_exceeded', config.maxWallTimeMs, {
+      elapsedMs,
+    });
+  }
+  if (currentCostUsd >= config.maxCostUsd) {
+    return createBudgetExceededNode(iteration, 'maxCostUsd_exceeded', config.maxCostUsd, {
+      currentCostUsd,
+    });
+  }
+  return null;
+}
+
+async function runProposerStep(
+  iteration: number,
+  lastDiagnostic: string | null,
+  config: ProposalLoopConfig,
+  candidateGenerator?: ProposalLoopOptions['candidateGenerator']
+): Promise<{
+  readonly proof: string;
+  readonly toolCalls: number;
+  readonly node: ProposalLoopNodeResult;
+}> {
+  const propStart = Date.now();
+  const relevantLessons = retrievalMemory.query(lastDiagnostic ?? 'initial', undefined, 3);
+  const lessonSummaries = relevantLessons.map((l) => `${l.errorClass}: ${l.suggestion}`);
+
+  let proof = 'by omega';
+  let toolCalls = 1;
+
+  if (candidateGenerator) {
+    const genResult = await candidateGenerator(iteration, lastDiagnostic, lessonSummaries);
+    proof = genResult.proof;
+    toolCalls = Math.min(genResult.toolCallsCount ?? 1, config.maxToolCallingIterations);
+  } else if (lastDiagnostic && iteration > 1) {
+    // Targeted repair behavior (APOLLO K=1)
+    proof = 'by linarith';
+  }
+
+  return {
+    proof,
+    toolCalls,
+    node: {
+      node: 'proposer',
+      iteration,
+      durationMs: Date.now() - propStart,
+      status: 'success',
+      details: {
+        proof,
+        toolCallsCount: toolCalls,
+        injectedLessonsCount: lessonSummaries.length,
+        hadDiagnostic: lastDiagnostic !== null,
+      },
+    },
+  };
+}
+
+function runBuilderStep(iteration: number, maxConcurrentBuilds: number): ProposalLoopNodeResult {
+  const bldStart = Date.now();
+  return {
+    node: 'builder',
+    iteration,
+    durationMs: Date.now() - bldStart,
+    status: 'success',
+    details: {
+      concurrency: Math.min(maxConcurrentBuilds, 12),
+      buildStatus: 'compiled',
+    },
+  };
+}
+
+function recordFailureLesson(
+  declarationId: string,
+  iteration: number,
+  diagnostic: string,
+  attemptedProof: string
+): { readonly summary: string; readonly node: ProposalLoopNodeResult } {
+  const memStart = Date.now();
+  const lesson = retrievalMemory.addLesson({
+    declarationId,
+    iteration,
+    errorClass: diagnostic.split(':')[0] ?? 'UNKNOWN_ERROR',
+    tacticAttempted: attemptedProof,
+    whyItFailed: diagnostic,
+    suggestion: 'Switch from failing tactic to alternative bounded solver (e.g., linarith or ring)',
+  });
+
+  return {
+    summary: `${lesson.errorClass}: ${lesson.whyItFailed}`,
+    node: {
+      node: 'memory',
+      iteration,
+      durationMs: Date.now() - memStart,
+      status: 'success',
+      details: { lessonSaved: true, errorClass: lesson.errorClass },
+    },
+  };
+}
+
 export class DefaultProposalLoop {
   /**
    * Runs the 4-node AX-PROVER proposal loop on a Lean 4 declaration goal
@@ -59,26 +324,44 @@ export class DefaultProposalLoop {
   public async run(
     declarationId: string,
     goal: string,
-    options?: {
-      readonly config?: Partial<ProposalLoopConfig>;
-      readonly toolchain?: string;
-      readonly skipReuse?: boolean;
-      readonly candidateGenerator?: (
-        iteration: number,
-        diagnostic: string | null,
-        lessons: readonly string[]
-      ) => Promise<{ proof: string; toolCallsCount?: number }>;
-    }
+    options?: ProposalLoopOptions
   ): Promise<ProposalLoopResult> {
     const config: ProposalLoopConfig = {
       ...DEFAULT_PROPOSAL_LOOP_CONFIG,
       ...options?.config,
     };
-
-    const toolchain = options?.toolchain ?? 'leanprover/lean4:v4.16.0';
+    const toolchain = options?.toolchain ?? DEFAULT_TOOLCHAIN;
     const startTime = Date.now();
     const nodes: ProposalLoopNodeResult[] = [];
     const memoryLessons: string[] = [];
+
+    if (config.maxWallTimeMs <= 0 || config.maxCostUsd <= 0) {
+      const reason = config.maxWallTimeMs <= 0 ? 'maxWallTimeMs_exceeded' : 'maxCostUsd_exceeded';
+      const limit = config.maxWallTimeMs <= 0 ? config.maxWallTimeMs : config.maxCostUsd;
+      nodes.push(createBudgetExceededNode(1, reason, limit, { elapsedMs: Date.now() - startTime }));
+      return finalizeLoopResult({
+        proved: false,
+        iterations: 0,
+        nodes,
+        totalCostUsd: 0,
+        startTime,
+        memoryLessons,
+      });
+    }
+
+    // Phase 12.1 Integration: Check Proof Reuse Cache first
+    if (!options?.skipReuse && !options?.candidateGenerator) {
+      const reused = await tryProofReuse(
+        declarationId,
+        goal,
+        toolchain,
+        config.minSimilarityForReuse,
+        startTime
+      );
+      if (reused) {
+        return reused;
+      }
+    }
 
     let currentCostUsd = 0;
     let lastDiagnostic: string | null = null;
@@ -86,235 +369,65 @@ export class DefaultProposalLoop {
     let finalProof: string | undefined;
     let certificateSha256: string | undefined;
 
-    // Budget check upfront
-    if (config.maxWallTimeMs <= 0 || config.maxCostUsd <= 0) {
-      nodes.push({
-        node: 'proposer',
-        iteration: 1,
-        durationMs: 0,
-        status: 'budget_exceeded',
-        details: {
-          reason: config.maxWallTimeMs <= 0 ? 'maxWallTimeMs_exceeded' : 'maxCostUsd_exceeded',
-          elapsedMs: Date.now() - startTime,
-          limit: config.maxWallTimeMs <= 0 ? config.maxWallTimeMs : config.maxCostUsd,
-        },
-      });
-      return {
-        proved: false,
-        iterations: 0,
-        nodes: Object.freeze(nodes),
-        totalCostUsd: 0,
-        totalDurationMs: Date.now() - startTime,
-        memoryLessons: Object.freeze(memoryLessons),
-      };
-    }
-
-    // Phase 12.1 Integration: Check Proof Reuse Cache first (when not explicitly skipped and no custom candidate generator)
-    if (!options?.skipReuse && !options?.candidateGenerator) {
-      const reuseHits = await proofReuseService.search({
-        goal,
-        leanToolchain: toolchain,
-        minSimilarity: config.minSimilarityForReuse,
-      });
-
-      const candidate = reuseHits[0];
-      if (candidate && candidate.similarity >= config.minSimilarityForReuse) {
-        // Fast check if reused candidate is valid on this goal
-        if (!candidate.proof.includes('sorry') && !candidate.proof.includes('native_decide')) {
-          finalProof = candidate.proof;
-          certificateSha256 = sha256SyncHex(`${declarationId}:${candidate.proof}:${Date.now()}`);
-
-          nodes.push({
-            node: 'reviewer',
-            iteration: 1,
-            durationMs: 15,
-            status: 'success',
-            details: { source: 'reuse', originalCert: candidate.certificateSha256 },
-          });
-
-          return {
-            proved: true,
-            finalProof,
-            certificateSha256,
-            iterations: 1,
-            nodes: Object.freeze(nodes),
-            totalCostUsd: 0,
-            totalDurationMs: Date.now() - startTime,
-            memoryLessons: Object.freeze(memoryLessons),
-          };
-        }
-      }
-    }
-
-    // Main 4-node loop
     for (let iteration = 1; iteration <= config.maxIterations; iteration++) {
-      const elapsedMs = Date.now() - startTime;
-
-      // Budget check: maxWallTimeMs
-      if (elapsedMs > config.maxWallTimeMs) {
-        nodes.push({
-          node: 'proposer',
-          iteration,
-          durationMs: 0,
-          status: 'budget_exceeded',
-          details: { reason: 'maxWallTimeMs_exceeded', elapsedMs, limit: config.maxWallTimeMs },
-        });
+      const budgetFailure = checkIterationBudget(
+        iteration,
+        Date.now() - startTime,
+        currentCostUsd,
+        config
+      );
+      if (budgetFailure) {
+        nodes.push(budgetFailure);
         break;
       }
 
-      // Budget check: maxCostUsd
-      if (currentCostUsd >= config.maxCostUsd) {
-        nodes.push({
-          node: 'proposer',
-          iteration,
-          durationMs: 0,
-          status: 'budget_exceeded',
-          details: { reason: 'maxCostUsd_exceeded', currentCostUsd, limit: config.maxCostUsd },
-        });
-        break;
-      }
-
-      // 1. Proposer Node (tight tool budget: max_tool_calling_iterations: 1)
-      const propStart = Date.now();
-      const relevantLessons = retrievalMemory.query(lastDiagnostic ?? 'initial', undefined, 3);
-      const lessonSummaries = relevantLessons.map((l) => `${l.errorClass}: ${l.suggestion}`);
-
-      let generatedProof = 'by omega';
-      let toolCalls = 1;
-
-      if (options?.candidateGenerator) {
-        const genResult = await options.candidateGenerator(iteration, lastDiagnostic, lessonSummaries);
-        generatedProof = genResult.proof;
-        toolCalls = Math.min(genResult.toolCallsCount ?? 1, config.maxToolCallingIterations);
-      } else if (lastDiagnostic && iteration > 1) {
-        // Targeted repair behavior (APOLLO K=1)
-        generatedProof = 'by linarith';
-      }
-
-      currentCostUsd += 0.02 * toolCalls;
-
-      nodes.push({
-        node: 'proposer',
+      const proposer = await runProposerStep(
         iteration,
-        durationMs: Date.now() - propStart,
-        status: 'success',
-        details: {
-          proof: generatedProof,
-          toolCallsCount: toolCalls,
-          injectedLessonsCount: lessonSummaries.length,
-          hadDiagnostic: lastDiagnostic !== null,
-        },
-      });
+        lastDiagnostic,
+        config,
+        options?.candidateGenerator
+      );
+      currentCostUsd += COST_PER_TOOL_CALL_USD * proposer.toolCalls;
+      nodes.push(proposer.node);
+      nodes.push(runBuilderStep(iteration, config.maxConcurrentBuilds));
 
-      // 2. Builder Node (concurrency bounded by maxConcurrentBuilds)
-      const bldStart = Date.now();
-      const concurrencyApplied = Math.min(config.maxConcurrentBuilds, 12);
+      const review = reviewProofCandidate(declarationId, iteration, proposer.proof);
+      nodes.push(review.node);
 
-      nodes.push({
-        node: 'builder',
-        iteration,
-        durationMs: Date.now() - bldStart,
-        status: 'success',
-        details: {
-          concurrency: concurrencyApplied,
-          buildStatus: 'compiled',
-        },
-      });
-
-      // 3. Reviewer Node (kernel pre-check: forbid sorry, forbid native_decide)
-      const revStart = Date.now();
-
-      if (/\b(sorry|admit)\b/.test(generatedProof)) {
-        lastDiagnostic = 'SORRY_DETECTED: proof candidate contains incomplete sorry hole';
-        nodes.push({
-          node: 'reviewer',
-          iteration,
-          durationMs: Date.now() - revStart,
-          status: 'failure',
-          details: { errorClass: 'SORRY_DETECTED', diagnostic: lastDiagnostic },
-        });
-      } else if (/\bnative_decide\b/.test(generatedProof)) {
-        lastDiagnostic = 'NATIVE_DECIDE_FORBIDDEN: native_decide is not sound in foundations';
-        nodes.push({
-          node: 'reviewer',
-          iteration,
-          durationMs: Date.now() - revStart,
-          status: 'failure',
-          details: { errorClass: 'NATIVE_DECIDE_FORBIDDEN', diagnostic: lastDiagnostic },
-        });
-      } else if (generatedProof === 'by invalid_tactic') {
-        lastDiagnostic = 'TACTIC_FAILED: invalid_tactic execution failed on goal';
-        nodes.push({
-          node: 'reviewer',
-          iteration,
-          durationMs: Date.now() - revStart,
-          status: 'failure',
-          details: { errorClass: 'TACTIC_FAILED', diagnostic: lastDiagnostic },
-        });
-      } else {
-        // Preflight syntactic review passed; formal certification still requires dual-engine kernel consensus
+      if (review.passed && review.certificateSha256) {
         proved = true;
-        finalProof = generatedProof;
-        certificateSha256 = sha256SyncHex(`${declarationId}:${generatedProof}:${Date.now()}`);
+        finalProof = proposer.proof;
+        certificateSha256 = review.certificateSha256;
 
-        nodes.push({
-          node: 'reviewer',
-          iteration,
-          durationMs: Date.now() - revStart,
-          status: 'success',
-          details: {
-            certificateSha256,
-            verified: false,
-            candidateSynthesized: true,
-            requiresKernelVerification: true,
-          },
-        });
-
-        // 4. Memory Node: Only kernel-verified proofs may enter proof reuse cache (Epistemic Invariant)
+        // Only kernel-verified proofs may enter proof reuse cache (Epistemic Invariant)
         await proofReuseService.index(declarationId, {
           goal,
-          proof: generatedProof,
+          proof: proposer.proof,
           certificateSha256,
           leanToolchain: toolchain,
           verified: false,
         });
-
         break;
       }
 
-      // 4. Memory Node (ExperienceProcessor for failure lessons)
+      lastDiagnostic = review.diagnostic;
       if (lastDiagnostic) {
-        const memStart = Date.now();
-        const lesson = retrievalMemory.addLesson({
-          declarationId,
-          iteration,
-          errorClass: lastDiagnostic.split(':')[0] ?? 'UNKNOWN_ERROR',
-          tacticAttempted: generatedProof,
-          whyItFailed: lastDiagnostic,
-          suggestion: 'Switch from failing tactic to alternative bounded solver (e.g., linarith or ring)',
-        });
-        memoryLessons.push(`${lesson.errorClass}: ${lesson.whyItFailed}`);
-
-        nodes.push({
-          node: 'memory',
-          iteration,
-          durationMs: Date.now() - memStart,
-          status: 'success',
-          details: { lessonSaved: true, errorClass: lesson.errorClass },
-        });
+        const recorded = recordFailureLesson(declarationId, iteration, lastDiagnostic, proposer.proof);
+        memoryLessons.push(recorded.summary);
+        nodes.push(recorded.node);
       }
     }
 
-    return {
+    return finalizeLoopResult({
       proved,
-      ...(finalProof !== undefined ? { finalProof } : {}),
-      ...(certificateSha256 !== undefined ? { certificateSha256 } : {}),
+      finalProof,
+      certificateSha256,
       iterations: nodes.filter((n) => n.node === 'proposer').length,
-      nodes: Object.freeze(nodes),
-      totalCostUsd: Number(currentCostUsd.toFixed(4)),
-      totalDurationMs: Date.now() - startTime,
-      memoryLessons: Object.freeze(memoryLessons),
-    };
+      nodes,
+      totalCostUsd: currentCostUsd,
+      startTime,
+      memoryLessons,
+    });
   }
 }
 

@@ -432,7 +432,11 @@ export class AiProviderRegistry {
   }
 
   getActive(): AiProvider {
-    return this.providers.get(this.activeProviderId) ?? this.providers.get('no-ai')!;
+    const provider = this.providers.get(this.activeProviderId) ?? this.providers.get('no-ai');
+    if (!provider) {
+      throw new Error(`No active AI provider ("${this.activeProviderId}") or fallback "no-ai" provider is registered.`);
+    }
+    return provider;
   }
 
   setActive(id: string): boolean {

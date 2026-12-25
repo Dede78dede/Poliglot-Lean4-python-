@@ -35,10 +35,10 @@ function makeRow(
   requiresBuild: boolean,
   explanation: string,
 ): readonly [string, CompactRow] {
-  const [name, version = 'latest'] = item.split(':');
+  const [rawName = '', version = 'latest'] = item.split(':');
   return [
-    normalizePkgName(name!),
-    [name!, tier, platformTag, version, isWasmSupported, requiresBuild, explanation],
+    normalizePkgName(rawName),
+    [rawName, tier, platformTag, version, isWasmSupported, requiresBuild, explanation],
   ];
 }
 

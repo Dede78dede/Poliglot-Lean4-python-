@@ -202,8 +202,10 @@ Aligned with the official "Are we PEP 783 yet?" ecosystem tracker:
 - **Python Environment Scope**: Python 3 stdlib and contract parity checks run natively (`scripts/check-python-pep.py`, `scripts/verify-python-contracts.py`); `ruff`, `mypy`, `pytest`, `pydantic`, and `hypothesis` execute in the `python-qa` CI job (`.github/workflows/ci.yml`).
 - **Pyodide Worker v2 & Cross-Origin Isolation**: OPFS `FileSystemSyncAccessHandle` caching, SHA-256 asset verification, and `VITE_PYODIDE_INDEX_URL` overrides are active in `pyodide.worker.ts`; cooperative `SharedArrayBuffer` SIGINT interrupts require `POLYGLOT_ENABLE_CROSS_ORIGIN_ISOLATION=true` (`COOP: same-origin` + `COEP: credentialless`), otherwise cancellation falls back safely to worker termination and respawn.
 - **UI & Live HTTP Certification**: Without external Chromium/Playwright binaries in container memory ceilings (4 GB RAM), live UI workflows are verified via integrated JSDOM + Testing Library suites combined with live HTTP/JSON smoke and E2E probes against Express 5 / Vite on port `3000`.
+- **Official Platform Target (`linux-x64`) & ARM64 Native Binaries**: The officially supported build/CI target for `2.3.0-rc` / `2.3.0-ga` is **`linux-x64`** (Node `22`, `npm@10.8.2`, Python `3.11`). Local `linux-arm64` runs may fail `lint`, `build`, `bundle:measure`, and `test:negative` when optional native binaries (`@typescript/typescript-linux-arm64` for TypeScript 7 and `lightningcss.linux-arm64-gnu.node` for Tailwind/Lightning CSS) are absent; this is an unsupported-platform/install constraint rather than a source-code defect.
+- **Optional External Lean Replay**: The `lean-external-replay` job (`leanchecker` / `SafeVerify` / `Comparator`) remains **optional** for `2.3.0-ga` unless `ENABLE_LEAN_CI=true` or `REQUIRE_LEAN_REPLAY=true` is explicitly enabled on a qualified runner. A `skipped` replay job is never counted as `passed`.
 - **Deferred Remote Waves (`W1`–`W3`) & Excluded Scope**: Optional OTLP telemetry collectors, LeanBeam JSON-RPC broker, Mathesis GPU inference, and TreeThink services remain default-off (`false`) until external endpoints are provisioned. **SonarCloud is `EXCLUDED`** by scope decision.
 
 ---
 
-*Last verified: 2026-12-23*
+*Last verified: 2026-12-24*

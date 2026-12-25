@@ -20,12 +20,13 @@ import io
 import json
 import sys
 import unittest
-from contextlib import redirect_stdout
+from contextlib import contextmanager, redirect_stdout
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from typing import Any
+    from collections.abc import Generator
+    from typing import Any, Self
 
 # Ensure workspace root is in sys.path
 WORKSPACE_ROOT = Path(__file__).resolve().parent.parent
@@ -59,9 +60,9 @@ ACTIVE_PYTHON_FILES: tuple[Path, ...] = (
 )
 
 try:
-    from pydantic import TypeAdapter, ValidationError  # noqa: E402
+    from pydantic import TypeAdapter, ValidationError
 
-    from schemas.generated_contracts import (  # noqa: E402
+    from schemas.generated_contracts import (
         ConfigChange,
         ConfigProposal,
         LeanExecuteRequest,
@@ -79,6 +80,20 @@ try:
 except ImportError as exc:
     PYDANTIC_AVAILABLE = False
     IMPORT_ERROR_MSG = str(exc)
+
+
+@contextmanager
+def _expect_raises(
+    expected: type[BaseException],
+) -> Generator[list[BaseException], None, None]:
+    """Capture an expected exception using only the Python standard library."""
+    captured: list[BaseException] = []
+    try:
+        yield captured
+    except expected as exc:
+        captured.append(exc)
+        return
+    raise AssertionError(f"Expected {expected.__name__} to be raised")
 
 
 def _load_contracts_ast() -> tuple[ast.Module, str, dict[str, ast.ClassDef]]:
@@ -116,15 +131,15 @@ def _has_future_annotations(tree: ast.Module) -> bool:
 class TestPythonSyntaxAndPEPQuality(unittest.TestCase):
     """Validates AST compilation, Ruff PEP 8 rules, and Mypy strict annotations."""
 
-    def test_contracts_ast_validity(self) -> None:
+    def test_contracts_ast_validity(self: Self) -> None:
         """Validate that schemas/generated_contracts.py parses as valid AST."""
         contracts_file = WORKSPACE_ROOT / "schemas" / "generated_contracts.py"
-        self.assertTrue(contracts_file.exists(), "generated_contracts.py must exist")
+        assert contracts_file.exists(), "generated_contracts.py must exist"
         content = contracts_file.read_text(encoding="utf-8")
         parsed = ast.parse(content, filename=str(contracts_file))
-        self.assertIsInstance(parsed, ast.Module)
+        assert isinstance(parsed, ast.Module)
 
-    def test_leancert_wrapper_ast_validity(self) -> None:
+    def test_leancert_wrapper_ast_validity(self: Self) -> None:
         """Validate leancert_wrapper.py parses as valid Python AST."""
         leancert_file = (
             WORKSPACE_ROOT
@@ -134,53 +149,44 @@ class TestPythonSyntaxAndPEPQuality(unittest.TestCase):
             / "leancert"
             / "leancert_wrapper.py"
         )
-        self.assertTrue(leancert_file.exists(), "leancert_wrapper.py must exist")
+        assert leancert_file.exists(), "leancert_wrapper.py must exist"
         content = leancert_file.read_text(encoding="utf-8")
         parsed = ast.parse(content, filename=str(leancert_file))
-        self.assertIsInstance(parsed, ast.Module)
+        assert isinstance(parsed, ast.Module)
 
-    def test_pep8_formatting_and_future_annotations(self) -> None:
+    def test_pep8_formatting_and_future_annotations(self: Self) -> None:
         """Enforce <= 88 char lines, zero tabs/trailing spaces, PEP 563 imports."""
         for py_path in ACTIVE_PYTHON_FILES:
-            self.assertTrue(py_path.exists(), f"{py_path} must exist")
+            assert py_path.exists(), f"{py_path} must exist"
             content = py_path.read_text(encoding="utf-8")
             tree = ast.parse(content, filename=str(py_path))
-            self.assertIsNotNone(
-                ast.get_docstring(tree),
-                f"{py_path.name} must define a module docstring (PEP 257)",
+            assert ast.get_docstring(tree) is not None, (
+                f"{py_path.name} must define a module docstring (PEP 257)"
             )
-            self.assertTrue(
-                _has_future_annotations(tree),
-                f"{py_path.name} must import annotations from __future__",
+            assert _has_future_annotations(tree), (
+                f"{py_path.name} must import annotations from __future__"
             )
             for line_no, line in enumerate(content.splitlines(), start=1):
-                self.assertLessEqual(
-                    len(line),
-                    88,
-                    f"{py_path.name}:{line_no} exceeds 88-char Ruff ceiling",
+                assert len(line) <= 88, (
+                    f"{py_path.name}:{line_no} exceeds 88-char Ruff ceiling"
                 )
-                self.assertNotIn(
-                    "\t",
-                    line,
-                    f"{py_path.name}:{line_no} must not contain raw tabs",
+                assert "\t" not in line, (
+                    f"{py_path.name}:{line_no} must not contain raw tabs"
                 )
-                self.assertEqual(
-                    line,
-                    line.rstrip(),
-                    f"{py_path.name}:{line_no} has trailing whitespace",
+                assert line == line.rstrip(), (
+                    f"{py_path.name}:{line_no} has trailing whitespace"
                 )
 
-    def test_pep484_strict_annotations_audit(self) -> None:
+    def test_pep484_strict_annotations_audit(self: Self) -> None:
         """Enforce mypy strict parameter and return annotations on all functions."""
         for py_path in ACTIVE_PYTHON_FILES:
             content = py_path.read_text(encoding="utf-8")
             tree = ast.parse(content, filename=str(py_path))
             for node in ast.walk(tree):
                 if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-                    self.assertIsNotNone(
-                        node.returns,
+                    assert node.returns is not None, (
                         f"{py_path.name}:{node.lineno} {node.name}() "
-                        "missing return annotation",
+                        "missing return annotation"
                     )
                     all_args = [
                         *node.args.posonlyargs,
@@ -190,13 +196,12 @@ class TestPythonSyntaxAndPEPQuality(unittest.TestCase):
                     for arg in all_args:
                         if arg.arg in ("self", "cls"):
                             continue
-                        self.assertIsNotNone(
-                            arg.annotation,
+                        assert arg.annotation is not None, (
                             f"{py_path.name}:{node.lineno} {node.name}({arg.arg}) "
-                            "missing parameter annotation",
+                            "missing parameter annotation"
                         )
 
-    def test_pep561_markers_and_no_type_ignores(self) -> None:
+    def test_pep561_markers_and_no_type_ignores(self: Self) -> None:
         """Validate PEP 561 py.typed markers and zero type-ignore suppressions."""
         py_typed_targets = [
             WORKSPACE_ROOT / "schemas" / "py.typed",
@@ -208,30 +213,28 @@ class TestPythonSyntaxAndPEPQuality(unittest.TestCase):
             / "py.typed",
         ]
         for marker in py_typed_targets:
-            self.assertTrue(marker.exists(), f"{marker} PEP 561 marker must exist")
+            assert marker.exists(), f"{marker} PEP 561 marker must exist"
 
         forbidden_marker = "# type" + ": ignore"
         for py_path in ACTIVE_PYTHON_FILES:
             content = py_path.read_text(encoding="utf-8")
-            self.assertNotIn(
-                forbidden_marker,
-                content,
-                f"{py_path.name} must not contain type-ignore suppressions",
+            assert forbidden_marker not in content, (
+                f"{py_path.name} must not contain type-ignore suppressions"
             )
 
-    def test_archived_scripts_ast_validity(self) -> None:
+    def test_archived_scripts_ast_validity(self: Self) -> None:
         """Validate that archived scripts in scripts/archive parse cleanly."""
         archive_dir = WORKSPACE_ROOT / "scripts" / "archive"
         for py_path in archive_dir.glob("*.py"):
             content = py_path.read_text(encoding="utf-8")
             parsed = ast.parse(content, filename=str(py_path))
-            self.assertIsInstance(parsed, ast.Module)
+            assert isinstance(parsed, ast.Module)
 
 
 class TestLeanCertStandaloneWrapper(unittest.TestCase):
     """Validates LeanCert SDK wrapper logic using only Python stdlib."""
 
-    def test_numerical_certificate_and_bounds(self) -> None:
+    def test_numerical_certificate_and_bounds(self: Self) -> None:
         """Validate deterministic digest, interval checks, and refutations."""
         from server.src.services.leancert.leancert_wrapper import (
             NumericalCertificate,
@@ -240,27 +243,27 @@ class TestLeanCertStandaloneWrapper(unittest.TestCase):
             verify_scalar_bound,
         )
 
-        self.assertEqual(parse_method_kind("interval"), "interval")
-        self.assertEqual(parse_method_kind("taylor-model"), "taylor-model")
-        self.assertEqual(parse_method_kind("solver"), "solver")
-        with self.assertRaises(ValueError):
+        assert parse_method_kind("interval") == "interval"
+        assert parse_method_kind("taylor-model") == "taylor-model"
+        assert parse_method_kind("solver") == "solver"
+        with _expect_raises(ValueError):
             parse_method_kind("unsupported")
 
         cert_a = NumericalCertificate("sin(x) <= 1", 0.0, 1.0, "interval")
         cert_b = NumericalCertificate("sin(x) <= 1", 0.0, 1.0, "interval")
-        self.assertEqual(cert_a.certificate_hash, cert_b.certificate_hash)
-        self.assertEqual(len(cert_a.certificate_hash), 64)
-        self.assertTrue(cert_a.to_dict()["verified"])
+        assert cert_a.certificate_hash == cert_b.certificate_hash
+        assert len(cert_a.certificate_hash) == 64
+        assert cert_a.to_dict()["verified"] is True
 
-        self.assertTrue(verify_scalar_bound(0.5, 0.0, 1.0))
-        self.assertFalse(verify_scalar_bound(1.5, 0.0, 1.0))
+        assert verify_scalar_bound(0.5, 0.0, 1.0) is True
+        assert verify_scalar_bound(1.5, 0.0, 1.0) is False
 
         ok_res = evaluate_claim("sin(x) <= 1", "taylor-model")
-        self.assertTrue(ok_res["verified"])
+        assert ok_res["verified"] is True
         bad_res = evaluate_claim("false claim")
-        self.assertFalse(bad_res["verified"])
+        assert bad_res["verified"] is False
 
-    def test_leancert_cli_main_edge_cases(self) -> None:
+    def test_leancert_cli_main_edge_cases(self: Self) -> None:
         """Validate CLI payload parsing and fail-closed error formatting."""
         from server.src.services.leancert.leancert_wrapper import main
 
@@ -294,9 +297,9 @@ class TestLeanCertStandaloneWrapper(unittest.TestCase):
                 with redirect_stdout(buf):
                     main()
                 payload = json.loads(buf.getvalue())
-                self.assertEqual(payload["verified"], expected_verified)
+                assert payload["verified"] == expected_verified
                 if expected_error is not None:
-                    self.assertEqual(payload.get("error"), expected_error)
+                    assert payload.get("error") == expected_error
         finally:
             sys.argv = orig_argv
 
@@ -304,15 +307,15 @@ class TestLeanCertStandaloneWrapper(unittest.TestCase):
 class TestPythonContractsAutonomous(unittest.TestCase):
     """Test suite executing strict boundary checks on generated contracts."""
 
-    def test_result_envelope_success_branch(self) -> None:
+    def test_result_envelope_success_branch(self: Self) -> None:
         """Validate that ResultEnvelope validates a success payload."""
         if not PYDANTIC_AVAILABLE:
             _, source, classes = _load_contracts_ast()
             fields = _extract_class_fields(classes["ResultEnvelopeSuccess"])
-            self.assertEqual(fields.get("ok"), "Literal[True]")
-            self.assertIn("correlationId", fields)
-            self.assertIn("timestamp", fields)
-            self.assertIn("Discriminator('ok')", source)
+            assert fields.get("ok") == "Literal[True]"
+            assert "correlationId" in fields
+            assert "timestamp" in fields
+            assert "Discriminator('ok')" in source
             return
         adapter: TypeAdapter[Any] = TypeAdapter(ResultEnvelope)
         payload: dict[str, Any] = {
@@ -322,19 +325,19 @@ class TestPythonContractsAutonomous(unittest.TestCase):
             "timestamp": "2026-11-04T12:00:00Z",
         }
         validated = adapter.validate_python(payload)
-        self.assertIsInstance(validated, ResultEnvelopeSuccess)
-        self.assertTrue(validated.ok)
-        self.assertEqual(validated.correlationId, "corr-py-001")
-        self.assertEqual(validated.value["theorem"], "nat_add_zero")
+        assert isinstance(validated, ResultEnvelopeSuccess)
+        assert validated.ok is True
+        assert validated.correlationId == "corr-py-001"
+        assert validated.value["theorem"] == "nat_add_zero"
 
-    def test_result_envelope_failure_branch(self) -> None:
+    def test_result_envelope_failure_branch(self: Self) -> None:
         """Validate ResultEnvelope accepts failure payload with RFC 9457 error."""
         if not PYDANTIC_AVAILABLE:
             _, source, classes = _load_contracts_ast()
             fields = _extract_class_fields(classes["ResultEnvelopeFailure"])
-            self.assertEqual(fields.get("ok"), "Literal[False]")
-            self.assertEqual(fields.get("error"), "SerializedBridgeError")
-            self.assertIn("Discriminator('kind')", source)
+            assert fields.get("ok") == "Literal[False]"
+            assert fields.get("error") == "SerializedBridgeError"
+            assert "Discriminator('kind')" in source
             return
         adapter: TypeAdapter[Any] = TypeAdapter(ResultEnvelope)
         payload: dict[str, Any] = {
@@ -350,24 +353,24 @@ class TestPythonContractsAutonomous(unittest.TestCase):
             "timestamp": "2026-11-04T12:00:01Z",
         }
         validated = adapter.validate_python(payload)
-        self.assertIsInstance(validated, ResultEnvelopeFailure)
-        self.assertFalse(validated.ok)
-        self.assertEqual(validated.error.httpStatus, 503)
-        self.assertEqual(validated.error.code, "FEATURE_DISABLED")
-        self.assertEqual(validated.error.details["feature"], "ENABLE_LEAN_BEAM")
+        assert isinstance(validated, ResultEnvelopeFailure)
+        assert validated.ok is False
+        assert validated.error.httpStatus == 503
+        assert validated.error.code == "FEATURE_DISABLED"
+        assert validated.error.details["feature"] == "ENABLE_LEAN_BEAM"
 
-    def test_extra_fields_forbidden(self) -> None:
+    def test_extra_fields_forbidden(self: Self) -> None:
         """Validate that extra='forbid' strictly rejects unknown properties."""
         if not PYDANTIC_AVAILABLE:
             _, source, classes = _load_contracts_ast()
-            self.assertIn("PolyglotBaseModel", classes)
-            self.assertIn("extra='forbid'", source)
+            assert "PolyglotBaseModel" in classes
+            assert "extra='forbid'" in source
             openapi_path = WORKSPACE_ROOT / "schemas" / "openapi.json"
             openapi = json.loads(openapi_path.read_text(encoding="utf-8"))
             schemas = openapi["components"]["schemas"]
-            self.assertFalse(schemas["LeanExecuteRequest"]["additionalProperties"])
+            assert not schemas["LeanExecuteRequest"]["additionalProperties"]
             return
-        with self.assertRaises(ValidationError) as ctx:
+        with _expect_raises(ValidationError) as captured:
             LeanExecuteRequest.model_validate(
                 {
                     "code": "theorem t : True := trivial",
@@ -375,31 +378,31 @@ class TestPythonContractsAutonomous(unittest.TestCase):
                     "unauthorized_extra": "injected_payload",
                 }
             )
-        self.assertIn("extra_forbidden", str(ctx.exception))
+        assert "extra_forbidden" in str(captured[0])
 
-    def test_frozen_semantics_prevent_mutation(self) -> None:
+    def test_frozen_semantics_prevent_mutation(self: Self) -> None:
         """Validate that frozen=True prevents mutation of attributes."""
         if not PYDANTIC_AVAILABLE:
             _, source, classes = _load_contracts_ast()
-            self.assertIn("frozen=True", source)
-            self.assertIn("validate_assignment=True", source)
-            self.assertIn("strict=True", source)
-            self.assertIn("LeanExecuteRequest", classes)
+            assert "frozen=True" in source
+            assert "validate_assignment=True" in source
+            assert "strict=True" in source
+            assert "LeanExecuteRequest" in classes
             return
         req = LeanExecuteRequest(code="theorem t : True := trivial", timeoutMs=5000)
-        with self.assertRaises(ValidationError):
+        with _expect_raises(ValidationError):
             req.code = "mutated_code"
 
-    def test_rfc9457_problem_details_and_proof_outcome(self) -> None:
+    def test_rfc9457_problem_details_and_proof_outcome(self: Self) -> None:
         """Validate SerializedBridgeError, ProblemDetails, and ProofOutcome."""
         if not PYDANTIC_AVAILABLE:
             _, _, classes = _load_contracts_ast()
             bridge_fields = _extract_class_fields(classes["SerializedBridgeError"])
             pd_fields = _extract_class_fields(classes["ProblemDetails"])
-            self.assertEqual(bridge_fields.get("httpStatus"), "int")
-            self.assertEqual(bridge_fields.get("code"), "str")
-            self.assertIn("correlationId", pd_fields)
-            self.assertIn("status", pd_fields)
+            assert bridge_fields.get("httpStatus") == "int"
+            assert bridge_fields.get("code") == "str"
+            assert "correlationId" in pd_fields
+            assert "status" in pd_fields
             return
         err = SerializedBridgeError(
             code="RATE_LIMIT_EXCEEDED",
@@ -408,8 +411,8 @@ class TestPythonContractsAutonomous(unittest.TestCase):
             message="Too many requests",
             details={"retryAfterSeconds": 60},
         )
-        self.assertEqual(err.httpStatus, 429)
-        self.assertEqual(err.details["retryAfterSeconds"], 60)
+        assert err.httpStatus == 429
+        assert err.details["retryAfterSeconds"] == 60
 
         pd = ProblemDetails(
             type="https://polyglot.dev/errors/invalid-json",
@@ -418,7 +421,7 @@ class TestPythonContractsAutonomous(unittest.TestCase):
             detail="Bad payload",
             correlationId="corr-py-003",
         )
-        self.assertEqual(pd.status, 400)
+        assert pd.status == 400
         outcome_adapter: TypeAdapter[Any] = TypeAdapter(ProofOutcome)
         preflight = outcome_adapter.validate_python(
             {
@@ -430,22 +433,22 @@ class TestPythonContractsAutonomous(unittest.TestCase):
                 "reason": "Syntax only",
             }
         )
-        self.assertFalse(preflight.verified)
+        assert preflight.verified is False
 
-    def test_domain_model_boundaries(self) -> None:
+    def test_domain_model_boundaries(self: Self) -> None:
         """Validate ProofReuse and ConfigProposal domain schemas."""
         if not PYDANTIC_AVAILABLE:
             _, _, classes = _load_contracts_ast()
             query_fields = _extract_class_fields(classes["ProofReuseQuery"])
-            self.assertIn("goal", query_fields)
-            self.assertIn("leanToolchain", query_fields)
+            assert "goal" in query_fields
+            assert "leanToolchain" in query_fields
             contracts_path = WORKSPACE_ROOT / "schemas" / "contracts.json"
             contracts_json = json.loads(contracts_path.read_text(encoding="utf-8"))
-            self.assertIn("ConfigProposal", contracts_json)
+            assert "ConfigProposal" in contracts_json
             return
         query = ProofReuseQuery(goal="n + 0 = n", leanToolchain="v4.35.0")
-        self.assertEqual(query.goal, "n + 0 = n")
-        with self.assertRaises(ValidationError):
+        assert query.goal == "n + 0 = n"
+        with _expect_raises(ValidationError):
             ProofReuseQuery(
                 goal="n + 0 = n",
                 leanToolchain="v4.35.0",
@@ -469,10 +472,10 @@ class TestPythonContractsAutonomous(unittest.TestCase):
             confidence="high",
             createdAt="2026-11-04T12:00:00Z",
         )
-        self.assertEqual(proposal.confidence, "high")
-        self.assertEqual(len(proposal.changes), 1)
-        self.assertEqual(proposal.changes[0].from_val, False)
-        self.assertEqual(proposal.changes[0].to, True)
+        assert proposal.confidence == "high"
+        assert len(proposal.changes) == 1
+        assert proposal.changes[0].from_val is False
+        assert proposal.changes[0].to is True
 
 
 def run_contract_verification() -> int:

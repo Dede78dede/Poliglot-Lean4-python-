@@ -178,7 +178,8 @@ export class ProjectRepository {
       let currentLevel = zipData as Record<string, unknown>;
 
       for (let i = 0; i < pathSegments.length; i++) {
-        const segment = pathSegments[i]!;
+        const segment = pathSegments[i];
+        if (segment === undefined) continue;
         if (i === pathSegments.length - 1) {
           // File data as Uint8Array
           currentLevel[segment] = encoder.encode(file.content);

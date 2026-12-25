@@ -17,33 +17,70 @@ export interface PolyglotConfigExport {
   resourceProfile: 'lite' | 'standard' | 'full';
 }
 
-function validateProviderConfig(raw: unknown): { success: true; data: ProviderConfig } | { success: false; error: Error } {
-  if (typeof raw !== 'object' || raw === null) return { success: false, error: new Error('Expected object') };
-  const r = raw as Record<string, unknown>;
-  if (typeof r.providerId !== 'string' || r.providerId.length < 1) return { success: false, error: new Error('providerId invalid') };
-  if (typeof r.name !== 'string' || r.name.length < 1) return { success: false, error: new Error('name invalid') };
-  if (r.endpoint !== undefined) {
-    if (typeof r.endpoint !== 'string') return { success: false, error: new Error('endpoint invalid') };
-    try { new URL(r.endpoint); } catch { return { success: false, error: new Error('endpoint invalid URL') }; }
+type ValidationOutcome<T> = { success: true; data: T } | { success: false; error: Error };
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length >= 1;
+}
+
+function validateOptionalUrl(value: unknown): ValidationOutcome<string | undefined> {
+  if (value === undefined) return { success: true, data: undefined };
+  if (typeof value !== 'string') return { success: false, error: new Error('endpoint invalid') };
+  try {
+    new URL(value);
+    return { success: true, data: value };
+  } catch {
+    return { success: false, error: new Error('endpoint invalid URL') };
   }
-  if (typeof r.defaultModel !== 'string' || r.defaultModel.length < 1) return { success: false, error: new Error('defaultModel invalid') };
-  if (r.rateLimitRpm !== undefined && (typeof r.rateLimitRpm !== 'number' || !Number.isInteger(r.rateLimitRpm) || r.rateLimitRpm <= 0)) {
-    return { success: false, error: new Error('rateLimitRpm invalid') };
+}
+
+function validateOptionalPositiveInt(value: unknown, field: string): ValidationOutcome<number | undefined> {
+  if (value === undefined) return { success: true, data: undefined };
+  if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0) {
+    return { success: false, error: new Error(`${field} invalid`) };
   }
-  if (typeof r.priority !== 'number' || !Number.isInteger(r.priority) || r.priority < 1 || r.priority > 100) {
+  return { success: true, data: value };
+}
+
+function validatePriority(value: unknown): ValidationOutcome<number> {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 100) {
     return { success: false, error: new Error('priority invalid') };
   }
-  if (r.secretRef !== undefined && typeof r.secretRef !== 'string') return { success: false, error: new Error('secretRef invalid') };
-  if (r.enabled !== undefined && typeof r.enabled !== 'boolean') return { success: false, error: new Error('enabled invalid') };
+  return { success: true, data: value };
+}
+
+function validateProviderConfig(raw: unknown): ValidationOutcome<ProviderConfig> {
+  if (typeof raw !== 'object' || raw === null) return { success: false, error: new Error('Expected object') };
+  const r = raw as Record<string, unknown>;
+  if (!isNonEmptyString(r.providerId)) return { success: false, error: new Error('providerId invalid') };
+  if (!isNonEmptyString(r.name)) return { success: false, error: new Error('name invalid') };
+  if (!isNonEmptyString(r.defaultModel)) return { success: false, error: new Error('defaultModel invalid') };
+
+  const endpoint = validateOptionalUrl(r.endpoint);
+  if (!endpoint.success) return endpoint;
+
+  const rateLimitRpm = validateOptionalPositiveInt(r.rateLimitRpm, 'rateLimitRpm');
+  if (!rateLimitRpm.success) return rateLimitRpm;
+
+  const priority = validatePriority(r.priority);
+  if (!priority.success) return priority;
+
+  if (r.secretRef !== undefined && typeof r.secretRef !== 'string') {
+    return { success: false, error: new Error('secretRef invalid') };
+  }
+  if (r.enabled !== undefined && typeof r.enabled !== 'boolean') {
+    return { success: false, error: new Error('enabled invalid') };
+  }
+
   return {
     success: true,
     data: {
       providerId: r.providerId,
       name: r.name,
-      ...(r.endpoint !== undefined ? { endpoint: r.endpoint } : {}),
+      ...(endpoint.data !== undefined ? { endpoint: endpoint.data } : {}),
       defaultModel: r.defaultModel,
-      ...(r.rateLimitRpm !== undefined ? { rateLimitRpm: r.rateLimitRpm } : {}),
-      priority: r.priority,
+      ...(rateLimitRpm.data !== undefined ? { rateLimitRpm: rateLimitRpm.data } : {}),
+      priority: priority.data,
       ...(r.secretRef !== undefined ? { secretRef: r.secretRef } : {}),
       enabled: r.enabled ?? true,
     },

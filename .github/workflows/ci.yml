@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# Maintenance note: GitHub Actions Node 20 runtime deprecation requires refreshing
+# verified SHA pins (checkout, setup-node, setup-python, upload-artifact) once
+# target Node 24-native action SHAs are approved by maintainers.
+# Official CI platform target: linux-x64. Lean external replay remains optional.
+
 jobs:
   verify:
     name: Build, Security, Architecture & Verification Suites
@@ -329,6 +334,9 @@ jobs:
 
       - name: Run W4 Two-Browser Playwright Smoke Against Live Studio Server
         env:
+          # Runs tsx server.ts in non-production mode (no live Kimina/Lean-runner in W4 job)
+          # while explicitly scoping allowed WS/CORS origin to the loopback E2E server.
+          CORS_ORIGINS: http://127.0.0.1:3000
           POLYGLOT_DB_DIALECT: sqlite
           POLYGLOT_SQLITE_PATH: data/ci-e2e.db
           POLYGLOT_SETTINGS_ENCRYPTION_KEY: ci-ephemeral-settings-encryption-key-32b
@@ -336,6 +344,9 @@ jobs:
           ENABLE_YJS_COLLABORATION: 'true'
         run: |
           set -euo pipefail
+          mkdir -p "$(dirname "$POLYGLOT_SQLITE_PATH")"
+          echo "Runtime: node=$(node -v) npm=$(npm -v) sqlite=$POLYGLOT_SQLITE_PATH cors=$CORS_ORIGINS"
+          npx --yes playwright install-deps chromium
           npx --yes playwright install chromium
           npm start >/tmp/studio-server.log 2>&1 &
           SERVER_PID=$!
@@ -344,6 +355,7 @@ jobs:
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:3000/healthz >/dev/null 2>&1; then
               READY=true
+              echo "Studio server ready on /healthz at attempt ${i}/30"
               break
             fi
             sleep 2
@@ -353,7 +365,11 @@ jobs:
             cat /tmp/studio-server.log || true
             exit 1
           fi
-          npx --yes playwright test --config=playwright.config.mjs e2e/collab-w4.spec.mjs
+          if ! npx --yes playwright test --config=playwright.config.mjs e2e/collab-w4.spec.mjs; then
+            echo "ERROR: Playwright W4 failed — dumping last 120 lines of /tmp/studio-server.log"
+            tail -n 120 /tmp/studio-server.log || true
+            exit 1
+          fi
 
       - name: Upload Playwright Traces & Server Log on Failure
         if: failure()

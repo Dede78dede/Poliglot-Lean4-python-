@@ -8,10 +8,11 @@ import {
   type McpToolDeclaration,
 } from '../../../shared/mcp/mcp-client-types';
 import { createMcpTransport, type McpTransport } from '../../../shared/mcp/mcp-transports';
-import { mcpExternalSearchRateLimiter } from '../../../shared/mcp/mcp-rate-limiter';
-import { validateProofSearchQuery } from '../proof/proof-search-validator';
-import { semanticSearchRegistry } from '../search/semantic-search-provider';
-import type { ProofOutcome } from '../../../shared/types/proof-outcome';
+import {
+  buildClientStubVerifyOutcome,
+  trySemanticSearchFallback,
+  validateToolCallRequest,
+} from './lean-lsp-helpers';
 
 export type { McpClientInterface };
 
@@ -22,11 +23,10 @@ export class LeanLspClient implements McpClientInterface {
   private readonly toolMap = new Map<string, McpToolDeclaration>();
   private readonly hoverCache = new Map<string, unknown>();
   private readonly listeners = new Set<() => void>();
+  private cachedSnapshot: { readonly isConnected: boolean; readonly transport: string; readonly toolsCount: number } | null = null;
 
   constructor(config: McpClientConfig) {
     this.transportInstance = createMcpTransport(config);
-
-    // Dynamic tool enumeration
     for (const tool of LEAN_LSP_MCP_TOOLS) {
       this.toolMap.set(tool.name, tool);
     }
@@ -35,8 +35,6 @@ export class LeanLspClient implements McpClientInterface {
   public get transport(): string {
     return this.transportInstance.type;
   }
-
-  private cachedSnapshot: { readonly isConnected: boolean; readonly transport: string; readonly toolsCount: number } | null = null;
 
   public subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -94,7 +92,6 @@ export class LeanLspClient implements McpClientInterface {
   public async callTool(request: McpToolCallRequest): Promise<McpToolCallResult> {
     const startTime = Date.now();
     const tool = this.toolMap.get(request.toolName);
-
     if (!tool) {
       return {
         success: false,
@@ -104,108 +101,38 @@ export class LeanLspClient implements McpClientInterface {
       };
     }
 
-    // Cache check for lean_hover_info (cached by file + line + col)
-    if (request.toolName === 'lean_hover_info') {
-      const cacheKey = JSON.stringify(request.arguments);
-      if (this.hoverCache.has(cacheKey)) {
-        return {
-          success: true,
-          toolName: request.toolName,
-          data: this.hoverCache.get(cacheKey),
-          durationMs: Date.now() - startTime,
-        };
-      }
+    const hoverKey = request.toolName === 'lean_hover_info' ? JSON.stringify(request.arguments) : null;
+    if (hoverKey !== null && this.hoverCache.has(hoverKey)) {
+      return {
+        success: true,
+        toolName: request.toolName,
+        data: this.hoverCache.get(hoverKey),
+        durationMs: Date.now() - startTime,
+      };
     }
 
-    // Rate-limiting check on external search tools (3 req/30s)
-    if (tool.isExternalSearch) {
-      const limitResult = mcpExternalSearchRateLimiter.checkLimit();
-      if (!limitResult.allowed) {
-        return {
-          success: false,
-          toolName: request.toolName,
-          rateLimited: true,
-          error: `RATE_LIMITED: External search exceeded limit (3 req / 30s). Retry after ${limitResult.retryAfterMs ?? 30000}ms.`,
-          durationMs: Date.now() - startTime,
-        };
-      }
-    }
-
-    // Query sanitization gate
-    if (typeof request.arguments['goal'] === 'string') {
-      const val = validateProofSearchQuery(request.arguments['goal']);
-      if (!val.valid) {
-        return {
-          success: false,
-          toolName: request.toolName,
-          error: `INPUT_SANITIZATION_FAILED: ${val.message ?? 'Invalid syntax in goal'}`,
-          durationMs: Date.now() - startTime,
-        };
-      }
-    }
-    if (typeof request.arguments['code'] === 'string') {
-      const val = validateProofSearchQuery(request.arguments['code']);
-      if (!val.valid) {
-        return {
-          success: false,
-          toolName: request.toolName,
-          error: `INPUT_SANITIZATION_FAILED: ${val.message ?? 'Invalid syntax in code'}`,
-          durationMs: Date.now() - startTime,
-        };
-      }
+    const validationError = validateToolCallRequest(tool, request, startTime);
+    if (validationError) {
+      return validationError;
     }
 
     try {
       if (!this.isConnected()) {
         await this.connect();
       }
-
-      // Kernel verification gate
       if (request.toolName === 'lean_verify_kernel') {
-        const outcome: ProofOutcome = {
-          kind: 'unavailable',
-          certificationTier: 'UNAVAILABLE',
-          verified: false,
-          reason: 'client_stub',
-        };
-        return {
-          success: true,
-          toolName: request.toolName,
-          data: outcome,
-          error: 'Verification requires the server adjudicator.',
-          durationMs: Date.now() - startTime,
-        };
+        return buildClientStubVerifyOutcome(request.toolName, startTime);
       }
 
-      // Semantic Search Provider integration (Task C6 & ADR-0029)
-      if (tool.category === 'search' || request.toolName === 'lean_leansearch' || request.toolName === 'lean_loogle') {
-        const query = String(request.arguments['query'] ?? request.arguments['goal'] ?? 'Continuous');
-        try {
-          const results = await semanticSearchRegistry.searchWithFallback(query);
-          return {
-            success: true,
-            toolName: request.toolName,
-            data: {
-              query,
-              count: results.length,
-              results,
-              provider: results[0]?.source ?? 'lean-finder',
-            },
-            durationMs: Date.now() - startTime,
-          };
-        } catch {
-          // If fallback fails, proceed to transport
-        }
+      const fallbackResult = await trySemanticSearchFallback(tool, request, startTime);
+      if (fallbackResult) {
+        return fallbackResult;
       }
 
       const result = await this.transportInstance.sendRequest(`tools/${request.toolName}`, request.arguments);
-
-      // Cache hover info results
-      if (request.toolName === 'lean_hover_info') {
-        const cacheKey = JSON.stringify(request.arguments);
-        this.hoverCache.set(cacheKey, result);
+      if (hoverKey !== null) {
+        this.hoverCache.set(hoverKey, result);
       }
-
       return {
         success: true,
         toolName: request.toolName,

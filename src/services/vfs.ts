@@ -207,7 +207,8 @@ export class VirtualFileSystem {
       let pathAccum = '';
 
       for (let i = 0; i < parts.length; i++) {
-        const part = parts[i]!;
+        const part = parts[i];
+        if (part === undefined) continue;
         pathAccum = pathAccum ? `${pathAccum}/${part}` : part;
 
         if (i === parts.length - 1) {

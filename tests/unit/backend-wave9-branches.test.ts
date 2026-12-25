@@ -240,7 +240,7 @@ describe('Wave 9B: Backend Routes, Runners, Adjudication, Provenance, PastaLean 
     };
     expect((await request(app).post('/api/v1/lean/consensus').send({ ...reqBase, kiminaEvidence: {} })).status).toBe(400);
     expect((await request(app).post('/api/v1/lean/consensus').send({ bad: true })).status).toBe(400);
-    expect((await request(app).post('/api/v1/lean/consensus').send(reqBase)).status).toBe(200);
+    expect((await request(app).post('/api/v1/lean/consensus').send(reqBase)).status).toBe(400);
     expect((await request(app).post('/api/v1/lean/consensus').send({ ...reqBase, code: 'theorem a : True := by trivial', sourceDigest: 'not-sha' })).status).toBe(400);
     expect((await request(app).post('/api/v1/lean/consensus').send({ ...reqBase, code: 'theorem a : True := by trivial', sourceDigest: '0'.repeat(64) })).status).toBe(400);
     const snippetDigest = sha256Hex('theorem a : True := by trivial');

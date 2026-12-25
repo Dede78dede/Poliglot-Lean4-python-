@@ -74,6 +74,82 @@ describe('P0: ConsensusRequest code XOR files contract & route enforcement', () 
     expect(res.body.type).toBe('https://polyglot.dev/errors/ambiguous-consensus-payload');
     expect(verifySpy).not.toHaveBeenCalled();
   });
+
+  it('rejects missing payload, empty/whitespace values, and scope mismatches at schema level', () => {
+    // Neither code nor files
+    expect(ConsensusRequestSchema.safeParse(BASE_REQUEST).success).toBe(false);
+    expect(ConsensusRequestSchema.safeParse({ ...BASE_REQUEST, scope: 'project' }).success).toBe(false);
+
+    // Empty / whitespace-only code or empty files array
+    expect(ConsensusRequestSchema.safeParse({ ...BASE_REQUEST, code: '' }).success).toBe(false);
+    expect(ConsensusRequestSchema.safeParse({ ...BASE_REQUEST, code: '   \n\t  ' }).success).toBe(false);
+    expect(ConsensusRequestSchema.safeParse({ ...BASE_REQUEST, scope: 'project', files: [] }).success).toBe(false);
+
+    // Scope mismatches
+    expect(
+      ConsensusRequestSchema.safeParse({
+        ...BASE_REQUEST,
+        scope: 'snippet',
+        files: [{ path: 'Main.lean', content: 'theorem t : True := trivial' }],
+      }).success,
+    ).toBe(false);
+    expect(
+      ConsensusRequestSchema.safeParse({
+        ...BASE_REQUEST,
+        scope: 'project',
+        code: 'theorem t : True := trivial',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('rejects missing, empty, and scope-mismatched payloads with RFC 9457 HTTP 400 without invoking engines', async () => {
+    const proxy = new KiminaClientProxy({ mode: 'simulator' });
+    const verifySpy = vi.spyOn(proxy, 'verify');
+
+    const app = express();
+    app.use(express.json());
+    app.use('/api/v1/lean', createLeanRouter(proxy));
+    app.use(centralErrorHandler);
+
+    const invalidCases: Array<{ payload: Record<string, unknown>; expectedType: string }> = [
+      {
+        payload: { ...BASE_REQUEST },
+        expectedType: 'https://polyglot.dev/errors/invalid-consensus-payload',
+      },
+      {
+        payload: { ...BASE_REQUEST, code: '   ' },
+        expectedType: 'https://polyglot.dev/errors/invalid-consensus-payload',
+      },
+      {
+        payload: { ...BASE_REQUEST, scope: 'project', files: [] },
+        expectedType: 'https://polyglot.dev/errors/invalid-consensus-payload',
+      },
+      {
+        payload: {
+          ...BASE_REQUEST,
+          scope: 'snippet',
+          files: [{ path: 'Main.lean', content: 'theorem t : True := trivial' }],
+        },
+        expectedType: 'https://polyglot.dev/errors/consensus-scope-mismatch',
+      },
+      {
+        payload: {
+          ...BASE_REQUEST,
+          scope: 'project',
+          code: 'theorem t : True := trivial',
+        },
+        expectedType: 'https://polyglot.dev/errors/consensus-scope-mismatch',
+      },
+    ];
+
+    for (const { payload, expectedType } of invalidCases) {
+      const res = await request(app).post('/api/v1/lean/consensus').send(payload);
+      expect(res.status).toBe(400);
+      expect(res.headers['content-type']).toContain('application/problem+json');
+      expect(res.body.type).toBe(expectedType);
+    }
+    expect(verifySpy).not.toHaveBeenCalled();
+  });
 });
 
 describe('P0: Lean runner daemon subprocess environment allowlist', () => {

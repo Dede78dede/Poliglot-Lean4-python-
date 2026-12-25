@@ -1,0 +1,50 @@
+# CI Resource-Bounded Compose Override for Standard GitHub Hosted Runners
+#
+# Standard `ubuntu-latest` runners provide ~4 vCPUs and ~16 GB RAM, while the
+# production `docker-compose.yml` budgets 34 GB RAM / 12 vCPUs across the four
+# core containers (for full 8-toolchain Mathlib compilation on self-hosted runners).
+#
+# Usage (Fase 6 G1/G2 gate on hosted ubuntu-latest):
+#   CI_RESOURCE_PROFILE=true RUN_COMPOSE_STACK=true bash scripts/ci-docker-gate.sh
+# or directly:
+#   docker compose -f docker-compose.yml -f docker-compose.ci.yml up -d studio lean-runner kimina-backend pantograph
+#
+# For full production-parity Mathlib / 8-toolchain qualification, run without
+# this override on a dedicated self-hosted Linux x64 runner (>= 32 GB RAM, 8+ vCPUs).
+
+services:
+  studio:
+    healthcheck:
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1536M
+
+  kimina-backend:
+    healthcheck:
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 4G
+
+  lean-runner:
+    healthcheck:
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '1.5'
+          memory: 5G
+
+  pantograph:
+    healthcheck:
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 3584M

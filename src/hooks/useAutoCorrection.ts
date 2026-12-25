@@ -5,89 +5,32 @@ import {
   applyAllLeanFixes,
   type LeanCodeAction,
 } from '../services/autocorrect/lean-lsp-actions';
-import { runDeterministicPythonFixer } from '../services/autocorrect/python-deterministic-fixer';
-import { authorizedFetch } from '../services/auth/api-client';
-import { API_ENDPOINTS } from '../../shared/config/api-endpoints';
+import {
+  AUTO_CORRECT_LEVELS,
+  DEFAULT_LEVEL_INFO,
+  executeL1Repair,
+  executeL2Repair,
+  executeL3Repair,
+  executeL4Repair,
+  executeL5Repair,
+  loadInitialTelemetry,
+  saveTelemetry,
+  type AutoCorrectFeedbackNotice,
+  type AutoCorrectLevelId,
+  type AutoCorrectLevelInfo,
+  type LocalTelemetry,
+  type RepairOutcome,
+  type WorkerReportItem,
+} from './autoCorrectionHelpers';
 
-export type AutoCorrectLevelId = 'L1' | 'L2' | 'L3' | 'L4' | 'L5';
-
-export interface AutoCorrectLevelInfo {
-  readonly id: AutoCorrectLevelId;
-  readonly name: string;
-  readonly category: string;
-  readonly engine: string;
-  readonly privacy: 'Zero Network' | 'Local REPL' | 'Local MoE' | 'Cloud (Opt-In)' | 'Skeptical Oracle';
-  readonly requiresConsent?: boolean;
-}
-
-export const AUTO_CORRECT_LEVELS: readonly AutoCorrectLevelInfo[] = [
-  {
-    id: 'L1',
-    name: 'Deterministic',
-    category: 'Rule Engine',
-    engine: 'Ruff CLI & Lean LSP Actions',
-    privacy: 'Zero Network',
-  },
-  {
-    id: 'L2',
-    name: 'Feedback-Loop',
-    category: 'Compiler REPL',
-    engine: 'LeanProbe & mypy Feedback',
-    privacy: 'Local REPL',
-  },
-  {
-    id: 'L3',
-    name: 'Specialized Models',
-    category: 'Local MoE & 5-Worker',
-    engine: 'Leanstral 1.5 & PyFixer',
-    privacy: 'Local MoE',
-  },
-  {
-    id: 'L4',
-    name: 'Cloud Metaprogramming',
-    category: 'AXLE Engine',
-    engine: 'AXLE repair_proofs (ICML 2026)',
-    privacy: 'Cloud (Opt-In)',
-    requiresConsent: true,
-  },
-  {
-    id: 'L5',
-    name: 'Certified CAS',
-    category: 'Computer Algebra',
-    engine: 'Veriphy (SageMath + Lean Kernel)',
-    privacy: 'Skeptical Oracle',
-  },
-];
-
-export interface AutoCorrectFeedbackNotice {
-  readonly type: 'success' | 'warning' | 'error';
-  readonly message: string;
-}
-
-export interface LocalTelemetry {
-  appliedCount: Record<AutoCorrectLevelId, number>;
-  lastDurationMs: Record<AutoCorrectLevelId, number>;
-}
-
-export interface WorkerReportItem {
-  readonly workerName: string;
-  readonly description: string;
-}
-
-const TELEMETRY_STORAGE_KEY = 'polyglot_autocorrect_telemetry';
-
-function loadInitialTelemetry(): LocalTelemetry {
-  try {
-    const saved = localStorage.getItem(TELEMETRY_STORAGE_KEY);
-    if (saved) return JSON.parse(saved) as LocalTelemetry;
-  } catch {
-    // Fallback to zeroed counters when storage is unavailable or corrupted
-  }
-  return {
-    appliedCount: { L1: 0, L2: 0, L3: 0, L4: 0, L5: 0 },
-    lastDurationMs: { L1: 0, L2: 0, L3: 0, L4: 0, L5: 0 },
-  };
-}
+export {
+  AUTO_CORRECT_LEVELS,
+  type AutoCorrectFeedbackNotice,
+  type AutoCorrectLevelId,
+  type AutoCorrectLevelInfo,
+  type LocalTelemetry,
+  type WorkerReportItem,
+};
 
 export interface UseAutoCorrectionOptions {
   readonly isOpen: boolean;
@@ -126,14 +69,38 @@ export function useAutoCorrection({
         appliedCount: { ...prev.appliedCount, [level]: (prev.appliedCount[level] ?? 0) + 1 },
         lastDurationMs: { ...prev.lastDurationMs, [level]: durationMs },
       };
-      try {
-        localStorage.setItem(TELEMETRY_STORAGE_KEY, JSON.stringify(updated));
-      } catch {
-        // Ignore quota exceeded
-      }
+      saveTelemetry(updated);
       return updated;
     });
   }, []);
+
+  const applyOutcome = useCallback((outcome: RepairOutcome) => {
+    if (outcome.previewCode !== undefined) setPreviewCode(outcome.previewCode);
+    if (outcome.l3ContractPassed !== undefined) setL3ContractPassed(outcome.l3ContractPassed);
+    if (outcome.l3WorkerReports !== undefined) setL3WorkerReports(outcome.l3WorkerReports);
+    if (outcome.cloudPasses !== undefined) setCloudPasses(outcome.cloudPasses);
+    if (outcome.casWitnessStatus !== undefined) setCasWitnessStatus(outcome.casWitnessStatus);
+    if (outcome.notice) setFeedbackNotice(outcome.notice);
+  }, []);
+
+  const runWithProcessing = useCallback(
+    async (task: (t0: number) => Promise<RepairOutcome>, fallbackError: string) => {
+      setIsProcessing(true);
+      setFeedbackNotice(null);
+      const t0 = performance.now();
+      try {
+        applyOutcome(await task(t0));
+      } catch (err) {
+        setFeedbackNotice({
+          type: 'error',
+          message: err instanceof Error ? err.message : fallbackError,
+        });
+      } finally {
+        setIsProcessing(false);
+      }
+    },
+    [applyOutcome],
+  );
 
   const l1Actions = useMemo<readonly LeanCodeAction[]>(
     () => (language === 'lean4' ? extractLeanCodeActions(currentCode, compilerOutput) : []),
@@ -166,35 +133,9 @@ export function useAutoCorrection({
   );
 
   const handleRunL1 = useCallback(async () => {
-    setIsProcessing(true);
-    setFeedbackNotice(null);
-    const t0 = performance.now();
-
-    try {
-      if (language === 'python') {
-        const res = await authorizedFetch(API_ENDPOINTS.autocorrect.deterministic, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: currentCode, allowUnsafe }),
-        });
-        const data = await res.json();
-        const duration = Math.round(performance.now() - t0);
-
-        if (res.ok && data.result) {
-          setPreviewCode(data.result.correctedCode);
-          setFeedbackNotice({
-            type: 'success',
-            message: `L1 Python: Applied ${data.result.appliedRules.length} rule(s) via ${data.result.engine} in ${duration}ms.`,
-          });
-        } else {
-          const localRes = runDeterministicPythonFixer(currentCode, { allowUnsafe });
-          setPreviewCode(localRes.correctedCode);
-          setFeedbackNotice({
-            type: 'success',
-            message: `L1 Python: Applied ${localRes.appliedRules.length} rule(s) via deterministic engine in ${duration}ms.`,
-          });
-        }
-      } else {
+    if (language !== 'python') {
+      const t0 = performance.now();
+      try {
         const result = applyAllLeanFixes(currentCode, l1Actions);
         const duration = Math.round(performance.now() - t0);
         setPreviewCode(result.updatedCode);
@@ -202,138 +143,37 @@ export function useAutoCorrection({
           type: 'success',
           message: `L1 Lean 4: Elaborated ${result.appliedCount} Quick Fix action(s) in ${duration}ms.`,
         });
+      } catch (err) {
+        setFeedbackNotice({
+          type: 'error',
+          message: err instanceof Error ? err.message : 'L1 repair failed',
+        });
       }
-    } catch (err) {
-      setFeedbackNotice({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'L1 repair failed',
-      });
-    } finally {
-      setIsProcessing(false);
+      return;
     }
-  }, [allowUnsafe, currentCode, l1Actions, language]);
+    await runWithProcessing(
+      (t0) => executeL1Repair(language, currentCode, allowUnsafe, l1Actions, t0),
+      'L1 repair failed',
+    );
+  }, [allowUnsafe, currentCode, l1Actions, language, runWithProcessing]);
 
-  const handleRunL2 = useCallback(async () => {
-    setIsProcessing(true);
-    setFeedbackNotice(null);
-    const t0 = performance.now();
+  const handleRunL2 = useCallback(
+    () =>
+      runWithProcessing(
+        (t0) => executeL2Repair(language, currentCode, l2MaxAttempts, t0),
+        'L2 feedback failed',
+      ),
+    [currentCode, l2MaxAttempts, language, runWithProcessing],
+  );
 
-    try {
-      if (language === 'python') {
-        const res = await authorizedFetch(API_ENDPOINTS.autocorrect.pythonFeedback, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: currentCode }),
-        });
-        const data = await res.json();
-        const duration = Math.round(performance.now() - t0);
-
-        if (res.ok && data.result) {
-          setPreviewCode(data.result.repairedCode);
-          setFeedbackNotice({
-            type: 'success',
-            message: `L2 Python: Injected ${data.result.appliedFixes.length} type annotations/declarations in ${duration}ms.`,
-          });
-        }
-      } else {
-        const res = await authorizedFetch(API_ENDPOINTS.autocorrect.feedbackLoop, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: currentCode, maxAttempts: l2MaxAttempts }),
-        });
-        const data = await res.json();
-        const duration = Math.round(performance.now() - t0);
-
-        if (res.ok && data.result) {
-          setPreviewCode(data.result.repairedCode);
-          setFeedbackNotice({
-            type: 'success',
-            message: `L2 LeanProbe: Declaration verified in ${data.result.attempts} loop attempt(s) via "${data.result.closedBy}" in ${duration}ms.`,
-          });
-        } else if (res.status === 503) {
-          setFeedbackNotice({
-            type: 'warning',
-            message: 'LeanProbe compiler daemon offline. Run `lean-probe --repl` on port 8082 to enable warm feedback.',
-          });
-        } else {
-          setFeedbackNotice({
-            type: 'error',
-            message: data.message || 'L2 feedback loop could not complete.',
-          });
-        }
-      }
-    } catch (err) {
-      setFeedbackNotice({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'L2 feedback failed',
-      });
-    } finally {
-      setIsProcessing(false);
-    }
-  }, [currentCode, l2MaxAttempts, language]);
-
-  const handleRunL3 = useCallback(async () => {
-    setIsProcessing(true);
-    setFeedbackNotice(null);
-    const t0 = performance.now();
-
-    try {
-      if (language === 'python') {
-        const res = await authorizedFetch(API_ENDPOINTS.autocorrect.pythonSpecialized, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: currentCode }),
-        });
-        const data = await res.json();
-        const duration = Math.round(performance.now() - t0);
-
-        if (res.ok && data.result) {
-          setPreviewCode(data.result.repairedCode);
-          setL3ContractPassed(data.result.contractGatePassed);
-          setL3WorkerReports(data.result.workerReports);
-          if (data.result.contractGatePassed) {
-            setFeedbackNotice({
-              type: 'success',
-              message: `L3 PyFixer 5-Worker: Repaired code passed Behavioral Contract Gate in ${duration}ms.`,
-            });
-          } else {
-            setFeedbackNotice({
-              type: 'error',
-              message: `L3 PyFixer: ${data.result.reason}`,
-            });
-          }
-        }
-      } else {
-        const res = await authorizedFetch(API_ENDPOINTS.autocorrect.specialized, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ brokenProof: currentCode }),
-        });
-        const data = await res.json();
-        const duration = Math.round(performance.now() - t0);
-
-        if (res.ok && data.result) {
-          setPreviewCode(data.result.repairedProof);
-          setFeedbackNotice({
-            type: 'success',
-            message: `L3 Leanstral 1.5: Repaired proof certified by Lean 4 kernel in ${duration}ms.`,
-          });
-        } else {
-          setFeedbackNotice({
-            type: 'warning',
-            message: data.message || 'Leanstral local daemon offline (start vLLM/Ollama on :11434).',
-          });
-        }
-      }
-    } catch (err) {
-      setFeedbackNotice({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'L3 specialized model failed',
-      });
-    } finally {
-      setIsProcessing(false);
-    }
-  }, [currentCode, language]);
+  const handleRunL3 = useCallback(
+    () =>
+      runWithProcessing(
+        (t0) => executeL3Repair(language, currentCode, t0),
+        'L3 specialized model failed',
+      ),
+    [currentCode, language, runWithProcessing],
+  );
 
   const handleRunL4 = useCallback(async () => {
     if (!cloudConsentGiven) {
@@ -343,97 +183,16 @@ export function useAutoCorrection({
       });
       return;
     }
+    await runWithProcessing(
+      (t0) => executeL4Repair(currentCode, cloudConsentGiven, t0),
+      'L4 cloud repair failed',
+    );
+  }, [cloudConsentGiven, currentCode, runWithProcessing]);
 
-    setIsProcessing(true);
-    setFeedbackNotice(null);
-    const t0 = performance.now();
-
-    try {
-      const res = await authorizedFetch(API_ENDPOINTS.autocorrect.cloud, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ brokenProof: currentCode, consentGiven: cloudConsentGiven }),
-      });
-      const data = await res.json();
-      const duration = Math.round(performance.now() - t0);
-
-      if (res.status === 403) {
-        setFeedbackNotice({
-          type: 'error',
-          message: 'Consent check failed (HTTP 403 CONSENT_REQUIRED).',
-        });
-      } else if (res.status === 429) {
-        setFeedbackNotice({
-          type: 'warning',
-          message: `AXLE Rate Limit reached. Retry after ${data.retryAfter ?? 60}s.`,
-        });
-      } else if (res.ok && data.result) {
-        setPreviewCode(data.result.repairedProof);
-        const passNames = data.result.passesApplied?.map((p: { name: string }) => p.name) ?? [];
-        setCloudPasses(passNames);
-        setFeedbackNotice({
-          type: 'success',
-          message: `L4 AXLE Cloud: Completed repair passes in ${duration}ms.`,
-        });
-      } else {
-        setFeedbackNotice({
-          type: 'error',
-          message: data.message || 'AXLE repair failed.',
-        });
-      }
-    } catch (err) {
-      setFeedbackNotice({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'L4 cloud repair failed',
-      });
-    } finally {
-      setIsProcessing(false);
-    }
-  }, [cloudConsentGiven, currentCode]);
-
-  const handleRunL5 = useCallback(async () => {
-    setIsProcessing(true);
-    setFeedbackNotice(null);
-    const t0 = performance.now();
-
-    try {
-      const res = await authorizedFetch(API_ENDPOINTS.autocorrect.certifiedCas, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ goal: currentCode }),
-      });
-      const data = await res.json();
-      const duration = Math.round(performance.now() - t0);
-
-      if (res.status === 503) {
-        setFeedbackNotice({
-          type: 'warning',
-          message: 'SageMath 10.x binary not found on host PATH. Simulated skeptical oracle active.',
-        });
-      } else if (res.ok && data.result) {
-        if (!data.result.kernelVerified) {
-          setFeedbackNotice({
-            type: 'error',
-            message: `Veriphy rejected proof: ${data.result.error ?? 'Kernel verification failed.'}`,
-          });
-        } else {
-          setCasWitnessStatus('Certified by Lean 4 Kernel (No sorry, standard axioms only)');
-          setPreviewCode(data.result.synthesizedTacticBlock);
-          setFeedbackNotice({
-            type: 'success',
-            message: `L5 Veriphy: Synthesized tactic certified by Lean 4 kernel in ${duration}ms.`,
-          });
-        }
-      }
-    } catch (err) {
-      setFeedbackNotice({
-        type: 'error',
-        message: err instanceof Error ? err.message : 'L5 CAS failed',
-      });
-    } finally {
-      setIsProcessing(false);
-    }
-  }, [currentCode]);
+  const handleRunL5 = useCallback(
+    () => runWithProcessing((t0) => executeL5Repair(currentCode, t0), 'L5 CAS failed'),
+    [currentCode, runWithProcessing],
+  );
 
   const handleApplyPreview = useCallback(() => {
     if (!previewCode) return;
@@ -447,7 +206,7 @@ export function useAutoCorrection({
     setPreviewCode(null);
   }, [activeTab, onApplyFix, previewCode, recordTelemetry]);
 
-  const activeLevelInfo = AUTO_CORRECT_LEVELS.find((l) => l.id === activeTab)!;
+  const activeLevelInfo = AUTO_CORRECT_LEVELS.find((l) => l.id === activeTab) ?? DEFAULT_LEVEL_INFO;
 
   return {
     activeTab,

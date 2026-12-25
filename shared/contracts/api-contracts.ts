@@ -207,11 +207,59 @@ export const ConsensusRequestSchema = z.object({
   kiminaEvidence: z.never().optional(),
   lakeEvidence: z.never().optional(),
 }).strict().superRefine((data, ctx) => {
-  if (data.code !== undefined && data.files !== undefined) {
+  const hasCode = data.code !== undefined;
+  const hasFiles = data.files !== undefined;
+
+  if (hasCode && hasFiles) {
     ctx.addIssue({
       code: 'custom',
       path: ['files'],
       message: 'Ambiguous consensus payload: supply either "code" or "files", never both.',
+    });
+    return;
+  }
+
+  if (!hasCode && !hasFiles) {
+    ctx.addIssue({
+      code: 'custom',
+      path: [data.scope === 'project' ? 'files' : 'code'],
+      message: 'Missing consensus payload: supply non-empty "code" (snippet) or non-empty "files" (project).',
+    });
+    return;
+  }
+
+  if (data.scope === 'snippet') {
+    if (!hasCode) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['files'],
+        message: 'Consensus scope mismatch: scope "snippet" requires "code", not "files".',
+      });
+      return;
+    }
+    if ((data.code ?? '').trim().length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['code'],
+        message: 'Invalid consensus payload: "code" must be non-empty in snippet mode.',
+      });
+    }
+    return;
+  }
+
+  if (!hasFiles) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['code'],
+      message: 'Consensus scope mismatch: scope "project" requires "files", not "code".',
+    });
+    return;
+  }
+  if ((data.files ?? []).length === 0) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['files'],
+      message: 'Invalid consensus payload: "files" must contain at least one entry in project mode.',
     });
   }
 });

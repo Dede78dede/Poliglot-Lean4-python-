@@ -12,7 +12,10 @@ from __future__ import annotations
 import hashlib
 import json
 import sys
-from typing import Literal, Protocol, TypeAlias, TypedDict, TypeVar
+from typing import TYPE_CHECKING, Literal, Protocol, TypeAlias, TypedDict, TypeVar
+
+if TYPE_CHECKING:
+    from typing import Self
 
 MethodKind: TypeAlias = Literal["interval", "taylor-model", "solver"]
 
@@ -45,7 +48,7 @@ class ClaimEvaluator(Protocol):
     """Structural protocol for numerical claim evaluators."""
 
     def __call__(
-        self,
+        self: Self,
         claim: str,
         method: MethodKind = "interval",
     ) -> ClaimResultDict:
@@ -57,7 +60,7 @@ class NumericalCertificate:
     """Represents a verified numerical certificate produced by LeanCert."""
 
     def __init__(
-        self,
+        self: Self,
         claim: str,
         lower: float,
         upper: float,
@@ -83,7 +86,7 @@ class NumericalCertificate:
             else hashlib.sha256(f"{claim}:{lower}:{upper}".encode()).hexdigest()
         )
 
-    def to_dict(self) -> CertificateDict:
+    def to_dict(self: Self) -> CertificateDict:
         """Serialize the certificate to a JSON-compatible typed dictionary.
 
         Returns:

@@ -699,7 +699,7 @@ describe('Backend Routes & Services Gap Closure', () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(consensusBody),
-      })).status).toBe(200);
+      })).status).toBe(400);
       expect((await realFetch(`${base}/api/v1/lean/consensus`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

@@ -159,7 +159,9 @@ export const BlueprintSyncPanel: React.FC<BlueprintSyncPanelProps> = ({
                 <span>Skipped {syncResult.skippedFrozenNodes?.length || 0} frozen nodes</span>
                 <button
                   type="button"
-                  onClick={() => onApplyCode(syncResult.generatedStubs!)}
+                  onClick={() => {
+                    if (syncResult.generatedStubs) onApplyCode(syncResult.generatedStubs);
+                  }}
                   className="px-2.5 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs font-medium transition-colors"
                 >
                   Append Stubs to Buffer

@@ -305,7 +305,12 @@ function analyzeTsCodebase(findings: AuditFinding[]): {
         ? 'shared'
         : 'client';
 
-    if (rel.startsWith('server/src/routes/') && lines.length > 400 && !rel.endsWith('route-manifest.ts')) {
+    if (
+      rel.startsWith('server/src/routes/') &&
+      !rel.startsWith('server/src/routes/helpers/') &&
+      lines.length > 400 &&
+      !rel.endsWith('route-manifest.ts')
+    ) {
       fatRoutes.push({ file: rel, lines: lines.length });
     }
     if (rel.startsWith('src/hooks/') && lines.length > 350) {
@@ -976,7 +981,11 @@ function runLayer5Python(findings: AuditFinding[]): LayerSummary {
   };
 
   const ruffAvailable = checkOptional('ruff', ['check', '.'], 'Ruff extended lint');
-  const mypyAvailable = checkOptional('mypy', ['schemas', 'scripts', 'tools'], 'Mypy strict');
+  const mypyAvailable = checkOptional(
+    'mypy',
+    ['schemas/', 'server/src/services/leancert/', 'scripts/verify-python-contracts.py', 'tests/phase-14/python/'],
+    'Mypy strict',
+  );
   const pytestAvailable = checkOptional('pytest', ['-q'], 'Pytest suite');
 
   if (missingTools.length > 0) {

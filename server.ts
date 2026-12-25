@@ -21,7 +21,16 @@ export { assertProductionSecurityPosture };
 
 const logger = createLogger('polyglot-server');
 
-const PORT = 3000;
+function resolveServerPort(rawPort = process.env.PORT): number {
+  if (!rawPort) return 3000;
+  const parsed = Number.parseInt(rawPort, 10);
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
+    return 3000;
+  }
+  return parsed;
+}
+
+const PORT = resolveServerPort();
 
 async function startServer(): Promise<void> {
   assertProductionSecurityPosture(process.env);

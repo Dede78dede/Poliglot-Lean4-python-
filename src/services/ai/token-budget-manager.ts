@@ -214,7 +214,11 @@ export class TokenBudgetManager extends ExternalStoreBase<readonly TokenBudget[]
 
   protected computeSnapshot(): readonly TokenBudget[] {
     const allProviders = Object.keys(DEFAULT_BUDGETS);
-    return Object.freeze(allProviders.map((pid) => this.getBudget(pid)!));
+    return Object.freeze(
+      allProviders
+        .map((pid) => this.getBudget(pid))
+        .filter((budget): budget is TokenBudget => budget !== undefined),
+    );
   }
 
   /**

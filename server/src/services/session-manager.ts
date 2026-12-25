@@ -137,8 +137,13 @@ export class SessionManager {
     try {
       const sessionPath = path.join(this.baseDir, sessionId);
       await fs.rm(sessionPath, { recursive: true, force: true });
-    } catch {
-      // Ignore if already deleted
+    } catch (err: unknown) {
+      const code = (err as NodeJS.ErrnoException)?.code;
+      if (code !== 'ENOENT') {
+        process.stderr.write(
+          `[SessionManager] Failed to remove session directory "${sessionId}": ${err instanceof Error ? err.message : String(err)}\n`,
+        );
+      }
     }
   }
 

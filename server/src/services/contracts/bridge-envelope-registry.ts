@@ -193,69 +193,78 @@ export const MIGRATED_BRIDGES = [
 
 export type MigratedBridgeName = (typeof MIGRATED_BRIDGES)[number];
 
+type ServerBridgeActionHandler = (
+  args: readonly unknown[],
+  correlationId: string,
+) => Promise<ResultEnvelope<unknown>>;
+
+const SERVER_BRIDGE_ACTION_HANDLERS: Readonly<Record<string, ServerBridgeActionHandler>> = {
+  'pastaLean.translate': (args, correlationId) =>
+    bridgeAdapters.pastaLean.translate(args[0] as PastaLeanTranslationRequest, correlationId),
+  'pastaLean.attemptProof': (args, correlationId) =>
+    bridgeAdapters.pastaLean.attemptProof(String(args[0] ?? ''), String(args[1] ?? ''), correlationId),
+  'pastaLean.generateTwoFileBundle': (args, correlationId) =>
+    bridgeAdapters.pastaLean.generateTwoFileBundle(args[0] as PastaLeanTranslationRequest, correlationId),
+  'leanCert.verifyNumeric': (args, correlationId) =>
+    bridgeAdapters.leanCert.verifyNumeric(args[0] as LeanCertVerifyRequest, correlationId),
+  'provepy.verifyFunction': (args, correlationId) =>
+    bridgeAdapters.provepy.verifyFunction(args[0] as ProvepyRequest, correlationId),
+  'span.extractEnvironments': (args, correlationId) =>
+    bridgeAdapters.span.extractEnvironments(String(args[0] ?? ''), correlationId),
+  'span.generateSpanLedger': (args, correlationId) =>
+    bridgeAdapters.span.generateSpanLedger(
+      String(args[0] ?? ''),
+      (args[1] ?? []) as readonly LatexEnvironment[],
+      args[2] as Readonly<Record<string, { fqn: string; hasSorry: boolean }>> | undefined,
+      correlationId,
+    ),
+  'span.translateLatexToSympy': (args, correlationId) =>
+    bridgeAdapters.span.translateLatexToSympy(String(args[0] ?? ''), correlationId),
+  'span.parseNablaOperator': (args, correlationId) =>
+    bridgeAdapters.span.parseNablaOperator(
+      String(args[0] ?? ''),
+      args[1] as readonly string[] | undefined,
+      correlationId,
+    ),
+  'leanBlueprint.exportToLatexBlueprint': (args, correlationId) =>
+    bridgeAdapters.leanBlueprint.exportToLatexBlueprint(
+      (args[0] ?? []) as readonly BlueprintNode[],
+      (args[1] ?? []) as readonly BlueprintEdge[],
+      correlationId,
+    ),
+  'leanBlueprint.renderGraph': (args, correlationId) =>
+    bridgeAdapters.leanBlueprint.renderGraph(
+      args[0] as { readonly nodes: readonly BlueprintNode[]; readonly edges: readonly BlueprintEdge[] },
+      args[1] as LeanBlueprintRenderOptions | undefined,
+      correlationId,
+    ),
+  'leanArchitect.extractBlueprintFromLean': (args, correlationId) =>
+    bridgeAdapters.leanArchitect.extractBlueprintFromLean(
+      String(args[0] ?? ''),
+      typeof args[1] === 'string' ? args[1] : undefined,
+      correlationId,
+    ),
+  'leanArchitect.syncWithBlueprintDag': (args, correlationId) =>
+    bridgeAdapters.leanArchitect.syncWithBlueprintDag(
+      args[0] as { readonly nodes: readonly BlueprintNode[]; readonly edges: readonly BlueprintEdge[] },
+      (args[1] ?? []) as readonly LeanArchitectExtractedItem[],
+      correlationId,
+    ),
+};
+
 export async function dispatchServerBridgeAction(
   bridgeName: string,
   action: string,
   args: readonly unknown[],
   correlationId: string
 ): Promise<ResultEnvelope<unknown>> {
-  switch (`${bridgeName}.${action}`) {
-    case 'pastaLean.translate':
-      return bridgeAdapters.pastaLean.translate(args[0] as PastaLeanTranslationRequest, correlationId);
-    case 'pastaLean.attemptProof':
-      return bridgeAdapters.pastaLean.attemptProof(String(args[0] ?? ''), String(args[1] ?? ''), correlationId);
-    case 'pastaLean.generateTwoFileBundle':
-      return bridgeAdapters.pastaLean.generateTwoFileBundle(args[0] as PastaLeanTranslationRequest, correlationId);
-    case 'leanCert.verifyNumeric':
-      return bridgeAdapters.leanCert.verifyNumeric(args[0] as LeanCertVerifyRequest, correlationId);
-    case 'provepy.verifyFunction':
-      return bridgeAdapters.provepy.verifyFunction(args[0] as ProvepyRequest, correlationId);
-    case 'span.extractEnvironments':
-      return bridgeAdapters.span.extractEnvironments(String(args[0] ?? ''), correlationId);
-    case 'span.generateSpanLedger':
-      return bridgeAdapters.span.generateSpanLedger(
-        String(args[0] ?? ''),
-        (args[1] ?? []) as readonly LatexEnvironment[],
-        args[2] as Readonly<Record<string, { fqn: string; hasSorry: boolean }>> | undefined,
-        correlationId
-      );
-    case 'span.translateLatexToSympy':
-      return bridgeAdapters.span.translateLatexToSympy(String(args[0] ?? ''), correlationId);
-    case 'span.parseNablaOperator':
-      return bridgeAdapters.span.parseNablaOperator(
-        String(args[0] ?? ''),
-        args[1] as readonly string[] | undefined,
-        correlationId
-      );
-    case 'leanBlueprint.exportToLatexBlueprint':
-      return bridgeAdapters.leanBlueprint.exportToLatexBlueprint(
-        (args[0] ?? []) as readonly BlueprintNode[],
-        (args[1] ?? []) as readonly BlueprintEdge[],
-        correlationId
-      );
-    case 'leanBlueprint.renderGraph':
-      return bridgeAdapters.leanBlueprint.renderGraph(
-        args[0] as { readonly nodes: readonly BlueprintNode[]; readonly edges: readonly BlueprintEdge[] },
-        args[1] as LeanBlueprintRenderOptions | undefined,
-        correlationId
-      );
-    case 'leanArchitect.extractBlueprintFromLean':
-      return bridgeAdapters.leanArchitect.extractBlueprintFromLean(
-        String(args[0] ?? ''),
-        typeof args[1] === 'string' ? args[1] : undefined,
-        correlationId
-      );
-    case 'leanArchitect.syncWithBlueprintDag':
-      return bridgeAdapters.leanArchitect.syncWithBlueprintDag(
-        args[0] as { readonly nodes: readonly BlueprintNode[]; readonly edges: readonly BlueprintEdge[] },
-        (args[1] ?? []) as readonly LeanArchitectExtractedItem[],
-        correlationId
-      );
-    default:
-      return withEnvelope(async () => {
-        throw new BridgeError('RESOURCE_NOT_FOUND', correlationId, {
-          reason: `Unknown server bridge action: ${bridgeName}.${action}`,
-        });
-      }, correlationId);
+  const handler = SERVER_BRIDGE_ACTION_HANDLERS[`${bridgeName}.${action}`];
+  if (handler) {
+    return handler(args, correlationId);
   }
+  return withEnvelope(async () => {
+    throw new BridgeError('RESOURCE_NOT_FOUND', correlationId, {
+      reason: `Unknown server bridge action: ${bridgeName}.${action}`,
+    });
+  }, correlationId);
 }

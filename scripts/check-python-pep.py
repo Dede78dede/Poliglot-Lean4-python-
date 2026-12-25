@@ -115,6 +115,24 @@ def check_file(path: Path) -> tuple[list[str], list[str]]:
                     "missing docstring (PEP 257)"
                 )
 
+    # 5. Line length (E501), noqa markers (RUF100), unittest asserts (PT009/PT027)
+    noqa_marker = "#" + " noqa"
+    unittest_assert_marker = "self." + "assert"
+    for line_no, line in enumerate(source.splitlines(), start=1):
+        if not is_generated and len(line) > 88:
+            errors.append(
+                f"{path}:{line_no}: line exceeds 88-char Ruff ceiling (E501)"
+            )
+        if noqa_marker in line:
+            warnings.append(
+                f"{path}:{line_no}: noqa marker present — verify with Ruff (RUF100)"
+            )
+        if unittest_assert_marker in line:
+            errors.append(
+                f"{path}:{line_no}: unittest assert forbidden — "
+                "use plain assert / pytest.raises (PT009/PT027)"
+            )
+
     return errors, warnings
 
 

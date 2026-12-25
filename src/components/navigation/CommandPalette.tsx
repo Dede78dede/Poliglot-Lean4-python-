@@ -183,8 +183,8 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps): React.
             aria-expanded="true"
             aria-controls="command-palette-listbox"
             aria-activedescendant={
-              clampedIndex >= 0 && flatEntries[clampedIndex]
-                ? `cmd-opt-${flatEntries[clampedIndex]!.key}`
+              clampedIndex >= 0 && flatEntries[clampedIndex] !== undefined
+                ? `cmd-opt-${flatEntries[clampedIndex].key}`
                 : undefined
             }
             value={search}
