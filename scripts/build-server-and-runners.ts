@@ -2,7 +2,8 @@
  * Node 22 Production Server & Container Runner Bundler
  *
  * Compiles:
- * 1. `server.ts` -> `dist-server/server.mjs` (externals preserved for Slim non-root prod image)
+ * 1. `server.ts` -> `dist-server/server.mjs` (externals preserved for Slim non-root prod image;
+ *    verified fail-closed not to bundle standalone `lean-runner`/`femev-runner` daemons)
  * 2. `server/src/runners/lean-runner-daemon.ts` -> `docker/lean-runner/server.mjs` (self-contained ESM)
  * 3. `server/src/runners/femev-runner-daemon.ts` -> `docker/femev-runner/server.mjs` (self-contained ESM)
  */
@@ -39,6 +40,11 @@ const DEFAULT_TARGETS: readonly BuildTarget[] = [
   },
 ];
 
+/**
+ * Bundles the selected server and/or standalone container runner targets via esbuild.
+ * For `studio-server`, fails closed if standalone runner daemon listeners are bundled
+ * into `dist-server/server.mjs` (preventing `EADDRINUSE` auto-listen crashes on startup).
+ */
 export async function buildTargets(
   rootDir = process.cwd(),
   filterNames?: readonly string[],
@@ -67,6 +73,17 @@ export async function buildTargets(
         js: `// Built from ${target.entryPoint} for Node 22 ESM runtime`,
       },
     });
+
+    if (target.name === 'studio-server') {
+      const bundledSource = fs.readFileSync(absOut, 'utf8');
+      if (
+        /service:\s*['"](?:lean-runner|femev-runner)['"]/.test(bundledSource)
+      ) {
+        throw new Error(
+          `CRITICAL BUNDLE ISOLATION VIOLATION: ${target.outfile} bundled a standalone runner daemon (lean-runner/femev-runner). Import pure helpers from lean-runner-audit.ts instead.`,
+        );
+      }
+    }
 
     const stat = fs.statSync(absOut);
     results.push({

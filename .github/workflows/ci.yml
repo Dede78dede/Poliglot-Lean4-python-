@@ -295,6 +295,11 @@ jobs:
           node-version: 22
           cache: 'npm'
 
+      - name: Build Fresh Runner Daemons
+        run: |
+          npm ci --ignore-scripts
+          npm run build:runners
+
       - name: Validate Compose Topology & Run Live G1/G2 Stack
         env:
           RUN_COMPOSE_STACK: 'true'
@@ -302,19 +307,24 @@ jobs:
           READYZ_TIMEOUT_SEC: '120'
           KIMINA_SERVER_IMAGE: ${{ vars.KIMINA_SERVER_IMAGE }}
         run: |
+          set -euo pipefail
+          mkdir -p reports
+          chmod +x scripts/ci-docker-gate.sh
           if [ -z "${KIMINA_SERVER_IMAGE:-}" ]; then
-            echo "ERROR: Set repository variable KIMINA_SERVER_IMAGE to a verified immutable @sha256:<64-hex> digest before running G1/G2."
+            echo "ERROR: Set repository variable KIMINA_SERVER_IMAGE to a verified immutable @sha256:<64-hex> digest before running G1/G2." | tee reports/docker-gate-diagnostics.log
+            ./scripts/ci-docker-gate.sh 2>&1 | tee -a reports/docker-gate-diagnostics.log || true
             exit 1
           fi
-          chmod +x scripts/ci-docker-gate.sh
-          ./scripts/ci-docker-gate.sh
+          ./scripts/ci-docker-gate.sh 2>&1 | tee reports/docker-gate-diagnostics.log
 
-      - name: Upload G1/G2 Docker Gate Report
+      - name: Upload G1/G2 Docker Gate Report & Diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: docker-integration-g1-g2
-          path: reports/docker-gate-summary.json
+          path: |
+            reports/docker-gate-summary.json
+            reports/docker-gate-diagnostics.log
           if-no-files-found: ignore
 
   playwright-w4-collab:
@@ -352,7 +362,8 @@ jobs:
           ENABLE_YJS_COLLABORATION: 'true'
         run: |
           set -euo pipefail
-          mkdir -p "$(dirname "$POLYGLOT_SQLITE_PATH")"
+          mkdir -p "$(dirname "$POLYGLOT_SQLITE_PATH")" reports
+          GIT_SHA="$(git rev-parse HEAD)"
           export POLYGLOT_SETTINGS_ENCRYPTION_KEY="$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")"
           export POLYGLOT_PROVENANCE_SECRET="$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")"
           export KIMINA_AUTH_TOKEN="$(node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))")"
@@ -375,20 +386,24 @@ jobs:
           if [ "$READY" != "true" ]; then
             echo "ERROR: Studio server failed to become ready on /healthz within 60s."
             cat /tmp/studio-server.log || true
+            node -e "require('node:fs').writeFileSync('reports/w4-smoke-summary.json', JSON.stringify({ commitSha: process.argv[1], status: 'failed', reason: 'healthz_timeout', timestamp: new Date().toISOString() }, null, 2) + '\n')" "$GIT_SHA"
             exit 1
           fi
           if ! npx --yes playwright test --config=playwright.config.mjs e2e/collab-w4.spec.mjs; then
             echo "ERROR: Playwright W4 failed — dumping last 120 lines of /tmp/studio-server.log"
             tail -n 120 /tmp/studio-server.log || true
+            node -e "require('node:fs').writeFileSync('reports/w4-smoke-summary.json', JSON.stringify({ commitSha: process.argv[1], status: 'failed', reason: 'playwright_failed', timestamp: new Date().toISOString() }, null, 2) + '\n')" "$GIT_SHA"
             exit 1
           fi
+          node -e "require('node:fs').writeFileSync('reports/w4-smoke-summary.json', JSON.stringify({ commitSha: process.argv[1], status: 'passed', timestamp: new Date().toISOString() }, null, 2) + '\n')" "$GIT_SHA"
 
-      - name: Upload Playwright Traces & Server Log on Failure
-        if: failure()
+      - name: Upload Playwright Traces, Server Log & W4 Summary
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-w4-diagnostics
           path: |
+            reports/w4-smoke-summary.json
             test-results/
             /tmp/studio-server.log
           if-no-files-found: ignore

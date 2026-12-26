@@ -3,7 +3,9 @@
  *
  * Pure validation helper ensuring that explicit targetIds always require an
  * isolated, digest-verified kernel channel envelope without falling back to
- * flat axiom arrays or stdout scraping.
+ * flat axiom arrays or stdout scraping. Imports pure helpers/types from
+ * `../runners/lean-runner-audit` (never `lean-runner-daemon`) to preserve
+ * `dist-server/server.mjs` bundle isolation.
  */
 
 import {
@@ -15,7 +17,7 @@ import {
   buildAxiomAuditEnvelope,
   verifyAxiomAuditEnvelopeDigest,
   type LeanAxiomAuditEnvelope,
-} from '../runners/lean-runner-daemon';
+} from '../runners/lean-runner-audit';
 
 export interface LeanAxiomAuditInput {
   readonly fallback: boolean;

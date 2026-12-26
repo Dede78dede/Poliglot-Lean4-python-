@@ -7,34 +7,44 @@
 
 ## 1. Architectural Gates & Workflow Stages
 
-The CI workflow (`.github/workflows/ci.yml`) executes deterministic verification gates across two jobs (`verify` and `python-qa`):
+The CI workflow (`.github/workflows/ci.yml`) executes deterministic verification gates across 6 jobs (`verify`, `python-qa`, `release-provenance-g0`, `docker-integration-g1-g2`, `playwright-w4-collab`, and optional `lean-external-replay`; `SonarCloud` is `EXCLUDED`):
 
 ```
-Job 1: verify (Node.js 22)
+Job 1: verify (Node.js 22, linux-x64)
 [npm ci --ignore-scripts]
           │
-          ├──> [Typecheck] (npx tsc --noEmit)
-          ├──> [Testing Discipline] (npm run check:no-skips)
-          ├──> [Secret Scan] (npm run scan:secrets)
-          ├──> [Vulnerability Audit] (npm audit --audit-level=high)
-          ├──> [Architecture Check] (npm run arch:check -> tsx scripts/arch-check.ts)
-          ├──> [Epistemic Authority Check] (npm run arch:check-epistemic-authority)
-          ├──> [Contract Parity Check] (npm run contracts:check)
-          ├──> [Feature Flag Governance (Strict)] (scripts/check-flag-expiry.ts --strict)
-          ├──> [Build Application] (npm run build)
-          ├──> [Bundle Budget Guard] (npm run bundle:measure -> exit 1 on FAIL)
-          ├──> [Sharded V8 Coverage Gate >= 90%] (npm run test:coverage)
-          ├──> [Primary Verification Suite] (npm test — Suites 134–172)
-          ├──> [Extended Verification Suite] (npm run test:extended — Suites 173–200)
+          ├──> [Policy Checks] (check:version, check:node-toolchain, check:lockfile, test:security:lockfile-policy)
+          ├──> [Typecheck & ESLint] (npm run lint)
+          ├──> [Testing Discipline & Secrets] (check:no-skips, scan:secrets, npm audit --audit-level=high)
+          ├──> [Architecture & Epistemic] (arch:check, arch:check-epistemic-authority, contracts:check, check-flag-expiry:strict)
+          ├──> [Builds & Bundle Guard] (build, build:server [daemon-isolation asserted], build:runners, bundle:measure)
+          ├──> [Legacy Suites 69–133] (npm run test:legacy)
+          ├──> [Sharded V8 Coverage Gate >= 90%] (npm run test:coverage — 41 shards)
+          ├──> [Multilayer Audit Post-Coverage] (npm run audit:full)
+          ├──> [Verification Suites] (npm test, test:extended, test:phase15, test:mcp)
           └──> [Epistemic Seal Integrity Sweep] (./scripts/seal-integrity-sweep.sh)
 
 Job 2: python-qa (Python 3.11)
-[pip install pydantic pytest pytest-asyncio pytest-cov hypothesis ruff mypy]
+[pip install pydantic pytest pytest-asyncio pytest-cov hypothesis ruff==0.6.9 mypy]
           │
           ├──> [Ruff Lint] (ruff check .)
           ├──> [Mypy Strict] (mypy schemas/ server/src/services/leancert/ ...)
           ├──> [Pytest + Coverage] (pytest --cov=schemas --cov=server/src/services/leancert)
           └──> [Standalone Contract Runner] (python3 scripts/verify-python-contracts.py)
+
+Job 3: release-provenance-g0 (depends on verify)
+  └─> npm run sbom + ./scripts/ci-provenance-g0.sh (CycloneDX 1.5, SPDX 2.3, reports/g0-provenance-summary.json)
+
+Job 4: docker-integration-g1-g2 (depends on verify)
+  └─> npm run build:runners + CI_RESOURCE_PROFILE=true (14 GB / 4 vCPU) + READYZ_TIMEOUT_SEC=120
+      ./scripts/ci-docker-gate.sh -> uploads docker-gate-summary.json & docker-gate-diagnostics.log (if: always())
+
+Job 5: playwright-w4-collab (depends on verify)
+  └─> build client+server -> node dist-server/server.mjs (NODE_ENV=production, 4 random ephemeral tokens)
+      e2e/collab-w4.spec.mjs -> uploads reports/w4-smoke-summary.json, test-results/, /tmp/studio-server.log (if: always())
+
+Job 6: lean-external-replay (optional unless REQUIRE_LEAN_REPLAY=true)
+  └─> Probes lake/leanchecker/SafeVerify/Comparator -> reports/lean-external-replay-summary.json
 ```
 
 ---

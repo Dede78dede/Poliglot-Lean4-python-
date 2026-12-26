@@ -1,6 +1,6 @@
 # Polyglot Code Studio — Verification & Audit Reports Index
 
-**Milestone**: `2.3.0-rc` Local Closure & Final Review (`2026-12-25`, SonarCloud `EXCLUDED`)  
+**Milestone**: `2.3.0-rc` Local Closure & Post-CI #29 Review Dispatch (`2026-12-26`, SonarCloud `EXCLUDED`)  
 **Total Reports Managed**: 80+
 
 ---
@@ -14,7 +14,7 @@
 | **[14.9.9.1-window1-summary.md](14.9.9.1-window1-summary.md)** | Window 1 closure: P1 excision, ProofOutcome tier, strict types | PASSED |
 | **[14.9.9.1-window2-summary.md](14.9.9.1-window2-summary.md)** | Window 2 closure: 62 flags governance, supply chain, properties | PASSED |
 | **[14.9.9.1-flag-debt.md](14.9.9.1-flag-debt.md)** | Active flag debt tracking and retirement horizons | ZERO DEBT |
-| **[feature-flag-audit.md](feature-flag-audit.md)** | Complete 50/50 active feature flags audit (+ 14 archived entries, verified `2026-12-24`) with squad ownership | PASSED |
+| **[feature-flag-audit.md](feature-flag-audit.md)** | Complete 50/50 active feature flags audit (+ 14 archived entries, re-verified `2026-12-26`) with squad ownership & `.env.example` parity | PASSED |
 | **[14.9.9.1-final-signoff.md](14.9.9.1-final-signoff.md)** | Final sign-off and milestone certification | CERTIFIED |
 | **[14.9.9.2-final-signoff.md](14.9.9.2-final-signoff.md)** | P0 containment, runtime repair, and isolated tooling sign-off | CERTIFIED |
 | **[phase-15-launch-checklist.md](phase-15-launch-checklist.md)** | Phase 15 W1–W4 launch readiness checklist | VERIFIED |
@@ -38,7 +38,7 @@
 | **[qa-external-testing-audit-debug-handover.md](qa-external-testing-audit-debug-handover.md)** | QA/Test/Security handover: all pending external tests, scans, audits (`audit:full`, Python QA, Docker G1/G2, PG RLS, Playwright W4, Lean replay, SAST), env vars, and troubleshooting/debug guide | READY FOR QA TEAM |
 | **[final-compiled-health-and-pep-report-2026-12-23.md](final-compiled-health-and-pep-report-2026-12-23.md)** | Final compiled health test, PEP compliance (`ruff==0.6.9`, `"TCH"` selector fix & `9/9` audit), `LP2Adapter` `≠` fix, Docker static gate fix, and full `39/39` shard V8 coverage PASS (branches **`90.24%`**, +44 margin, `12/12` security modules `>=90%`, pre-refactor) | `2.3.0-rc` HELD |
 | **[end-of-development-declaration-2026-12-24.md](end-of-development-declaration-2026-12-24.md)** | Dichiarazione formale di fine sviluppo locale `2.3.0-rc`, Wave 1 Ruff/Consensus/CI prep e 49 hotspot refactor (15 batch / Wave 1–3, `audit:fast` `C:0 H:0 M:75 A:93`, `L7 PASS`, `50` flag attivi / `0` scaduti), limiti noti e roadmap rimanenze (`2.3.0-ga` / `2.4.x` / lungo termine) | `2.3.0-rc` HELD |
-| **[parallel-review-team-handover-2026-12-25.md](parallel-review-team-handover-2026-12-25.md)** | Handover operativo Pre-Fase 5 per il team di revisione parallelo: riepilogo Fasi 0–4, tabella prima/dopo, checklist sicurezza/RLS/collab/MCP/CI, playbook Fase 5–6 e template return-report | READY FOR REVIEW |
+| **[parallel-review-team-handover-2026-12-25.md](parallel-review-team-handover-2026-12-25.md)** | Handover operativo Post-CI #29 (`2026-12-26`) per il team di revisione parallelo: fix `EADDRINUSE` `dist-server/server.mjs`, diagnostica CI G1/G2 & W4, `41/41` shard V8 (`90.51%` branch / `+93`), checklist sicurezza/RLS/MCP/collab/CI, playbook Fasi 4–6, return-report e messaggio di invio | READY FOR REVIEW |
 
 ---
 
@@ -51,7 +51,7 @@
 | **[consolidation-s3-evidence-report.yaml](consolidation-s3-evidence-report.yaml)** | `PERSISTENCE_AND_ISOLATION_PASS` (`PER-01`–`PER-05`) | PASS | BLOCKED |
 | **[consolidation-s4-evidence-report.yaml](consolidation-s4-evidence-report.yaml)** | `MCP_OPERATIONAL_CORRECTNESS_PASS` (`MCP-01`–`MCP-03`) | PASS | BLOCKED |
 | **[consolidation-s5-evidence-report.yaml](consolidation-s5-evidence-report.yaml)** | `RELEASE_CLOSURE_HANDOVER_PASS` (`REL-01`–`REL-05`) | PASS (WARN) | BLOCKED (`2.3.0-rc` HOLD) |
-| **[audit-multilayer-scorecard.md](audit-multilayer-scorecard.md)** | Latest `audit:full` scorecard (`2026-12-25T18:04:48Z`, `C:0 H:0 M:64 A:60`, `L3/L4/L6/L7 PASS`, `L5 SKIPPED-ENV`, `CC>25=0`, `nonNull=0`, `fatRoutes=0`, `fatHooks=0`) | WARN (exit 0) | CI `python-qa` + `test:coverage` |
+| **[audit-multilayer-scorecard.md](audit-multilayer-scorecard.md)** | Latest `audit:full` scorecard (`2026-12-26T10:22:15Z`, `552` files / `98025` LOC, `244` tests, `C:0 H:0 M:64 A:60`, `L3/L4/L6/L7 PASS`, `L5 SKIPPED-ENV`, `stmts=96.32% branch=90.51% fn=95.42% lines=97.3%`) | WARN (exit 0) | CI `python-qa` + `test:coverage` |
 
 ---
 

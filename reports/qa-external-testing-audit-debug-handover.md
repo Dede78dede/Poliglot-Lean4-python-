@@ -8,6 +8,8 @@
 
 > [!IMPORTANT]
 > Questo documento raccoglie **tutti i test, scan, audit, verifiche di sicurezza e procedure di debug** che **non sono stati eseguibili nel container isolato di sviluppo** (o che richiedono una riesecuzione pulita sullo SHA CI finale). Non modificare `package-lock.json` tramite `npm install --package-lock-only` e non indebolire mai `scripts/check-lockfile.ts --strict-integrity`.
+>
+> **Aggiornamento Post-CI #29 (`2026-12-26`, SHA `670c2c60`, run `51833682618`)**: `verify`, `python-qa`, `release-provenance-g0` e `CodeQL #40` risultano già **PASS** su CI esterna (da riconfermare sul `TARGET_SHA` finale). La causa critica **`EADDRINUSE`** in `dist-server/server.mjs` è stata **risolta e verificata in `NODE_ENV=production`**; i job `docker-integration-g1-g2` e `playwright-w4-collab` emettono ora diagnostica estesa (`reports/docker-gate-diagnostics.log`, `reports/docker-gate-summary.json`, `reports/w4-smoke-summary.json`, `if: always()`); `audit:full` (`2026-12-26T10:22:15Z`) e **`41/41` shard V8 (`90.51%` branch / `+93`)** sono già verdi localmente. Per il pacchetto completo aggiornato di invio al team vedi [`parallel-review-team-handover-2026-12-25.md`](parallel-review-team-handover-2026-12-25.md).
 
 ---
 

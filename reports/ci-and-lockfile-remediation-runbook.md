@@ -6,7 +6,12 @@
 **Scope Exclusion**: **SonarCloud is explicitly `EXCLUDED`** from this closure workstream (no config edits, suppressions, or resolution claims).
 
 > [!IMPORTANT]
-> This runbook is designed for execution on an **authorized external Node 22 / Git / Docker / CI host**. Never run `npm install --package-lock-only` blindly, never weaken `scripts/check-lockfile.ts --strict-integrity`, and never fabricate container digests or provenance artifacts.
+> This runbook is designed for execution on an **authorized external Node 22 / Git / Docker / CI host (`linux-x64`)**. Never run `npm install --package-lock-only` blindly, never weaken `scripts/check-lockfile.ts --strict-integrity`, and never fabricate container digests or provenance artifacts.
+>
+> **Post-CI #29 (`670c2c60`, run `51833682618`) Local Remediation Baseline (`2026-12-26`)**:
+> - Fixed a critical production startup crash (`EADDRINUSE`) in `dist-server/server.mjs` caused by `lean-axiom-audit.ts` / `lean-project-runner.ts` importing from `lean-runner-daemon.ts` instead of `lean-runner-audit.ts`; guarded via build-time assertion in `scripts/build-server-and-runners.ts` and `tests/unit/server-bundle-isolation.test.ts` (server bundle `1154.0 KB` → `1135.2 KB`).
+> - Hardened `docker-integration-g1-g2` (`npm run build:runners`, `df -h`/`free -h`, `docker-gate-diagnostics.log`, guaranteed `docker-gate-summary.json` on early exit) and `playwright-w4-collab` (`reports/w4-smoke-summary.json` uploaded `if: always()`).
+> - Added branch-coverage buffer (`tests/unit/branch-buffer-905.test.ts`): V8 coverage **`41/41` shards PASS**, **Branches `90.51%`** (`+93` margin above `90.00%`).
 
 ---
 
@@ -37,8 +42,11 @@ cp package-lock.json /tmp/package-lock.before.json
 
 # 3. Perform a clean dependency install with lifecycle scripts disabled
 #    (FORBIDDEN: npm install --package-lock-only)
+#    On linux-x64 (Node 22 / npm@10.8.2), also pin Playwright as an exact devDependency
+#    so W4 stops relying on `npx --yes playwright` at CI runtime:
 rm -rf node_modules package-lock.json
 npm install --ignore-scripts
+npm install --save-dev --save-exact --ignore-scripts @playwright/test
 
 # 4. Verify strict lockfile provenance & policy (zero missing integrity/resolved)
 npm run check:lockfile -- --strict-integrity --forbid-ignored-bun-lock
@@ -64,12 +72,13 @@ Inspect `git diff --stat package-lock.json` and review changes against `/tmp/pac
 - [ ] Security override `dompurify: 3.5.1` is preserved.
 - [ ] Every non-link entry under `packages` has an `https://` `resolved` URL and a valid `sha512-` or `sha256-` `integrity` SRI hash.
 - [ ] Zero unexpected major-version upgrades or untrusted registry hosts introduced.
-- [ ] `package.json` has zero unintended edits (`git diff package.json` empty).
+- [ ] `package.json` contains only the approved exact `@playwright/test` devDependency pin (zero unintended edits elsewhere).
 
 ### 1.4 Commit & Post-Regeneration Hardening
-1. Commit the regenerated `package-lock.json` (and, if tracked as release artifacts, regenerated `sbom.cdx.json` / `sbom.spdx.json`) in a dedicated reviewable commit/PR.
-2. Once merged and green, optionally upgrade the `verify` job line in `.github/workflows/ci.yml` from `npm run check:lockfile` to `npm run check:lockfile -- --strict-integrity` so future PRs fail closed on missing SRI/resolved metadata.
-3. Re-run **all** CI jobs below on that single resulting immutable commit SHA.
+1. Commit the regenerated `package-lock.json`, exact `@playwright/test` pin in `package.json` (and, if tracked as release artifacts, regenerated `sbom.cdx.json` / `sbom.spdx.json`) in a dedicated reviewable commit/PR.
+2. Promote the `verify` job line in `.github/workflows/ci.yml` from `npm run check:lockfile` to `npm run check:lockfile -- --strict-integrity --forbid-ignored-bun-lock` so future PRs fail closed on missing SRI/resolved metadata or stray `bun.lock`.
+3. Switch `playwright-w4-collab` in `.github/workflows/ci.yml` from `npx --yes playwright` to the local pinned binary (`npx --no-install playwright install chromium`, `npx --no-install playwright install-deps chromium`, `npx --no-install playwright test --config=playwright.config.mjs e2e/collab-w4.spec.mjs`).
+4. Re-run **all** CI jobs below on that single resulting immutable commit SHA.
 
 ---
 
@@ -89,12 +98,12 @@ All required jobs are defined in `.github/workflows/ci.yml` (SHA-pinned actions,
 
 | Order | GitHub Actions Job | Depends On | Key Commands Inside Job | Expected Artifact(s) | Pass Condition |
 | :---: | :--- | :---: | :--- | :--- | :--- |
-| **1** | `verify` | — | `npm ci --ignore-scripts`, `check:version`, `check:node-toolchain`, `check:lockfile` (plus operator `--strict-integrity` verification), `test:security:lockfile-policy`, `lint`, `check:no-skips`, `scan:secrets`, `npm audit --audit-level=high`, `arch:check`, `arch:check-epistemic-authority`, `contracts:check`, `check-flag-expiry.ts --strict`, `build`, `build:server`, `build:runners`, `bundle:measure`, `audit:full`, `test:coverage`, `npm test`, `test:extended`, `test:phase15`, `test:mcp`, `./scripts/seal-integrity-sweep.sh` | Job logs | Exit `0`; global V8 coverage `>= 90%` (stmts/branches/funcs/lines); all 12 critical security modules `>= 90%`; `seal-integrity-sweep.sh` `0` violations |
+| **1** | `verify` | — | `npm ci --ignore-scripts`, `check:version`, `check:node-toolchain`, `check:lockfile -- --strict-integrity --forbid-ignored-bun-lock`, `test:security:lockfile-policy`, `lint`, `check:no-skips`, `scan:secrets`, `npm audit --audit-level=high`, `arch:check`, `arch:check-epistemic-authority`, `contracts:check`, `check-flag-expiry.ts --strict`, `build`, `build:server`, `build:runners`, `bundle:measure`, `test:legacy`, `test:coverage` (`41/41` shards; local baseline `90.51%` branches / `+93` margin), `audit:full`, `npm test`, `test:extended`, `test:phase15`, `test:mcp`, `./scripts/seal-integrity-sweep.sh` | Job logs | Exit `0`; global V8 coverage `>= 90%` (stmts/branches/funcs/lines); all 12 critical security modules `>= 90%`; `seal-integrity-sweep.sh` `0` violations |
 | **2** | `python-qa` | — | `ruff check .`, `mypy schemas/ server/src/services/leancert/ scripts/verify-python-contracts.py tests/phase-14/python/`, `pytest --cov=schemas --cov=server/src/services/leancert --cov-report=term-missing`, `python3 scripts/verify-python-contracts.py` | Job logs | All 4 outcomes explicitly equal `success` (enforced by final gate step) |
 | **3** | `release-provenance-g0` | `verify` | `npm ci --ignore-scripts`, `npm run sbom`, `./scripts/ci-provenance-g0.sh` (with `fetch-depth: 0`) | `release-provenance-g0`: `sbom.cdx.json`, `sbom.spdx.json`, `reports/g0-provenance-summary.json` | `status` is passed (not `blocked_no_git`), `gitSha == TARGET_SHA`, `lockfileSha256` matches regenerated `package-lock.json`, valid CycloneDX 1.5 & SPDX 2.3 |
-| **4** | `docker-integration-g1-g2` | `verify` | `RUN_COMPOSE_STACK=true KIMINA_SERVER_IMAGE=<digest> ./scripts/ci-docker-gate.sh` | `docker-integration-g1-g2`: `reports/docker-gate-summary.json` | `overallStatus == "passed"` (not `blocked_no_docker`), compose isolation & non-root verified, Kimina digest verified, `lean-runner` healthy, live PostgreSQL RLS checks pass |
-| **5** | `playwright-w4-collab` | `verify` | `npx --yes playwright install chromium`, live `npm start` on `:3000` (`/healthz`), `npx --yes playwright test --config=playwright.config.mjs e2e/collab-w4.spec.mjs` | On failure: `playwright-w4-diagnostics` (`test-results/`, `/tmp/studio-server.log`) | Two isolated Chromium contexts converge via real binary Yjs CRDT frames without disallowed `passcode` |
-| **6** | `lean-external-replay` | `workflow_dispatch` or `ENABLE_LEAN_CI=true` | Probes `lake`, `leanchecker`, `SafeVerify`, `Comparator`; runs `lake env leanchecker` when `lakefile.lean`/`lakefile.toml` present | `lean-external-replay`: `reports/lean-external-replay-summary.json` | `commitSha == TARGET_SHA`; if `REQUIRE_LEAN_REPLAY=true`, `overallStatus == "passed"` (no `skipped_env` allowed) |
+| **4** | `docker-integration-g1-g2` | `verify` | `npm ci --ignore-scripts && npm run build:runners`, then `CI_RESOURCE_PROFILE=true READYZ_TIMEOUT_SEC=120 RUN_COMPOSE_STACK=true KIMINA_SERVER_IMAGE=<digest> ./scripts/ci-docker-gate.sh` piped via `tee reports/docker-gate-diagnostics.log` | `docker-integration-g1-g2`: `reports/docker-gate-summary.json`, `reports/docker-gate-diagnostics.log` (`if: always()`) | `overallStatus == "passed"` (not `blocked_no_docker`), compose isolation & non-root verified, Kimina digest verified, `lean-runner` healthy, live PostgreSQL RLS checks pass |
+| **5** | `playwright-w4-collab` | `verify` | `npm run build && npm run build:server`, pinned Playwright Chromium (`npx --no-install playwright` post-Fase 4), live `node dist-server/server.mjs` (`NODE_ENV=production`, `CORS_ORIGINS=http://127.0.0.1:3000`, 4 random ephemeral tokens) on `:3000` (`/healthz`), `e2e/collab-w4.spec.mjs` | `playwright-w4-diagnostics` (`if: always()`): `reports/w4-smoke-summary.json`, `test-results/`, `/tmp/studio-server.log` | Two isolated Chromium contexts converge via real binary Yjs CRDT frames without disallowed `passcode` |
+| **6** | `lean-external-replay` | `workflow_dispatch` or `ENABLE_LEAN_CI=true` | Probes `lake`, `leanchecker`, `SafeVerify`, `Comparator`; runs `lake env leanchecker` when `lakefile.lean`/`lakefile.toml` present | `lean-external-replay`: `reports/lean-external-replay-summary.json` | `commitSha == TARGET_SHA`; optional unless `REQUIRE_LEAN_REPLAY=true` (when `true`, `overallStatus == "passed"`, no `skipped_env`) |
 
 ### 2.3 Local Mirror Commands on an Authorized Docker / Lean Host
 ```bash

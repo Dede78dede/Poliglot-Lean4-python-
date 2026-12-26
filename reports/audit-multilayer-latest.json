@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T18:58:12.305Z",
+  "generatedAt": "2026-12-26T10:22:15.394Z",
   "mode": "full",
   "overallStatus": "WARN",
   "metrics": {
@@ -39,7 +39,7 @@
       "id": "L1",
       "name": "TS/TSX AST Structure & Complexity",
       "status": "WARN",
-      "durationMs": 970,
+      "durationMs": 940,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -74,7 +74,7 @@
       "id": "L2",
       "name": "Strict Typing & Cast Discipline",
       "status": "WARN",
-      "durationMs": 646,
+      "durationMs": 626,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -100,7 +100,7 @@
       "id": "L3",
       "name": "Architecture & Business Separation",
       "status": "PASS",
-      "durationMs": 5571,
+      "durationMs": 5617,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -121,7 +121,7 @@
       "id": "L4",
       "name": "Compiled Artifacts (Client + Server)",
       "status": "PASS",
-      "durationMs": 61,
+      "durationMs": 71,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -145,7 +145,7 @@
       "id": "L5",
       "name": "Python PEP, Ruff & Mypy",
       "status": "SKIPPED-ENV",
-      "durationMs": 118,
+      "durationMs": 131,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -168,7 +168,7 @@
       "id": "L6",
       "name": "Tests, Contracts & Scripts",
       "status": "PASS",
-      "durationMs": 3026,
+      "durationMs": 3370,
       "counts": {
         "critical": 0,
         "high": 0,
@@ -178,20 +178,20 @@
       "notes": [
         "Zero-skip policy passed.",
         "Contract parity (Zod <-> Pydantic <-> OpenAPI) passed.",
-        "Inventory: 242 test files, 36 automation scripts.",
-        "Coverage snapshot: stmts=96.08% branch=90.03% fn=95.31% lines=97.08%."
+        "Inventory: 244 test files, 36 automation scripts.",
+        "Coverage snapshot: stmts=96.32% branch=90.51% fn=95.42% lines=97.3%."
       ],
       "metrics": {
-        "testFilesCount": 242,
+        "testFilesCount": 244,
         "scriptFilesCount": 36,
-        "coverageLinesPct": 97.08
+        "coverageLinesPct": 97.3
       }
     },
     {
       "id": "L7",
       "name": "Governance, Security & Authority",
       "status": "PASS",
-      "durationMs": 7795,
+      "durationMs": 9804,
       "counts": {
         "critical": 0,
         "high": 0,

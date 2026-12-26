@@ -28,7 +28,7 @@ import {
 import { ENGINE_MODES } from '../../../shared/types/verification-ui';
 import { createLogger } from '../../../shared/logging/logger';
 import { getErrorMessage } from '../../../shared/errors/error-utils';
-import { type LeanAxiomAuditEnvelope } from '../runners/lean-runner-daemon';
+import { type LeanAxiomAuditEnvelope } from '../runners/lean-runner-audit';
 import { evaluateLeanAxiomAudit } from './lean-axiom-audit';
 
 const logger = createLogger('lean-project-runner');

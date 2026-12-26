@@ -1,11 +1,11 @@
 # Polyglot Code Studio — Architectural Status Matrix
 
 **Release Candidate**: `2.3.0-rc` (Hold Decision — `2.3.0-ga` pending strict lockfile regeneration and external CI gates on a single final Git commit SHA)  
-**Date**: 2026-12-23  
+**Date**: 2026-12-26 *(Post-CI #29 local remediation & review dispatch ready)*  
 **Node.js Toolchain**: `>=22.0.0` (`.nvmrc` / `.node-version` pinned to `22.23.3`, Docker `node:22-slim`)  
 **Default Lean 4 Toolchain**: `v4.35.0-rc4` (`shared/config/toolchain-policy.ts`, supporting `v4.28.0`–`v4.35.0`)  
 **Production Dependencies**: 28 pinned to exact SemVer versions (`package.json`)  
-**Feature Flags**: `50` active flags (`50/50` exact parity with `.env.example`) + `14` archived module entries (`0` expired)  
+**Feature Flags**: `50` active flags (`50/50` exact parity with `.env.example`, verified `2026-12-26`) + `14` archived module entries (`0` expired)  
 **Operator Runbook**: [`reports/ci-and-lockfile-remediation-runbook.md`](../../reports/ci-and-lockfile-remediation-runbook.md)  
 **SonarCloud**: `EXCLUDED` from this release-readiness workstream  
 
@@ -13,7 +13,7 @@
 
 ## 1. Executive Summary
 
-Consolidation workstreams (`PCS-CONSOLIDATION-SPEC-5S-2026-12-22-001` v1.0.0 Sprints 1–5 plus earlier release-readiness Sprints 1–5 & A–D) harden Polyglot Code Studio `2.3.0-rc` without fabricating provenance or bypassing external gates: structured Lean axiom audit envelopes and strict Kimina correlation/provenance are enforced with `hybrid-adjudicator.ts` as sole certifier, legacy FNV hashes and unverified synthetic certificates are quarantined as `legacy_unverified` with SHA-256 migration boundaries, Yjs room recovery is DB-first with serialized flushes, dynamic `CORS_ORIGINS`, and fail-closed `TokenVault`/`.settings.key` quarantine, MCP `polyglot_apply_autocorrect` and `polyglot_propose_proof` execute honest workspace-bound two-phase flows, and `npm run audit:fast` exits `0` with zero ratchet regressions against the unchanged baseline. Full sharded V8 coverage must be re-run on the final immutable CI commit SHA (earlier Sprint C run is historical, not re-claimed as fresh).
+Consolidation workstreams (`PCS-CONSOLIDATION-SPEC-5S-2026-12-22-001` v1.0.0 Sprints 1–5, earlier release-readiness Sprints 1–5 & A–D, Fasi 0–4 structural hardening, and Post-CI #29 remediation on `2026-12-26`) harden Polyglot Code Studio `2.3.0-rc` without fabricating provenance or bypassing external gates: structured Lean axiom audit envelopes and strict Kimina correlation/provenance are enforced with `hybrid-adjudicator.ts` as sole certifier; `dist-server/server.mjs` (`1135.2 KB`) is isolated fail-closed from standalone runner daemons (`EADDRINUSE` root cause fixed & loopback-verified in `NODE_ENV=production`); legacy FNV hashes and unverified synthetic certificates are quarantined as `legacy_unverified`; Yjs room recovery is DB-first with serialized flushes, dynamic `CORS_ORIGINS`, and fail-closed `TokenVault`/`.settings.key` quarantine; MCP `polyglot_apply_autocorrect` and `polyglot_propose_proof` execute honest workspace-bound two-phase flows; fresh `npm run audit:full` (`2026-12-26T10:22:15Z`, `552` files / `98025` LOC / `244` test files) reports `C:0 H:0 M:64 A:60`, `L3/L4/L6/L7 PASS`, `L5 SKIPPED-ENV`; and fresh **`41/41` shard V8 coverage passes** at **Statements `96.32%`, Branches `90.51%` (`+93` margin), Functions `95.42%`, Lines `97.30%`** (`12/12` security modules `>= 90%`). `2.3.0-rc` remains on **`HOLD`** pending clean `linux-x64` lockfile regeneration, exact `@playwright/test` pin, and all mandatory CI jobs green on one immutable SHA.
 
 ---
 

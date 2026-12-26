@@ -1,6 +1,6 @@
 # Multilayer Audit Scorecard
 
-- **Generated**: 2026-12-25T18:58:12.305Z
+- **Generated**: 2026-12-26T10:22:15.394Z
 - **Mode**: `full`
 - **Overall Status**: **WARN**
 - **Findings**: critical=0, high=0, medium=64, advisory=60
@@ -9,13 +9,13 @@
 
 | Layer | Status | Time | Critical | High | Medium | Advisory | Key Notes |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| L1 TS/TSX AST Structure & Complexity | **WARN** | 970ms | 0 | 0 | 64 | 56 | 552 files (98025 LOC), 4805 fns. >80L=184, >150L=55, CC>15=70, CC>25=0, emptyCatch=56 (cleanup=0, expected=56, other=0), asyncEffectNoCancel=0. |
-| L2 Strict Typing & Cast Discipline | **WARN** | 646ms | 0 | 0 | 0 | 4 | any=0, asUnknownAs=0, nonNull=0, tsIgnore=0, eslintDisable=2 (0 unjustified), console=0, rawRegExp=0. |
-| L3 Architecture & Business Separation | **PASS** | 5571ms | 0 | 0 | 0 | 0 | Zero dependency-cruiser or layer-boundary violations. Cross-layer imports: 0; fat routes: 0; fat hooks: 0. |
-| L4 Compiled Artifacts (Client + Server) | **PASS** | 61ms | 0 | 0 | 0 | 0 | Client dist/: 22 JS chunks, O1=55.65KB, O2=218.11KB, total=391.71KB gzip. Server dist-server/ artifact verified. |
-| L5 Python PEP, Ruff & Mypy | **SKIPPED-ENV** | 118ms | 0 | 0 | 0 | 0 | Checked 9 Python files: 0 error(s), 0 warning(s). SKIPPED-ENV optional tools not installed: ruff, mypy, pytest. |
-| L6 Tests, Contracts & Scripts | **PASS** | 3026ms | 0 | 0 | 0 | 0 | Zero-skip policy passed. Contract parity (Zod <-> Pydantic <-> OpenAPI) passed. Inventory: 242 test files, 36 automation scripts. Coverage snapshot: stmts=96.08% branch=90.03% fn=95.31% lines=97.08%. |
-| L7 Governance, Security & Authority | **PASS** | 7795ms | 0 | 0 | 0 | 0 | Secret scan passed. Feature flag expiry passed. Version consistency passed. AST Epistemic authority passed. |
+| L1 TS/TSX AST Structure & Complexity | **WARN** | 940ms | 0 | 0 | 64 | 56 | 552 files (98025 LOC), 4805 fns. >80L=184, >150L=55, CC>15=70, CC>25=0, emptyCatch=56 (cleanup=0, expected=56, other=0), asyncEffectNoCancel=0. |
+| L2 Strict Typing & Cast Discipline | **WARN** | 626ms | 0 | 0 | 0 | 4 | any=0, asUnknownAs=0, nonNull=0, tsIgnore=0, eslintDisable=2 (0 unjustified), console=0, rawRegExp=0. |
+| L3 Architecture & Business Separation | **PASS** | 5617ms | 0 | 0 | 0 | 0 | Zero dependency-cruiser or layer-boundary violations. Cross-layer imports: 0; fat routes: 0; fat hooks: 0. |
+| L4 Compiled Artifacts (Client + Server) | **PASS** | 71ms | 0 | 0 | 0 | 0 | Client dist/: 22 JS chunks, O1=55.65KB, O2=218.11KB, total=391.71KB gzip. Server dist-server/ artifact verified. |
+| L5 Python PEP, Ruff & Mypy | **SKIPPED-ENV** | 131ms | 0 | 0 | 0 | 0 | Checked 9 Python files: 0 error(s), 0 warning(s). SKIPPED-ENV optional tools not installed: ruff, mypy, pytest. |
+| L6 Tests, Contracts & Scripts | **PASS** | 3370ms | 0 | 0 | 0 | 0 | Zero-skip policy passed. Contract parity (Zod <-> Pydantic <-> OpenAPI) passed. Inventory: 244 test files, 36 automation scripts. Coverage snapshot: stmts=96.32% branch=90.51% fn=95.42% lines=97.3%. |
+| L7 Governance, Security & Authority | **PASS** | 9804ms | 0 | 0 | 0 | 0 | Secret scan passed. Feature flag expiry passed. Version consistency passed. AST Epistemic authority passed. |
 
 ## Core Metrics & Ratchet Deltas
 

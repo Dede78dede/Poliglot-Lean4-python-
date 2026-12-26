@@ -1,7 +1,7 @@
 # Feature Flag Governance and Lifecycle Specification
 
 **Status**: Active (`2.3.0-rc`)  
-**Last Verified**: `2026-12-23` (`50/50` active, `14` archived, `0` expired, `0` `.env.example` mismatches)  
+**Last Verified**: `2026-12-26T11:10:38Z` (`50/50` active, `14` archived, `0` expired, `0` `.env.example` mismatches, `0` default diffs)  
 **Authoritative Registry**: `shared/flags/feature-flag-registry.ts` (`50` active flags; owners: `squad-runtime`, `squad-tooling`, `squad-experiment`, `squad-core`)  
 **Archived Modules Manifest**: `shared/flags/archived-modules-manifest.ts` (`14` archived entries)  
 **CI Linter**: `scripts/check-flag-expiry.ts`

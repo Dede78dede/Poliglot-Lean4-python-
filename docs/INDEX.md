@@ -1,6 +1,6 @@
 # Polyglot Code Studio — Architectural Documentation Index
 
-**Milestone**: `2.3.0-rc` Release Candidate (`HOLD`, local dev closed `2026-12-24`, SonarCloud `EXCLUDED`)  
+**Milestone**: `2.3.0-rc` Release Candidate (`HOLD`, post-CI #29 remediation verified `2026-12-26`, ready for parallel review, SonarCloud `EXCLUDED`)  
 **System Architecture**: Dual-Runtime IDE & Formal Verification Studio (Python 3.14 + Lean 4)
 
 ---
@@ -50,12 +50,12 @@
 
 - **[Limitations](limitations.md)**: Known constraints and operational boundaries (including container sandbox scope).
 - **[Deployment](deployment-self-hosted.md)**: Containerized and standalone deployment guides.
-- **[Tech Debt Dashboard](tech-debt-dashboard.md)**: Live `audit:full` ratchet metrics (`551` TS files / `98010` LOC, `M:64 A:60`, `CC>25=0`, `nonNull=0`, `fatRoutes=0`, `fatHooks=0`, `L3/L4/L6/L7 PASS`, `L5 SKIPPED-ENV`), `50` active flags (`0` expired), and post-refactor QA `7a38c0c0` V8 coverage (branches **`90.29%`**, `16306/18059`, CI rerun required on final SHA).
-- **[End-of-Development Declaration (`2026-12-24`)](../reports/end-of-development-declaration-2026-12-24.md)**: Formal closure of local `2.3.0-rc` scope, Wave 1 Ruff/Consensus/CI prep, 15-batch Fase B refactoring (Waves 1–3, 49 hotspots), known limits, and remaining roadmap (`Fase A`–`C`).
+- **[Tech Debt Dashboard](tech-debt-dashboard.md)**: Live `audit:full` ratchet metrics (`2026-12-26T10:22:15Z`, `552` TS files / `98025` LOC, `244` test files, `M:64 A:60`, `CC>25=0`, `nonNull=0`, `fatRoutes=0`, `fatHooks=0`, `L3/L4/L6/L7 PASS`, `L5 SKIPPED-ENV`), `50` active flags (`0` expired), and fresh **`41/41` shard** V8 coverage (branches **`90.51%`**, `16212/17910`, **`+93` margin**, CI rerun required on final SHA).
+- **[End-of-Development Declaration (`2026-12-24`)](../reports/end-of-development-declaration-2026-12-24.md)**: Formal closure of local `2.3.0-rc` scope, Wave 1 Ruff/Consensus/CI prep, 15-batch Fase B refactoring (Waves 1–3, 49 hotspots), post-CI #29 `2026-12-26` addendum, known limits, and remaining roadmap (`Fase A`–`C`).
 - **[Final Compiled Health & PEP Report](../reports/final-compiled-health-and-pep-report-2026-12-23.md)**: Complete `2026-12-23` compilation of health tests, PEP compliance, P0 remediation outcomes, `audit:fast` scorecard, and `2.3.0-rc` `HOLD` / `SonarCloud EXCLUDED` posture.
 - **[Final Closure Dossier](../reports/release-readiness-closure-final-dossier.md)**: Verified `2.3.0-rc` matrix, limits, exclusions (SonarCloud), and unrun checks.
-- **[GA Readiness Checklist](../reports/release-2.3.0-ga-checklist.md)**: Live `G0`–`G5` + `W4` external gate checklist.
-- **[CI & Lockfile Remediation Runbook](../reports/ci-and-lockfile-remediation-runbook.md)**: Clean `package-lock.json` regeneration and GitHub Actions promotion flow.
+- **[GA Readiness Checklist](../reports/release-2.3.0-ga-checklist.md)**: Live `G0`–`G5` + `W4` external gate checklist (updated `2026-12-26` post-CI #29).
+- **[CI & Lockfile Remediation Runbook](../reports/ci-and-lockfile-remediation-runbook.md)**: Clean `linux-x64` `package-lock.json` regeneration + exact `@playwright/test` pin and GitHub Actions promotion flow.
 - **[QA External Testing, Audit & Debug Handover](../reports/qa-external-testing-audit-debug-handover.md)**: Operational playbook for all external tests, scans, audits, and troubleshooting blocked/deferred in the container.
-- **[Parallel Review Team Handover (Pre-Fase 5)](../reports/parallel-review-team-handover-2026-12-25.md)**: Complete Fasi 0–4 summary, before/after metrics, security/RLS/MCP/collab/CI review checklist, Fase 5–6 playbook, and return-report template.
+- **[Parallel Review Team Handover (Post-CI #29, Ready for Review)](../reports/parallel-review-team-handover-2026-12-25.md)**: Complete Fasi 0–4 + Post-CI #29 (`EADDRINUSE` fix, CI diagnostics, `90.51%` branches) summary, security/RLS/MCP/collab/CI review checklist, Fasi 4–6 playbook, return-report template, and ready-to-send dispatch brief.
 - **[Phase 15 Sign-Off](../reports/phase-15-activation-signoff.md)**: Release candidate verification matrix and gate disposition.

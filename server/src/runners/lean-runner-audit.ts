@@ -3,6 +3,9 @@
  *
  * Extracted from `lean-runner-daemon.ts` to keep HTTP request handling and
  * subprocess execution separate from canonical axiom audit hashing.
+ * Non-runner server modules MUST import shared audit helpers and types from
+ * here (never from `lean-runner-daemon.ts`) so `dist-server/server.mjs`
+ * never bundles standalone daemon auto-listen code.
  */
 
 import crypto from 'node:crypto';
